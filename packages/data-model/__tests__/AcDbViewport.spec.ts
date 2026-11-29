@@ -97,7 +97,10 @@ describe('AcDbViewport', () => {
     db.tables.blockTable.modelSpace.appendEntity(viewport)
 
     const giViewport = viewport.toGiViewport()
-    expect(giViewport.frozenLayerIds).toEqual([layer.objectId, 'missing-handle'])
+    expect(giViewport.frozenLayerIds).toEqual([
+      layer.objectId,
+      'missing-handle'
+    ])
     expect(giViewport.frozenLayers).toEqual(['DetailA'])
 
     const cloned = giViewport.clone()
@@ -209,7 +212,7 @@ describe('AcDbViewport', () => {
       return viewport
     }
 
-    it('draws rectangle in paper space for active viewport only', () => {
+    it('draws rectangle in paper space for non-default viewports only', () => {
       const db = createDb()
       const paperSpace = new AcDbBlockTableRecord()
       paperSpace.name = '*Paper_Space0'
@@ -218,6 +221,8 @@ describe('AcDbViewport', () => {
       const viewport = new AcDbViewport()
       viewport.number = 2
       viewport.centerPoint = new AcGePoint3d(10, 20, 0)
+      viewport.viewCenter = new AcGePoint3d(1000, 2000, 0)
+      viewport.viewHeight = 500
       viewport.width = 8
       viewport.height = 6
       paperSpace.appendEntity(viewport)
@@ -233,15 +238,78 @@ describe('AcDbViewport', () => {
       expect(firstEdge[0]).toMatchObject({ x: 6, y: 17, z: 0 })
       expect(firstEdge[1]).toMatchObject({ x: 14, y: 17, z: 0 })
 
-      const inactive = new AcDbViewport()
-      inactive.number = 1
-      paperSpace.appendEntity(inactive)
-      expect(inactive.subWorldDraw(renderer as never)).toBeUndefined()
+      // Template default (looks at itself) — no border, regardless of number.
+      const paperDefault = new AcDbViewport()
+      paperDefault.number = 1
+      paperDefault.centerPoint = new AcGePoint3d(6, 4.5, 0)
+      paperDefault.viewCenter = new AcGePoint3d(6, 4.5, 0)
+      paperDefault.width = 12
+      paperDefault.height = 9
+      paperDefault.viewHeight = 9
+      paperSpace.appendEntity(paperDefault)
+      expect(paperDefault.subWorldDraw(renderer as never)).toBeUndefined()
 
       const inModelSpace = new AcDbViewport()
       inModelSpace.number = 2
+      inModelSpace.centerPoint = new AcGePoint3d(10, 20, 0)
+      inModelSpace.viewCenter = new AcGePoint3d(1000, 2000, 0)
+      inModelSpace.viewHeight = 500
       db.tables.blockTable.modelSpace.appendEntity(inModelSpace)
       expect(inModelSpace.subWorldDraw(renderer as never)).toBeUndefined()
+    })
+
+    it('draws border when converter left number at 0 (dwg-converter R2000+)', () => {
+      // Regression: 问题二 layout “布局” viewport handle 19787 — dwg-converter
+      // does not store CVPORT in modern DWG, so number stays 0; the old
+      // `number > 1` gate skipped the border while LibreDWG (reassigned id)
+      // and 浩辰看图王 still showed it.
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space'
+      db.tables.blockTable.add(paperSpace)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 0
+      viewport.centerPoint = new AcGePoint3d(
+        1558.7394497890868,
+        93.48507437709213,
+        0
+      )
+      viewport.viewCenter = new AcGePoint3d(
+        339754.98695536767,
+        2025093.080585795,
+        0
+      )
+      viewport.width = 854.1590439310542
+      viewport.height = 735.8498850687847
+      viewport.viewHeight = 294.3399540275139
+      paperSpace.appendEntity(viewport)
+
+      const renderer = createRenderer()
+      expect(viewport.subWorldDraw(renderer as never)).toBeDefined()
+      expect(renderer.lines).toHaveBeenCalledTimes(4)
+    })
+
+    it('draws border for a real viewport even when number is 1', () => {
+      // LibreDWG may assign CVPORT=1 to a real viewport when its handle sorts
+      // first; number alone must not suppress the border.
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 1
+      viewport.centerPoint = new AcGePoint3d(100, 80, 0)
+      viewport.viewCenter = new AcGePoint3d(50000, 60000, 0)
+      viewport.width = 200
+      viewport.height = 150
+      viewport.viewHeight = 3000
+      paperSpace.appendEntity(viewport)
+
+      const renderer = createRenderer()
+      expect(viewport.subWorldDraw(renderer as never)).toBeDefined()
+      expect(renderer.lines).toHaveBeenCalledTimes(4)
     })
 
     it('still draws border on a non-plottable layer when called directly', () => {
