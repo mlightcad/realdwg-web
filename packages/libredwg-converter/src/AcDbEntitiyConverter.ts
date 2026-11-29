@@ -108,7 +108,6 @@ import type {
   DwgLineEdge,
   DwgLineEntity,
   DwgLWPolylineEntity,
-  DwgMeshEntity,
   DwgMLineEntity,
   DwgMTextEntity,
   DwgMultiLeaderEntity,
@@ -228,6 +227,18 @@ function isRotatedLinearDimension(
     }
   }
   return false
+}
+
+/**
+ * Subdivision mesh. Declared locally so this package still builds against
+ * libredwg-web releases that predate its `DwgMeshEntity` type; the entity is
+ * only produced by releases whose parser decodes `MESH`.
+ */
+interface DwgMeshEntity extends DwgEntity {
+  type: 'MESH'
+  subdivisionLevel: number
+  vertices: Float64Array
+  faces: Uint32Array
 }
 
 /**
