@@ -263,6 +263,7 @@ export {
   AcDbShape,
   AcDbSolid,
   AcDbSpline,
+  AcDbSubDMesh,
   AcDbTable,
   AcDbText,
   AcDbTextHorizontalMode,

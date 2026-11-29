@@ -59,6 +59,7 @@ import {
   AcDbShape,
   AcDbSolid,
   AcDbSpline,
+  AcDbSubDMesh,
   AcDbTable,
   AcDbTableCell,
   AcDbText,
@@ -107,6 +108,7 @@ import type {
   DwgLineEdge,
   DwgLineEntity,
   DwgLWPolylineEntity,
+  DwgMeshEntity,
   DwgMLineEntity,
   DwgMTextEntity,
   DwgMultiLeaderEntity,
@@ -340,6 +342,8 @@ export class AcDbEntityConverter {
       return this.convertMLeader(entity as DwgMultiLeaderEntity)
     } else if (entity.type == 'POINT') {
       return this.convertPoint(entity as DwgPointEntity)
+    } else if (entity.type == 'MESH') {
+      return this.convertMesh(entity as DwgMeshEntity)
     } else if (entity.type == 'POLYLINE2D') {
       return this.convertPolyline2d(entity as DwgPolyline2dEntity)
     } else if (entity.type == 'POLYLINE3D') {
@@ -655,6 +659,10 @@ export class AcDbEntityConverter {
       }
       return dbPolyline
     }
+  }
+
+  private convertMesh(mesh: DwgMeshEntity) {
+    return new AcDbSubDMesh(mesh.vertices, mesh.faces, mesh.subdivisionLevel)
   }
 
   private convertPolyline3d(polyline: DwgPolyline3dEntity) {

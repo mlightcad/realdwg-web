@@ -17,6 +17,7 @@ import {
   AcDbProxyEntity,
   AcDbRotatedDimension,
   AcDbShape,
+  AcDbSubDMesh,
   AcDbSolid,
   AcDbText,
   AcDbTrace,
@@ -56,6 +57,43 @@ const baseAttrib = (overrides: Record<string, unknown> = {}) => ({
 })
 
 describe('libredwg AcDbEntityConverter', () => {
+  it('converts MESH control meshes and draws them as triangles', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+
+    const mesh = converter.convert({
+      type: 'MESH',
+      handle: 'MESH1',
+      layer: '0',
+      subdivisionLevel: 2,
+      vertices: new Float64Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 5]),
+      // One quad followed by one triangle
+      faces: new Uint32Array([4, 0, 1, 2, 3, 3, 0, 1, 4])
+    } as any) as AcDbSubDMesh
+
+    expect(mesh).toBeInstanceOf(AcDbSubDMesh)
+    expect(mesh.numberOfVertices).toBe(5)
+    expect(mesh.numberOfFaces).toBe(2)
+    expect(mesh.geometricExtents.max.z).toBe(5)
+
+    let drawn: { positions: Float64Array; indices: Uint32Array } | undefined
+    mesh.subWorldDraw({
+      triangleMesh: (positions: Float64Array, indices: Uint32Array) => {
+        drawn = { positions, indices }
+        return {}
+      }
+    } as any)
+    expect(Array.from(drawn!.indices)).toEqual([0, 1, 2, 0, 2, 3, 0, 1, 4])
+  })
+
+  it('falls back to face outlines when the renderer has no triangleMesh', () => {
+    const mesh = new AcDbSubDMesh([0, 0, 0, 1, 0, 0, 0, 1, 0], [3, 0, 1, 2])
+    const lines = jest.fn(() => ({}))
+    mesh.subWorldDraw({ lines } as any)
+    expect(lines).toHaveBeenCalledTimes(1)
+    expect((lines.mock.calls[0] as unknown as unknown[][])[0]).toHaveLength(6)
+  })
+
   it('converts ARC/CIRCLE OCS centers into WCS when extrusion points to -Z', () => {
     acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
     const converter = new AcDbEntityConverter()
