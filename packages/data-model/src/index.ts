@@ -488,10 +488,12 @@ export {
   acdbGetAnnotationScaleContexts,
   acdbGetViewportAnnotationScale,
   acdbIsAnnotativeObject,
+  acdbIsDefaultPaperSpaceViewport,
   acdbMatchAnnotationScaleContext,
   acdbResolveAnnotationScaleDrawInfo,
   acdbSetAnnotative
 } from './misc/index.js'
+export type { AcDbDefaultPaperSpaceViewportLike } from './misc/index.js'
 export {
   ACDB_DEFAULT_DIM_STYLE,
   ACDB_DSTYLE_XDATA_APP,
