@@ -32,9 +32,11 @@ import {
   AcGiRenderer
 } from '@mlightcad/graphic-interface'
 
+import { AcDbDxfCode } from '../base/AcDbDxfCode.js'
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import type { AcDbIdMapping } from '../base/AcDbIdMapping.js'
 import type { AcDbObjectId } from '../base/AcDbObject.js'
+import { AcDbResultBuffer } from '../base/AcDbResultBuffer.js'
 import type { AcDbDatabase } from '../database/AcDbDatabase.js'
 import { AcDbSystemVariables } from '../database/AcDbSystemVariables.js'
 import { AcDbSysVarManager } from '../database/AcDbSysVarManager.js'
@@ -54,10 +56,15 @@ import {
 import {
   acdbIsSolidHatchPatternName,
   DEFAULT_GRADIENT_HATCH_NAME,
+  HATCH_BACKGROUND_COLOR_APP,
   HATCH_PATTERN_SOLID,
   HATCH_PATTERN_USER
 } from '../misc/AcDbConstants.js'
 import { acdbDrawTessellateOptions } from '../misc/AcDbDrawTessellate.js'
+import {
+  acdbDecodeMLeaderStyleRawColor,
+  acdbEncodeMLeaderStyleRawColor
+} from '../misc/AcDbMLeaderStyleColorCodec.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { AcDbPredefinedAcadIsoPat } from '../misc/pat/AcDbPatPredefined.js'
 import { AcDbHatchScaleContextData } from '../object/AcDbHatchScaleContextData.js'
@@ -260,6 +267,11 @@ export class AcDbHatch extends AcDbEntity {
   private _backgroundColor?: AcCmColor
   /** Whether the background color was assigned explicitly instead of coming from HPBACKGROUNDCOLOR. */
   private _backgroundColorSet: boolean
+  /**
+   * True while {@link syncBackgroundColorXData} is writing XData so
+   * {@link onXDataChanged} does not re-enter and fight the setter.
+   */
+  private _syncingBackgroundColorXData = false
   /** Whether user-defined hatch pattern doubling is enabled. */
   private _patternDouble: boolean
   /** Whether pattern doubling was assigned explicitly instead of coming from HPDOUBLE. */
@@ -576,13 +588,22 @@ export class AcDbHatch extends AcDbEntity {
 
   /**
    * Optional background color of this hatch pattern.
+   *
+   * Persisted as XData under {@link HATCH_BACKGROUND_COLOR_APP} so DWG/DXF
+   * round-trips match AutoCAD. `None` / `undefined` clears the background
+   * (pattern gaps stay transparent).
    */
   get backgroundColor() {
     return this._backgroundColor
   }
   set backgroundColor(value: AcCmColor | undefined) {
-    this._backgroundColor = value?.clone()
+    const next =
+      value && value.colorMethod !== AcCmColorMethod.None
+        ? value.clone()
+        : undefined
+    this._backgroundColor = next
     this._backgroundColorSet = true
+    this.syncBackgroundColorXData()
   }
 
   /**
@@ -827,6 +848,9 @@ export class AcDbHatch extends AcDbEntity {
     }
 
     if (!this._backgroundColorSet) {
+      // Display default only — do not invent HATCHBACKGROUNDCOLOR XData.
+      // Per-entity XData is written when backgroundColor is set explicitly
+      // (or when imported XData is applied via onXDataChanged).
       this._backgroundColor = this.parseHpBackgroundColor(
         manager.getVar(AcDbSystemVariables.HPBACKGROUNDCOLOR, db)
       )
@@ -1012,6 +1036,79 @@ export class AcDbHatch extends AcDbEntity {
     }
 
     return AcCmColor.fromString(value)
+  }
+
+  /**
+   * Reads {@link HATCH_BACKGROUND_COLOR_APP} XData into {@link backgroundColor}.
+   *
+   * AutoCAD stores the per-hatch background as a packed CMC int32 (DXF 1071).
+   */
+  private applyBackgroundColorFromXData() {
+    let raw: number | undefined
+    for (const item of this.iterateXData(HATCH_BACKGROUND_COLOR_APP)) {
+      if (
+        item.code === AcDbDxfCode.ExtendedDataInteger32 &&
+        typeof item.value === 'number' &&
+        Number.isFinite(item.value)
+      ) {
+        raw = item.value
+        break
+      }
+    }
+
+    if (raw == null) {
+      this._backgroundColor = undefined
+      this._backgroundColorSet = true
+      return
+    }
+
+    const color = acdbDecodeMLeaderStyleRawColor(raw)
+    this._backgroundColor =
+      color.colorMethod === AcCmColorMethod.None ? undefined : color
+    this._backgroundColorSet = true
+  }
+
+  /**
+   * Writes or clears {@link HATCH_BACKGROUND_COLOR_APP} XData to match
+   * {@link backgroundColor}.
+   */
+  private syncBackgroundColorXData() {
+    this._syncingBackgroundColorXData = true
+    try {
+      if (!this._backgroundColor) {
+        this.removeXData(HATCH_BACKGROUND_COLOR_APP)
+        return
+      }
+
+      const encoded = acdbEncodeMLeaderStyleRawColor(this._backgroundColor)
+      this.setXData(
+        new AcDbResultBuffer([
+          {
+            code: AcDbDxfCode.ExtendedDataRegAppName,
+            value: HATCH_BACKGROUND_COLOR_APP
+          },
+          {
+            code: AcDbDxfCode.ExtendedDataInteger32,
+            value: encoded
+          },
+          // AutoCAD writes two empty ASCII strings after the CMC int32.
+          { code: AcDbDxfCode.ExtendedDataAsciiString, value: '' },
+          { code: AcDbDxfCode.ExtendedDataAsciiString, value: '' }
+        ])
+      )
+    } finally {
+      this._syncingBackgroundColorXData = false
+    }
+  }
+
+  /**
+   * Keeps {@link backgroundColor} in sync when hatch-background XData changes
+   * (import, DXF read, or an explicit {@link setXData} / {@link removeXData}).
+   */
+  protected override onXDataChanged(appId: string): void {
+    if (appId !== HATCH_BACKGROUND_COLOR_APP) return
+    if (this._syncingBackgroundColorXData) return
+    this.applyBackgroundColorFromXData()
   }
 
   private parseHpTransparency(value: unknown) {

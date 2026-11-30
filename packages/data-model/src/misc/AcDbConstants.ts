@@ -45,6 +45,15 @@ export const DEFAULT_HATCH_PATTERN_METRIC = 'ANGLE'
 export const HATCH_PATTERN_SOLID = 'SOLID'
 
 /**
+ * Registered AppId for per-hatch pattern background colour XData.
+ *
+ * AutoCAD stores the hatch background colour (HPBACKGROUNDCOLOR per entity)
+ * under this application name as a DXF 1071 packed CMC int32, followed by two
+ * empty 1000 strings.
+ */
+export const HATCH_BACKGROUND_COLOR_APP = 'HATCHBACKGROUNDCOLOR'
+
+/**
  * Returns true when a hatch pattern name denotes a solid fill.
  *
  * LibreDWG (and some older writers) emit `_SOLID` instead of `SOLID`. Treat

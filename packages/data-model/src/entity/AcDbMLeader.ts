@@ -46,7 +46,10 @@ import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { AcDbRenderingCache } from '../misc/AcDbRenderingCache.js'
 import { AcDbMLeaderObjectContextData } from '../object/AcDbMLeaderObjectContextData.js'
 import { AcDbMLeaderStyle } from '../object/AcDbMLeaderStyle.js'
+import { AcDbAttribute } from './AcDbAttribute.js'
+import { AcDbAttributeDefinition } from './AcDbAttributeDefinition.js'
 import { AcDbBlockReference } from './AcDbBlockReference.js'
+import { AcDbCircle } from './AcDbCircle.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 import {
@@ -2641,6 +2644,15 @@ export class AcDbMLeader extends AcDbEntity {
       entities.push(renderer.mtext(mtextData, this.getTextStyle(), delay))
     }
 
+    // Block content (e.g. _TagCircle: CIRCLE + ATTDEF number) is stored on
+    // the entity but was never drawn — only MText content went through this
+    // path. Mirror INSERT: cache-draw the block and attach attribute graphics
+    // for the overridden TAGNUMBER (and any other) values.
+    const blockContentEntity = this.drawBlockContent(renderer, delay)
+    if (blockContentEntity) {
+      entities.push(blockContentEntity)
+    }
+
     traits.color = originalColor
     traits.isColorByLayer = originalIsColorByLayer
     traits.lineType = originalLineType
@@ -2819,9 +2831,12 @@ export class AcDbMLeader extends AcDbEntity {
     }
 
     const content = this._blockContent
+    const blockPosition = this.getBlockContentPosition()
     if (
-      content?.position &&
-      this.contentType === AcDbMLeaderContentType.BlockContent
+      content &&
+      blockPosition &&
+      (this.contentType === AcDbMLeaderContentType.BlockContent ||
+        this.hasBlock === true)
     ) {
       const blockId = content.blockContentId ?? content.blockHandle
       const block = blockId
@@ -2830,13 +2845,15 @@ export class AcDbMLeader extends AcDbEntity {
       if (block) {
         const insert = new AcDbBlockReference(block.name)
         insert.setPropertiesFrom(this)
-        insert.position = content.position
+        insert.database = this.database
+        insert.position = blockPosition
         insert.rotation = content.rotation
         insert.scaleFactors = content.scale
         if (content.normal) insert.normal = content.normal
         if (content.color && !content.color.isByBlock) {
           insert.color = content.color
         }
+        this.attachBlockContentAttributes(insert, block)
         parts.push(insert)
       }
     }
@@ -4357,14 +4374,122 @@ export class AcDbMLeader extends AcDbEntity {
 
     // AutoCAD stores only the arrowhead and intermediate vertices; the line
     // always ends where the branch meets its landing.
-    const end =
+    let end =
       leader.lastLeaderLinePoint ??
       leader.landingPoint ??
       this._landingPoint ??
       this.contentBasePosition
     const last = line.vertices[line.vertices.length - 1]
-    if (!end || last.equals(end)) return line.vertices
+    if (!end) return line.vertices
+
+    // Block content (e.g. _TagCircle balloons): CONTEXT_DATA keeps the
+    // connection at the block insertion / center, but AutoCAD draws the
+    // stroke only to the content outline. Pull the end back to that edge.
+    const anchor = last.equals(end)
+      ? line.vertices.length >= 2
+        ? line.vertices[line.vertices.length - 2]
+        : last
+      : last
+    const clipped = this.clipLeaderEndToBlockContent(anchor, end)
+    if (clipped) end = clipped
+
+    if (last.equals(end)) return line.vertices
     return [...line.vertices, end]
+  }
+
+  /**
+   * Clips a leader end point to the block-content outline along the segment
+   * from `from` (arrow / previous vertex) toward `to` (stored connection).
+   *
+   * Prefers a CIRCLE in the content block (balloon radius × scale). Falls
+   * back to the block's axis-aligned extents. Returns `undefined` when there
+   * is no block content or the segment does not reach the outline.
+   */
+  private clipLeaderEndToBlockContent(
+    from: AcGePoint3d,
+    to: AcGePoint3d
+  ): AcGePoint3d | undefined {
+    if (!this.shouldDrawBlockContent()) return undefined
+    const content = this._blockContent
+    const center = this.getBlockContentPosition()
+    if (!content || !center) return undefined
+
+    const scaleX = Math.abs(content.scale?.x ?? 1) || 1
+    const block = this.getBlockContentTableRecord()
+    if (!block) return undefined
+
+    let radius = 0
+    let maxAbsX = 0
+    let maxAbsY = 0
+    for (const entity of block.newIterator()) {
+      if (entity instanceof AcDbCircle) {
+        const r = entity.radius * scaleX
+        if (r > radius) radius = r
+      }
+      const extents = entity.geometricExtents
+      if (extents.isEmpty()) continue
+      const hx =
+        Math.max(Math.abs(extents.min.x), Math.abs(extents.max.x)) * scaleX
+      const hy =
+        Math.max(Math.abs(extents.min.y), Math.abs(extents.max.y)) * scaleX
+      if (hx > maxAbsX) maxAbsX = hx
+      if (hy > maxAbsY) maxAbsY = hy
+    }
+
+    const dir = new AcGeVector3d().subVectors(to, from)
+    const len = dir.length()
+    if (len <= 1e-12) return undefined
+    const unit = dir.multiplyScalar(1 / len)
+
+    // Ray from `from` toward `to`: P(t) = from + t * unit, t in [0, len].
+    // Prefer the circle outline when present (balloon tags).
+    if (radius > 0) {
+      const f = new AcGeVector3d().subVectors(from, center)
+      const b = 2 * f.dot(unit)
+      const c = f.lengthSq() - radius * radius
+      const disc = b * b - 4 * c
+      if (disc >= 0) {
+        const sqrt = Math.sqrt(disc)
+        const t0 = (-b - sqrt) / 2
+        const t1 = (-b + sqrt) / 2
+        // Entering the circle from outside: the smaller positive root.
+        const candidates = [t0, t1]
+          .filter(t => t > 1e-9 && t <= len + 1e-9)
+          .sort((a, b) => a - b)
+        if (candidates.length > 0) {
+          return from.clone().add(unit.clone().multiplyScalar(candidates[0]))
+        }
+      }
+    }
+
+    if (maxAbsX <= 0 && maxAbsY <= 0) return undefined
+    // Ray–AABB hit along from→to (slab method in XY around insertion).
+    const minX = center.x - maxAbsX
+    const maxX = center.x + maxAbsX
+    const minY = center.y - maxAbsY
+    const maxY = center.y + maxAbsY
+    let tEnter = 0
+    let tExit = len
+    if (Math.abs(unit.x) > 1e-12) {
+      const t1 = (minX - from.x) / unit.x
+      const t2 = (maxX - from.x) / unit.x
+      tEnter = Math.max(tEnter, Math.min(t1, t2))
+      tExit = Math.min(tExit, Math.max(t1, t2))
+    } else if (from.x < minX || from.x > maxX) {
+      return undefined
+    }
+    if (Math.abs(unit.y) > 1e-12) {
+      const t1 = (minY - from.y) / unit.y
+      const t2 = (maxY - from.y) / unit.y
+      tEnter = Math.max(tEnter, Math.min(t1, t2))
+      tExit = Math.min(tExit, Math.max(t1, t2))
+    } else if (from.y < minY || from.y > maxY) {
+      return undefined
+    }
+    if (tEnter > tExit || !(tEnter > 1e-9) || tEnter > len + 1e-9) {
+      return undefined
+    }
+    return from.clone().add(unit.clone().multiplyScalar(tEnter))
   }
 
   /**
@@ -4573,6 +4698,323 @@ export class AcDbMLeader extends AcDbEntity {
     const entity = renderer.area(area)
     traits.fillType = originalFillType
     return entity
+  }
+
+  /**
+   * Draws MLeader block content (e.g. circle tag with attribute number).
+   *
+   * LibreDWG often stores an identity {@link AcDbMLeaderBlockContent.transformationMatrix}
+   * while the real placement lives in `position` / `scale` / `rotation`, so the
+   * transform is built like an INSERT (matching {@link explodeContent}).
+   *
+   * Geometry uses {@link AcDbRenderingCache} like INSERT. Attribute values are
+   * drawn in WCS as siblings (not pushed through the cache inverse-transform
+   * path): that path scaled glyph meshes twice and could clip multi-digit
+   * tag numbers down to a single character.
+   *
+   * @param renderer Graphics renderer used to create primitives.
+   * @param delay When true, nested text may defer heavy work.
+   * @returns Rendered block content entity, or `undefined`.
+   */
+  private drawBlockContent(renderer: AcGiRenderer, delay?: boolean) {
+    if (!this.shouldDrawBlockContent()) return undefined
+
+    const content = this._blockContent
+    if (!content || !this.getBlockContentPosition()) return undefined
+
+    const block = this.getBlockContentTableRecord()
+    if (!block) return undefined
+
+    const transform = this.getBlockContentTransform(block)
+    const normal = content.normal ?? new AcGeVector3d(this.normal)
+    const color = this.getResolvedBlockContentColor()
+
+    // Draw the block body (CIRCLE, etc.) without caching. MLeader content
+    // blocks are tiny (_TagCircle = one CIRCLE) and caching them interacted
+    // badly with the block-line coalesce path when the same renderer had
+    // just drawn the leader arrowhead — the circle mesh could be dropped
+    // while attribute text still appeared.
+    const body = AcDbRenderingCache.instance.draw(
+      renderer,
+      block,
+      color,
+      [],
+      false,
+      transform,
+      normal
+    )
+
+    const attribs = this.createBlockContentAttributeGraphics(
+      renderer,
+      block,
+      transform,
+      delay
+    )
+    if (!body && attribs.length === 0) return undefined
+    if (attribs.length === 0) return body
+    if (!body) {
+      return attribs.length === 1 ? attribs[0] : renderer.group(attribs)
+    }
+    return renderer.group([body, ...attribs])
+  }
+
+  /**
+   * Whether block content should be drawn for this multileader.
+   */
+  private shouldDrawBlockContent() {
+    if (!this._blockContent) return false
+    return (
+      this.contentType === AcDbMLeaderContentType.BlockContent ||
+      this.hasBlock === true
+    )
+  }
+
+  /**
+   * Placement of block content: nested CONTEXT position, else entity-level
+   * {@link contentBasePosition} / {@link textAnchor} (LibreDWG often omits
+   * the nested position while still setting those).
+   */
+  private getBlockContentPosition(): AcGePoint3d | undefined {
+    return (
+      this._blockContent?.position ??
+      this.contentBasePosition ??
+      this.textAnchor
+    )
+  }
+
+  /**
+   * Resolves the block table record used as MLeader content.
+   */
+  private getBlockContentTableRecord() {
+    const content = this._blockContent
+    const blockId =
+      content?.blockContentId ?? content?.blockHandle ?? this._blockContentId
+    if (!blockId) return undefined
+    try {
+      return this.database.tables.blockTable.getIdAt(blockId)
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * Builds the OCS INSERT-style transform for block content placement.
+   *
+   * Insertion Z is flattened to 0 for the same plan-view near/far policy as
+   * {@link AcDbBlockReference.blockTransform}.
+   *
+   * @param block Block table record providing the base point.
+   * @returns Transform from block-local space to OCS.
+   */
+  private getBlockContentTransform(block: {
+    origin?: AcGePoint3d
+  }): AcGeMatrix3d {
+    const content = this._blockContent!
+    const position = this.getBlockContentPosition()!
+    const scale = content.scale ?? new AcGeVector3d(1, 1, 1)
+    const rotation = content.rotation ?? 0
+    const basePoint = block.origin ?? AcGePoint3d.ORIGIN
+
+    const mBase = new AcGeMatrix3d().makeTranslation(
+      -basePoint.x,
+      -basePoint.y,
+      -basePoint.z
+    )
+    const mScale = new AcGeMatrix3d().makeScale(scale.x, scale.y, scale.z)
+    const mRot = new AcGeMatrix3d().makeRotationZ(rotation)
+    const mInsert = new AcGeMatrix3d().makeTranslation(
+      position.x,
+      position.y,
+      0
+    )
+    return new AcGeMatrix3d()
+      .multiplyMatrices(mInsert, mRot)
+      .multiply(mScale)
+      .multiply(mBase)
+  }
+
+  /**
+   * Resolves the color used when drawing block content (ByBlock → entity).
+   */
+  private getResolvedBlockContentColor() {
+    const contentColor = this._blockContent?.color ?? this._blockContentColor
+    const styleColor = this.getMLeaderStyle()?.blockColor
+    const candidate = contentColor ?? styleColor
+    if (candidate && !candidate.isByBlock) return candidate
+    return this.resolvedColor
+  }
+
+  /**
+   * Creates WCS attribute graphics for non-constant ATTDEFs in the content
+   * block, applying {@link blockAttributes} text overrides (e.g. tag number).
+   *
+   * Renders via {@link AcGiRenderer.mtext} directly (width 0 = no soft wrap)
+   * so multi-digit tag numbers stay on one line. Going through
+   * {@link AcDbRenderingCache}'s WCS→block-local inverse scaled glyph meshes
+   * and could leave only the first digit visible inside the circle.
+   *
+   * @param renderer Graphics renderer used to create primitives.
+   * @param block Content block table record.
+   * @param _transform Block-local → OCS transform (kept for call-site symmetry).
+   * @param delay When true, nested text may defer heavy work.
+   * @returns Attribute drawables already placed in WCS.
+   */
+  private createBlockContentAttributeGraphics(
+    renderer: AcGiRenderer,
+    block: { newIterator: () => Iterable<AcDbEntity> },
+    _transform: AcGeMatrix3d,
+    delay?: boolean
+  ): AcGiEntity[] {
+    const attribs: AcGiEntity[] = []
+    const content = this._blockContent
+    const position = this.getBlockContentPosition()
+    if (!content || !position) return attribs
+    const scaleX = Math.abs(content.scale?.x ?? 1) || 1
+    const color = this.getResolvedBlockContentColor()
+    const traits = renderer.subEntityTraits
+    const savedColor = traits.color
+    const savedIsByLayer = traits.isColorByLayer
+    traits.color = color
+    traits.isColorByLayer = color.isByLayer
+
+    try {
+      let attdefIndex = 0
+      for (const entity of block.newIterator()) {
+        if (!(entity instanceof AcDbAttributeDefinition)) continue
+        if (
+          entity.isInvisible ||
+          entity.isConst ||
+          entity.isConstMTextAttribute
+        ) {
+          continue
+        }
+        const override = this.findBlockAttributeOverride(entity, attdefIndex)
+        attdefIndex++
+        const text = override?.text ?? entity.textString
+        if (text == null || text === '') continue
+
+        const height = entity.height * scaleX
+        // Balloon tags sit in the circle: MiddleCenter at the block insertion
+        // (CIRCLE center) keeps multi-digit numbers inside the ring better than
+        // the ATTDEF's BaselineCenter at y = -1.5.
+        const styleName = entity.styleName
+        const textStyle = this.database.tables.textStyleTable.resolveAt(styleName)
+
+        const mtextData: AcGiMTextData = {
+          text,
+          height,
+          // 0 = AutoCAD-style auto width (no soft wrap). Positive widths were
+          // clipping two-digit tag numbers down to a single glyph.
+          width: 0,
+          position: position.clone(),
+          rotation: entity.rotation + (content.rotation ?? 0),
+          attachmentPoint: AcGiMTextAttachmentPoint.MiddleCenter
+        }
+        const style = textStyle?.textStyle ?? this.getTextStyle()
+        attribs.push(renderer.mtext(mtextData, style, delay))
+      }
+    } finally {
+      traits.color = savedColor
+      traits.isColorByLayer = savedIsByLayer
+    }
+    return attribs
+  }
+
+  /**
+   * Finds the attribute override for one ATTDEF by handle id or index.
+   */
+  private findBlockAttributeOverride(
+    attdef: AcDbAttributeDefinition,
+    attdefIndex: number
+  ): AcDbMLeaderBlockAttribute | undefined {
+    const overrides = this._blockAttributes
+    if (overrides.length === 0) return undefined
+    const id = attdef.objectId?.toUpperCase()
+    if (id) {
+      const byId = overrides.find(
+        item => item.id != null && item.id.toUpperCase() === id
+      )
+      if (byId) return byId
+    }
+    const byOneBased = overrides.find(item => item.index === attdefIndex + 1)
+    if (byOneBased) return byOneBased
+    const byZeroBased = overrides.find(item => item.index === attdefIndex)
+    if (byZeroBased) return byZeroBased
+    if (overrides.length === 1 && attdefIndex === 0) return overrides[0]
+    return undefined
+  }
+
+  /**
+   * Builds a WCS {@link AcDbAttribute} from an ATTDEF plus optional override.
+   *
+   * @param attdef Attribute definition inside the content block.
+   * @param override Optional text/width override from the multileader.
+   * @param transform Block-local → OCS transform.
+   * @returns Attribute ready for {@link AcDbAttribute.worldDraw}, or undefined.
+   */
+  private createBlockContentAttribute(
+    attdef: AcDbAttributeDefinition,
+    override: AcDbMLeaderBlockAttribute | undefined,
+    transform: AcGeMatrix3d
+  ): AcDbAttribute | undefined {
+    const text = override?.text ?? attdef.textString
+    if (text == null) return undefined
+
+    const content = this._blockContent!
+    const scaleX = Math.abs(content.scale?.x ?? 1) || 1
+    const attrib = new AcDbAttribute()
+    attrib.database = this.database
+    attrib.setPropertiesFrom(attdef)
+    attrib.tag = attdef.tag
+    attrib.textString = text
+    attrib.styleName = attdef.styleName
+    attrib.height = attdef.height * scaleX
+    attrib.rotation = attdef.rotation + (content.rotation ?? 0)
+    attrib.oblique = attdef.oblique
+    attrib.widthFactor = attdef.widthFactor
+    attrib.horizontalMode = attdef.horizontalMode
+    attrib.verticalMode = attdef.verticalMode
+    attrib.isInvisible = attdef.isInvisible
+    attrib.lockPositionInBlock = attdef.lockPositionInBlock
+    attrib.position = attdef.position.clone().applyMatrix4(transform)
+    if (attdef.hasAlignmentPoint) {
+      attrib.alignmentPoint = attdef.alignmentPoint
+        .clone()
+        .applyMatrix4(transform)
+      attrib.hasAlignmentPoint = true
+    } else {
+      attrib.alignmentPoint = attrib.position.clone()
+      attrib.hasAlignmentPoint = false
+    }
+    if (content.color && !content.color.isByBlock) {
+      attrib.color = content.color
+    } else if (!attrib.color.isByBlock && !attrib.color.isByLayer) {
+      // Keep ATTDEF's explicit color.
+    } else {
+      attrib.color = this.getResolvedBlockContentColor()
+    }
+    return attrib
+  }
+
+  /**
+   * Attaches WCS attributes to an exploded block-content INSERT.
+   */
+  private attachBlockContentAttributes(
+    insert: AcDbBlockReference,
+    block: { newIterator: () => Iterable<AcDbEntity>; origin?: AcGePoint3d }
+  ) {
+    const transform = this.getBlockContentTransform(block)
+    let attdefIndex = 0
+    for (const entity of block.newIterator()) {
+      if (!(entity instanceof AcDbAttributeDefinition)) continue
+      if (entity.isInvisible || entity.isConst || entity.isConstMTextAttribute) {
+        continue
+      }
+      const override = this.findBlockAttributeOverride(entity, attdefIndex)
+      attdefIndex++
+      const attrib = this.createBlockContentAttribute(entity, override, transform)
+      if (attrib) insert.appendAttributes(attrib)
+    }
   }
 
   /**
@@ -5095,7 +5537,11 @@ export class AcDbMLeader extends AcDbEntity {
     }
 
     if (color.isByBlock) {
-      // Entity color from worldDraw already resolves ByBlock → ACI 7 / owner.
+      // Top-level ByBlock (no INSERT owner) displays as ACI 7 / canvas
+      // foreground. Leaving traits untouched kept the prior leader-line
+      // swatch and let `\C0;` MText bake literal white from the ByBlock
+      // fallback RGB, which is invisible on paper space.
+      this.applyTraitsColor(traits, new AcCmColor().setForeground())
       return
     }
 
