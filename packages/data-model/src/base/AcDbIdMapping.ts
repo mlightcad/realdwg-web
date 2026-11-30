@@ -69,6 +69,7 @@ export type AcDbCloneRecordKind =
   | 'dimStyle'
   | 'mlineStyle'
   | 'mleaderStyle'
+  | 'visualStyle'
 
 /**
  * Collector of the records and objects one object depends on.

@@ -1063,6 +1063,7 @@ export class AcDbViewport extends AcDbEntity {
   override collectCloneDependencies(deps: AcDbCloneDependencies): void {
     super.collectCloneDependencies(deps)
     this._frozenLayerIds.forEach(id => deps.addId(id))
+    deps.addId(this._visualStyleId)
   }
 
   /**

@@ -8,6 +8,7 @@ import {
 import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
+import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 
@@ -167,8 +168,10 @@ export class AcDbSubDMesh extends AcDbEntity {
   }
 
   /**
-   * Draws the control mesh as filled triangles when the renderer supports it,
-   * otherwise as face outlines.
+   * Draws the control mesh according to the active viewport visual style
+   * (or legacy SHADEMODE `renderMode`). 2dWireframe / wireframe styles always
+   * use face outlines; otherwise filled triangles when the renderer supports
+   * {@link AcGiRenderer.triangleMesh}.
    *
    * @param renderer - The renderer to use for drawing.
    * @returns The rendered entity, or `undefined` when the mesh is empty.
@@ -189,7 +192,7 @@ export class AcDbSubDMesh extends AcDbEntity {
     })
     if (triangles.length === 0) return undefined
 
-    if (renderer.triangleMesh) {
+    if (!acdbPreferMeshWireframe(renderer) && renderer.triangleMesh) {
       return renderer.triangleMesh(this._vertices, Uint32Array.from(triangles))
     }
     return this.drawEdges(renderer, edges)

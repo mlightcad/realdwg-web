@@ -18,7 +18,11 @@ import type { AcDbSymbolTableRecord } from './AcDbSymbolTableRecord.js'
 /** Record kinds stored in symbol tables. */
 type TableKind = 'linetype' | 'textStyle' | 'layer' | 'block' | 'dimStyle'
 /** Record kinds stored in named-object dictionaries. */
-type DictKind = 'mlineStyle' | 'mleaderStyle' | 'imageDefinition'
+type DictKind =
+  | 'mlineStyle'
+  | 'mleaderStyle'
+  | 'visualStyle'
+  | 'imageDefinition'
 type RefKind = TableKind | DictKind
 
 const TABLE_KINDS: TableKind[] = [
@@ -28,7 +32,12 @@ const TABLE_KINDS: TableKind[] = [
   'block',
   'dimStyle'
 ]
-const DICT_KINDS: DictKind[] = ['mlineStyle', 'mleaderStyle', 'imageDefinition']
+const DICT_KINDS: DictKind[] = [
+  'mlineStyle',
+  'mleaderStyle',
+  'visualStyle',
+  'imageDefinition'
+]
 
 /**
  * Order in which dependencies are cloned. Records referenced by other records
@@ -44,6 +53,7 @@ const CLONE_ORDER: RefKind[] = [
   'dimStyle',
   'mlineStyle',
   'mleaderStyle',
+  'visualStyle',
   'imageDefinition'
 ]
 
@@ -86,6 +96,8 @@ function dictionaryOf(db: AcDbDatabase, kind: DictKind) {
       return objects.mlineStyle as unknown as AcDbDictionary
     case 'mleaderStyle':
       return objects.mleaderStyle as unknown as AcDbDictionary
+    case 'visualStyle':
+      return objects.visualStyle as unknown as AcDbDictionary
     case 'imageDefinition':
       return objects.imageDefinition as unknown as AcDbDictionary
   }
@@ -237,7 +249,11 @@ export class AcDbDatabaseCloner {
         if (record) add(kind, record.name, record)
       }
     }
-    for (const kind of ['mlineStyle', 'mleaderStyle'] as const) {
+    for (const kind of [
+      'mlineStyle',
+      'mleaderStyle',
+      'visualStyle'
+    ] as const) {
       for (const name of deps.names(kind)) {
         const object = dictionaryOf(this.source, kind).getAt(name)
         if (object) add(kind, name, object)

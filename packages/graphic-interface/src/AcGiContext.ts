@@ -16,6 +16,12 @@ export interface AcGiContextOptions {
   backgroundIsDark?: boolean
   /** Fallback RGB when the resolved color has no concrete RGB value. */
   fallbackRgb?: number
+  /**
+   * When set, forces the 2dWireframe (or non-wireframe) display path for
+   * entities that branch on visual style — e.g. a paper-space viewport whose
+   * style differs from VPORT `*Active`.
+   */
+  is2dWireframe?: boolean
 }
 
 /**
@@ -41,6 +47,12 @@ export class AcGiContext {
   backgroundIsDark: boolean
   /** Fallback RGB when the resolved color has no concrete RGB value. */
   fallbackRgb?: number
+  /**
+   * When set, forces the 2dWireframe (or non-wireframe) display path for
+   * entities that branch on visual style — e.g. a paper-space viewport whose
+   * style differs from VPORT `*Active`.
+   */
+  is2dWireframe?: boolean
 
   constructor(options: AcGiContextOptions = {}) {
     this.database = options.database
@@ -50,6 +62,7 @@ export class AcGiContext {
       options.foregroundOnLight ?? ACGI_LIGHT_THEME_FOREGROUND
     this.backgroundIsDark = options.backgroundIsDark ?? true
     this.fallbackRgb = options.fallbackRgb ?? 0xffffff
+    this.is2dWireframe = options.is2dWireframe
   }
 
   /**

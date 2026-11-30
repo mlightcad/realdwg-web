@@ -28,6 +28,7 @@ import { AcDbScale } from '../object/AcDbScale.js'
 import { AcDbSortentsTable } from '../object/AcDbSortentsTable.js'
 import { AcDbTextObjectContextData } from '../object/AcDbTextObjectContextData.js'
 import { AcDbUnknownObject } from '../object/AcDbUnknownObject.js'
+import { AcDbVisualStyle } from '../object/AcDbVisualStyle.js'
 import { AcDbXrecord } from '../object/AcDbXrecord.js'
 import { AcDbAssocAction } from '../object/assoc/AcDbAssocAction.js'
 import { AcDbAssocArrayActionBody } from '../object/assoc/AcDbAssocArrayActionBody.js'
@@ -146,6 +147,15 @@ export class AcDbDxfObjectsReader {
         const style = new AcDbMLeaderStyle()
         style.dxfIn(filer)
         this._db.objects.mleaderStyle.setAt(style.objectId, style)
+        break
+      }
+      case 'VISUALSTYLE': {
+        const style = new AcDbVisualStyle()
+        style.dxfIn(filer)
+        this._db.objects.visualStyle.setAt(
+          style.description || style.objectId,
+          style
+        )
         break
       }
       case 'MLINESTYLE': {
@@ -425,6 +435,7 @@ export class AcDbDxfObjectsReader {
       ACAD_SORTENTS: this._db.objects.sortentsTable,
       ACAD_MLEADERSTYLE: this._db.objects.mleaderStyle,
       ACAD_MLINESTYLE: this._db.objects.mlineStyle,
+      ACAD_VISUALSTYLE: this._db.objects.visualStyle,
       ACAD_SCALELIST: this._db.objects.scale,
       ISM_RASTER_IMAGE_DICT: this._db.objects.imageDefinition,
       MLIGHT_XRECORD: this._db.objects.xrecord
@@ -472,6 +483,19 @@ export class AcDbDxfObjectsReader {
           // matches and a duplicate "Standard" style is created on every open.
           typed.remove(storedKey)
           typed.setAt(entryName, obj)
+          continue
+        }
+        if (
+          typed === this._db.objects.visualStyle &&
+          obj instanceof AcDbVisualStyle &&
+          storedKey != null &&
+          storedKey !== entryName &&
+          !typed.getAt(entryName)
+        ) {
+          // Prefer the ACAD_VISUALSTYLE dictionary key (e.g. 2dWireframe).
+          typed.remove(storedKey)
+          typed.setAt(entryName, obj)
+          if (!obj.description) obj.description = entryName
           continue
         }
         if (
@@ -544,6 +568,7 @@ export class AcDbDxfObjectsReader {
     for (const [, o] of this._db.objects.imageDefinition.entries()) add(o)
     for (const [, o] of this._db.objects.mleaderStyle.entries()) add(o)
     for (const [, o] of this._db.objects.mlineStyle.entries()) add(o)
+    for (const [, o] of this._db.objects.visualStyle.entries()) add(o)
     for (const [, o] of this._db.objects.layerFilter.entries()) add(o)
     for (const [, o] of this._db.objects.layerIndex.entries()) add(o)
     for (const [, o] of this._db.objects.xrecord.entries()) add(o)
