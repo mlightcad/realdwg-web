@@ -89,6 +89,7 @@ import type {
   Dwg3dFaceEntity,
   DwgAlignedDimensionEntity,
   DwgAngularDimensionEntity,
+  DwgArcAlignedTextEntity,
   DwgArcEdge,
   DwgArcEntity,
   DwgAttdefEntity,
@@ -108,6 +109,7 @@ import type {
   DwgLineEdge,
   DwgLineEntity,
   DwgLWPolylineEntity,
+  DwgMeshEntity,
   DwgMLineEntity,
   DwgMTextEntity,
   DwgMultiLeaderEntity,
@@ -227,55 +229,6 @@ function isRotatedLinearDimension(
     }
   }
   return false
-}
-
-/**
- * Subdivision mesh. Declared locally so this package still builds against
- * libredwg-web releases that predate its `DwgMeshEntity` type; the entity is
- * only produced by releases whose parser decodes `MESH`.
- */
-interface DwgMeshEntity extends DwgEntity {
-  type: 'MESH'
-  subdivisionLevel: number
-  vertices: Float64Array
-  faces: Uint32Array
-}
-
-/**
- * Arc-aligned text. libredwg-web 0.7.x recognizes `DWG_TYPE_ARCALIGNEDTEXT`
- * but does not decode its fields (the file open reports an unhandled class),
- * so this shape is only produced once that decoder fills the entity.
- */
-interface DwgArcAlignedTextEntity extends DwgEntity {
-  type: 'ARCALIGNEDTEXT'
-  text: string
-  textSize: number
-  xScale: number
-  characterSpacing: number
-  styleName: string
-  fontName: string
-  bigFontName: string
-  offsetFromArc: number
-  rightOffset: number
-  leftOffset: number
-  center: { x: number; y: number; z: number }
-  radius: number
-  startAngle: number
-  endAngle: number
-  extrusionDirection: { x: number; y: number; z: number }
-  rawTextColor: number
-  characterSet: number
-  pitchAndFamily: number
-  isShx: boolean
-  isBold: boolean
-  isItalic: boolean
-  isUnderlined: boolean
-  alignment: number
-  isReverse: boolean
-  wizardFlag: number
-  textPosition: number
-  textDirection: number
-  arcHandle: string
 }
 
 type ParsedMLeaderBreak = {

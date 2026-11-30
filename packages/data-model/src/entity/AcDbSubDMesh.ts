@@ -175,30 +175,47 @@ export class AcDbSubDMesh extends AcDbEntity {
    */
   subWorldDraw(renderer: AcGiRenderer) {
     const vertexCount = this.numberOfVertices
-    const indices: number[] = []
-    const outline: AcGePoint3d[] = []
-    const vertexAt = (index: number) =>
-      new AcGePoint3d(
-        this._vertices[index * 3]!,
-        this._vertices[index * 3 + 1]!,
-        this._vertices[index * 3 + 2]!
-      )
+    const triangles: number[] = []
+    const edges: number[] = []
 
     this.forEachFace(ids => {
       if (ids.length < 3 || ids.some(id => id >= vertexCount)) return
       for (let i = 1; i + 1 < ids.length; i++) {
-        indices.push(ids[0]!, ids[i]!, ids[i + 1]!)
+        triangles.push(ids[0]!, ids[i]!, ids[i + 1]!)
       }
       for (let i = 0; i < ids.length; i++) {
-        outline.push(vertexAt(ids[i]!), vertexAt(ids[(i + 1) % ids.length]!))
+        edges.push(ids[i]!, ids[(i + 1) % ids.length]!)
       }
     })
-    if (indices.length === 0) return undefined
+    if (triangles.length === 0) return undefined
 
     if (renderer.triangleMesh) {
-      return renderer.triangleMesh(this._vertices, Uint32Array.from(indices))
+      return renderer.triangleMesh(this._vertices, Uint32Array.from(triangles))
     }
-    return renderer.lines(outline)
+    return this.drawEdges(renderer, edges)
+  }
+
+  /**
+   * Draws face outlines as independent line segments. `lines()` would draw a
+   * connected strip, so segments are used instead. Edge endpoints are expanded
+   * into chunked buffers because `lineSegments()` takes 16-bit indices.
+   */
+  private drawEdges(renderer: AcGiRenderer, edges: number[]) {
+    const maxPointsPerChunk = 0xfffe
+    const entities = []
+    for (let start = 0; start < edges.length; start += maxPointsPerChunk) {
+      const chunk = edges.slice(start, start + maxPointsPerChunk)
+      const buffer = new Float32Array(chunk.length * 3)
+      const indices = new Uint16Array(chunk.length)
+      chunk.forEach((id, i) => {
+        buffer[i * 3] = this._vertices[id * 3]!
+        buffer[i * 3 + 1] = this._vertices[id * 3 + 1]!
+        buffer[i * 3 + 2] = this._vertices[id * 3 + 2]!
+        indices[i] = i
+      })
+      entities.push(renderer.lineSegments(buffer, 3, indices))
+    }
+    return entities.length === 1 ? entities[0] : renderer.group(entities)
   }
 
   /**

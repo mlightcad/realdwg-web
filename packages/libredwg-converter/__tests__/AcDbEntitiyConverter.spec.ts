@@ -86,12 +86,26 @@ describe('libredwg AcDbEntityConverter', () => {
     expect(Array.from(drawn!.indices)).toEqual([0, 1, 2, 0, 2, 3, 0, 1, 4])
   })
 
-  it('falls back to face outlines when the renderer has no triangleMesh', () => {
-    const mesh = new AcDbSubDMesh([0, 0, 0, 1, 0, 0, 0, 1, 0], [3, 0, 1, 2])
+  it('falls back to face outline segments when the renderer has no triangleMesh', () => {
+    const mesh = new AcDbSubDMesh(
+      [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 5],
+      [4, 0, 1, 2, 3, 3, 0, 1, 4]
+    )
     const lines = jest.fn(() => ({}))
-    mesh.subWorldDraw({ lines } as any)
-    expect(lines).toHaveBeenCalledTimes(1)
-    expect((lines.mock.calls[0] as unknown as unknown[][])[0]).toHaveLength(6)
+    const lineSegments = jest.fn(
+      (_buffer: Float32Array, _itemSize: number, _indices: Uint16Array) => ({})
+    )
+    mesh.subWorldDraw({ lines, lineSegments } as any)
+    // Face outlines must be independent segments, not one connected strip
+    expect(lines).not.toHaveBeenCalled()
+    expect(lineSegments).toHaveBeenCalledTimes(1)
+    const [buffer, itemSize, indices] = lineSegments.mock.calls[0]!
+    expect(itemSize).toBe(3)
+    // 4 quad edges + 3 triangle edges, two endpoints each
+    expect(indices).toHaveLength(14)
+    expect(buffer).toHaveLength(14 * 3)
+    // Last triangle edge closes 4 -> 0
+    expect(Array.from(buffer.slice(36, 42))).toEqual([0, 0, 5, 0, 0, 0])
   })
 
   it('converts ARC/CIRCLE OCS centers into WCS when extrusion points to -Z', () => {
