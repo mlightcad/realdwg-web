@@ -12,7 +12,11 @@ import {
   AcGeVector3d
 } from '@mlightcad/geometry-engine'
 
-import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
+import {
+  AcDbDxfCode,
+  AcDbDxfFiler,
+  acdbHostApplicationServices
+} from '../src/base'
 import {
   AcDbDatabase,
   AcDbSysVarManager,
@@ -27,9 +31,11 @@ import {
 } from '../src/entity'
 import {
   DEFAULT_HATCH_PATTERN_IMPERIAL,
-  HATCH_PATTERN_SOLID
+  HATCH_BACKGROUND_COLOR_APP,
+  HATCH_PATTERN_SOLID,
+  AcDbOsnapMode,
+  acdbEncodeMLeaderStyleRawColor
 } from '../src/misc'
-import { AcDbOsnapMode } from '../src/misc'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 const createWorkingDb = () => {
@@ -1824,6 +1830,56 @@ describe('AcDbHatch', () => {
       // ANSI31 at 45° plus a 45° hatch angle is a vertical-ish 90° family.
       expect(line.angle).toBeCloseTo(Math.PI / 2)
       expect(perpendicularSpacing(line)).toBeCloseTo(3.175 * 2)
+    })
+  })
+
+  describe('HATCHBACKGROUNDCOLOR XData', () => {
+    it('applies packed CMC background colour from imported XData', () => {
+      createWorkingDb()
+      const hatch = new AcDbHatch()
+      // Same packing AutoCAD writes for ACI 40 (0xC3000028).
+      const packed = ((0xc3 << 24) | 40) >>> 0
+      hatch.setImportedXData([
+        {
+          code: AcDbDxfCode.ExtendedDataRegAppName,
+          value: HATCH_BACKGROUND_COLOR_APP
+        },
+        { code: AcDbDxfCode.ExtendedDataInteger32, value: packed >> 0 },
+        { code: AcDbDxfCode.ExtendedDataAsciiString, value: '' },
+        { code: AcDbDxfCode.ExtendedDataAsciiString, value: '' }
+      ])
+
+      expect(hatch.backgroundColor).toBeInstanceOf(AcCmColor)
+      expect(hatch.backgroundColor?.colorIndex).toBe(40)
+    })
+
+    it('writes HATCHBACKGROUNDCOLOR XData when backgroundColor is set', () => {
+      createWorkingDb()
+      const hatch = new AcDbHatch()
+      const color = new AcCmColor()
+      color.colorIndex = 40
+      hatch.backgroundColor = color
+
+      const values = [...hatch.iterateXData(HATCH_BACKGROUND_COLOR_APP)]
+      expect(values.some(v => v.code === AcDbDxfCode.ExtendedDataInteger32)).toBe(
+        true
+      )
+      const encoded = values.find(
+        v => v.code === AcDbDxfCode.ExtendedDataInteger32
+      )?.value
+      expect(encoded).toBe(acdbEncodeMLeaderStyleRawColor(color))
+    })
+
+    it('clears background colour when HATCHBACKGROUNDCOLOR XData is removed', () => {
+      createWorkingDb()
+      const hatch = new AcDbHatch()
+      const color = new AcCmColor()
+      color.colorIndex = 40
+      hatch.backgroundColor = color
+      expect(hatch.backgroundColor?.colorIndex).toBe(40)
+
+      hatch.removeXData(HATCH_BACKGROUND_COLOR_APP)
+      expect(hatch.backgroundColor).toBeUndefined()
     })
   })
 })

@@ -13,9 +13,12 @@ import {
   AcDbLinetypeTableRecord
 } from '../src/database'
 import {
+  AcDbAttributeDefinition,
+  AcDbCircle,
   AcDbLine,
   AcDbMLeader,
-  AcDbMLeaderContentType
+  AcDbMLeaderContentType,
+  AcDbTextHorizontalMode
 } from '../src/entity'
 import {
   AcDbOsnapMode,
@@ -974,5 +977,125 @@ describe('AcDbMLeader dxfInFields CONTEXT_DATA', () => {
 
     const mtextArg = (renderer.mtext as jest.Mock).mock.calls[0][0]
     expect(mtextArg.width).toBe(40)
+  })
+
+  it('draws block content (circle tag) with attribute number overrides', () => {
+    // Mirrors DWG handles 2E163/2E164: contentType=BlockContent, block
+    // _TagCircle (CIRCLE + ATTDEF TAGNUMBER), blockAttributes text "1".
+    // Body goes through the cache with empty attribs; tag text is drawn as
+    // WCS mtext siblings (width 0) so multi-digit numbers are not clipped.
+    const db = createWorkingDb()
+
+    const tagBlock = new AcDbBlockTableRecord()
+    tagBlock.name = '_TagCircle'
+    tagBlock.origin = new AcGePoint3d(0, 0, 0)
+    const circle = new AcDbCircle()
+    circle.center = new AcGePoint3d(0, 0, 0)
+    circle.radius = 4
+    tagBlock.appendEntity(circle)
+
+    const attdef = new AcDbAttributeDefinition()
+    attdef.tag = 'TAGNUMBER'
+    attdef.textString = ''
+    attdef.height = 3
+    attdef.position = new AcGePoint3d(0, -1.5, 0)
+    attdef.alignmentPoint = new AcGePoint3d(0, -1.5, 0)
+    attdef.hasAlignmentPoint = true
+    attdef.horizontalMode = AcDbTextHorizontalMode.CENTER
+    tagBlock.appendEntity(attdef)
+    db.tables.blockTable.add(tagBlock)
+
+    const mleader = createSimpleLeader(db)
+    mleader.arrowheadId = '_NONE'
+    mleader.contentType = AcDbMLeaderContentType.BlockContent
+    mleader.hasBlock = true
+    mleader.blockContent = {
+      blockContentId: tagBlock.objectId,
+      position: new AcGePoint3d(100, 200, 0),
+      scale: new AcGeVector3d(12, 12, 12),
+      rotation: 0,
+      transformationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    }
+    // Match DWG balloons: tip vertex only; connection stored at block center.
+    const leader = (mleader as any)._leaders[0]
+    leader.lastLeaderLinePoint = new AcGePoint3d(100, 200, 0)
+    leader.lastLeaderLinePointSet = true
+    leader.leaderLines[0].vertices = [new AcGePoint3d(0, 0, 0)]
+    mleader.contentBasePosition = new AcGePoint3d(100, 200, 0)
+    mleader.blockAttributes = [
+      { id: attdef.objectId, index: 1, width: 0, text: '10' }
+    ]
+
+    const cacheResult = {
+      kind: 'block-body',
+      applyMatrix() {
+        return this
+      },
+      addChild() {},
+      fastDeepClone() {
+        return this
+      },
+      userData: {}
+    }
+    const drawSpy = jest
+      .spyOn(AcDbRenderingCache.instance, 'draw')
+      .mockReturnValue(cacheResult as never)
+
+    const renderer = createRenderer()
+    const drawn = mleader.subWorldDraw(renderer as any, false)
+
+    expect(drawn).toBeDefined()
+    expect(drawSpy).toHaveBeenCalledTimes(1)
+    expect(drawSpy.mock.calls[0][1]).toBe(tagBlock)
+    // Attributes are not passed through the cache inverse path.
+    expect(drawSpy.mock.calls[0][3]).toEqual([])
+    // One-shot content blocks skip caching.
+    expect(drawSpy.mock.calls[0][4]).toBe(false)
+
+    expect(renderer.mtext).toHaveBeenCalled()
+    const mtextArg = (renderer.mtext as jest.Mock).mock.calls[0][0]
+    expect(mtextArg.text).toBe('10')
+    expect(mtextArg.width).toBe(0)
+    expect(mtextArg.height).toBeCloseTo(36)
+    // MiddleCenter at the block insertion (circle center).
+    expect(mtextArg.position.x).toBeCloseTo(100)
+    expect(mtextArg.position.y).toBeCloseTo(200)
+    expect(mtextArg.attachmentPoint).toBe(5) // MiddleCenter
+
+    // Leader lines must still be present alongside block content.
+    expect(renderer.lines).toHaveBeenCalled()
+    // Leader end is clipped to the circle edge (r=4*scale=48), not the center.
+    const linePoints = (renderer.lines as jest.Mock).mock.calls[0][0] as Array<{
+      x: number
+      y: number
+    }>
+    const tip = linePoints[0]
+    const end = linePoints[linePoints.length - 1]
+    const cx = 100
+    const cy = 200
+    const distEnd = Math.hypot(end.x - cx, end.y - cy)
+    expect(distEnd).toBeCloseTo(48, 5)
+    expect(Math.hypot(tip.x - cx, tip.y - cy)).toBeGreaterThan(48)
+
+    expect(renderer.group).toHaveBeenCalled()
+    const topGroup = (renderer.group as jest.Mock).mock.calls.find(
+      (call: unknown[]) =>
+        Array.isArray(call[0]) &&
+        (call[0] as unknown[]).some(
+          (e: unknown) => (e as { kind?: string }).kind === 'block-body'
+        )
+    )
+    expect(topGroup).toBeDefined()
+    const topChildren = topGroup![0] as unknown[]
+    expect(topChildren.length).toBeGreaterThanOrEqual(2)
+
+    const transform = drawSpy.mock.calls[0][5] as {
+      toArray: () => number[]
+    }
+    const elements = transform.toArray()
+    expect(elements[12]).toBeCloseTo(100)
+    expect(elements[13]).toBeCloseTo(200)
+
+    drawSpy.mockRestore()
   })
 })

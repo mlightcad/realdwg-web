@@ -167,4 +167,121 @@ describe('libredwg AcDbEntityConverter MLEADER', () => {
     expect(mleader.textColor?.colorIndex).toBe(2)
     expect(mleader.leaderLineColor?.isByBlock).toBe(true)
   })
+
+  it('does not use arrowheadSize or contentScale as textHeight', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+
+    const result = converter.convert({
+      type: 'MULTILEADER',
+      subclassMarker: 'AcDbMLeader',
+      handle: 'ML-5',
+      layer: '0',
+      contentType: 2,
+      textContent: 'Note text',
+      textAnchor: { x: 10, y: 20, z: 0 },
+      arrowheadSize: 0.18,
+      contentScale: 12,
+      leaderSections: [
+        {
+          leaderLines: [{ vertices: [{ x: 0, y: 0, z: 0 }] }]
+        }
+      ]
+    } as any) as AcDbMLeader
+
+    expect(result.textHeight).not.toBe(0.18)
+    expect(result.textHeight).not.toBe(12)
+  })
+
+  it('maps textFlowDirection onto textDrawingDirection used for draw', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+
+    const result = converter.convert({
+      type: 'MULTILEADER',
+      subclassMarker: 'AcDbMLeader',
+      handle: 'ML-6',
+      layer: '0',
+      contentType: 2,
+      textContent: 'Note text',
+      textAnchor: { x: 10, y: 20, z: 0 },
+      textFlowDirection: 3,
+      leaderSections: [
+        {
+          leaderLines: [{ vertices: [{ x: 0, y: 0, z: 0 }] }]
+        }
+      ]
+    } as any) as AcDbMLeader
+
+    expect(result.textFlowDirection).toBe(3)
+    expect(result.textDrawingDirection).toBe(3)
+  })
+
+  it('falls back to contentBasePosition when nested block position is missing', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+
+    const result = converter.convert({
+      type: 'MULTILEADER',
+      subclassMarker: 'AcDbMLeader',
+      handle: 'ML-8',
+      layer: '0',
+      contentType: 1,
+      hasBlock: true,
+      contentBasePosition: { x: 55, y: 66, z: 0 },
+      blockContent: {
+        blockContentId: 'BLK-POS',
+        scale: { x: 1, y: 1, z: 1 },
+        rotation: 0,
+        transformationMatrix: []
+      },
+      leaderSections: [
+        {
+          leaderLines: [{ vertices: [{ x: 0, y: 0, z: 0 }] }]
+        }
+      ]
+    } as any) as AcDbMLeader
+
+    expect(result.blockContent?.position?.x).toBeCloseTo(55)
+    expect(result.blockContent?.position?.y).toBeCloseTo(66)
+  })
+
+  it('prefers nested CONTEXT text and block colours over entity-tail colours', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+
+    const result = converter.convert({
+      type: 'MULTILEADER',
+      subclassMarker: 'AcDbMLeader',
+      handle: 'ML-7',
+      layer: '0',
+      contentType: 1,
+      textColor: ((0xc3 << 24) | 1) >> 0,
+      blockContentColor: ((0xc3 << 24) | 1) >> 0,
+      textContent: {
+        text: 'balloon',
+        color: ((0xc3 << 24) | 2) >> 0,
+        textHeight: 0.25
+      },
+      textAnchor: { x: 1, y: 2, z: 0 },
+      blockContent: {
+        blockContentId: 'BLK-1',
+        position: { x: 1, y: 2, z: 0 },
+        color: ((0xc3 << 24) | 3) >> 0,
+        scale: { x: 1, y: 1, z: 1 },
+        rotation: 0,
+        transformationMatrix: []
+      },
+      leaderSections: [
+        {
+          leaderLines: [{ vertices: [{ x: 0, y: 0, z: 0 }] }]
+        }
+      ]
+    } as any) as AcDbMLeader
+
+    expect(result.textColor?.colorIndex).toBe(2)
+    expect(result.textHeight).toBeCloseTo(0.25, 6)
+    expect(result.blockContentColor?.colorIndex).toBe(3)
+    expect(result.blockContent?.color?.colorIndex).toBe(3)
+  })
 })

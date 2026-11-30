@@ -1095,9 +1095,6 @@ export class AcDbEntityConverter {
     dbEntity.textRightAttachmentType = mleader.textRightAttachmentType
     dbEntity.textAngleType = mleader.textAngleType
     dbEntity.textAlignmentType = mleader.textAlignmentType
-    if (mleader.textColor != null) {
-      dbEntity.textColor = this.convertMLeaderEntityColor(mleader.textColor)
-    }
     dbEntity.textFrameEnabled = mleader.textFrameEnabled
     dbEntity.landingGap = mleader.landingGap
     dbEntity.textAttachment = mleader.textAttachment
@@ -1211,6 +1208,8 @@ export class AcDbEntityConverter {
       ]) ?? this.readString(raw, ['textStyleName', 'textStyle', 'styleName'])
     if (textStyleName) dbEntity.textStyleName = textStyleName
 
+    // Prefer CONTEXT / nested MTEXT height. Do not fall back to arrowheadSize
+    // or contentScale — those are unrelated and freeze wrong glyph sizes.
     const textHeight =
       this.readPositiveNumber(rawTextContentRecord ?? {}, [
         'textHeight',
@@ -1220,8 +1219,7 @@ export class AcDbEntityConverter {
         'textHeight',
         'mtextHeight',
         'textContentHeight'
-      ]) ??
-      this.readPositiveNumber(raw, ['arrowheadSize', 'contentScale'])
+      ])
     if (textHeight != null) dbEntity.textHeight = textHeight
 
     const textWidth =
@@ -1264,17 +1262,24 @@ export class AcDbEntityConverter {
       dbEntity.textRotation = textRotation
     }
 
-    const textDirection = this.readPoint(raw, [
-      'textDirection',
-      'mtextDirection',
-      'textDirectionVector'
-    ])
+    const textDirection =
+      this.readPoint(rawTextContentRecord ?? {}, [
+        'textDirection',
+        'direction'
+      ]) ??
+      this.readPoint(raw, [
+        'textDirection',
+        'mtextDirection',
+        'textDirectionVector'
+      ])
     if (textDirection) dbEntity.textDirection = textDirection
 
-    const textAttachmentPoint = this.readNumber(raw, [
-      'textAttachmentPoint',
-      'attachmentPoint'
-    ])
+    const textAttachmentPoint =
+      this.readNumber(rawTextContentRecord ?? {}, [
+        'textAttachmentPoint',
+        'attachmentPoint'
+      ]) ??
+      this.readNumber(raw, ['textAttachmentPoint', 'attachmentPoint'])
     if (textAttachmentPoint != null && textAttachmentPoint !== 0) {
       dbEntity.textAttachmentPoint =
         textAttachmentPoint as unknown as AcGiMTextAttachmentPoint
@@ -1286,13 +1291,34 @@ export class AcDbEntityConverter {
         textAttachmentDirection as unknown as AcDbMLeaderTextAttachmentDirection
     }
 
-    const textDrawingDirection = this.readNumber(raw, [
-      'textDrawingDirection',
-      'drawingDirection'
-    ])
+    // Rendering reads textDrawingDirection; map CONTEXT/entity flow onto it.
+    const textDrawingDirection =
+      this.readNumber(rawTextContentRecord ?? {}, [
+        'textDrawingDirection',
+        'drawingDirection',
+        'textFlowDirection',
+        'flowDirection'
+      ]) ??
+      this.readNumber(raw, [
+        'textDrawingDirection',
+        'drawingDirection',
+        'textFlowDirection'
+      ]) ??
+      mleader.textFlowDirection
     if (textDrawingDirection != null) {
       dbEntity.textDrawingDirection =
         textDrawingDirection as unknown as AcGiMTextFlowDirection
+    }
+
+    // Prefer nested CONTEXT text colour when present; else entity-tail textColor.
+    const contextTextColor = this.readMLeaderEntityColor(
+      rawTextContentRecord ?? {},
+      ['color', 'textColor']
+    )
+    if (contextTextColor) {
+      dbEntity.textColor = contextTextColor
+    } else if (mleader.textColor != null) {
+      dbEntity.textColor = this.convertMLeaderEntityColor(mleader.textColor)
     }
 
     const text =
@@ -1329,13 +1355,31 @@ export class AcDbEntityConverter {
         const rawBlockColor = this.readMLeaderEntityColor(blockRecord, [
           'color'
         ])
+        // Prefer CONTEXT block colour for both the nested payload and the
+        // entity-level blockContentColor used by style/draw fallbacks.
+        if (rawBlockColor) {
+          dbEntity.blockContentColor = rawBlockColor
+        }
+        // Nested CONTEXT position is preferred; fall back to entity-level
+        // contentBasePosition / textAnchor when LibreDWG omits it.
+        const blockPosition =
+          mleader.blockContent.position ??
+          this.readPoint(blockRecord, ['position', 'location', 'insertionPoint']) ??
+          this.readPoint(raw, [
+            'contentBasePosition',
+            'textAnchor',
+            'textLocation',
+            'textPosition'
+          ]) ??
+          dbEntity.contentBasePosition ??
+          dbEntity.textAnchor
         dbEntity.blockContent = {
           blockContentId,
           normal: this.readPoint(blockRecord, ['normal']),
-          position: mleader.blockContent.position,
+          position: blockPosition,
           scale: this.readPoint(blockRecord, ['scale']),
           rotation: this.readNumber(blockRecord, ['rotation']),
-          color: rawBlockColor,
+          color: rawBlockColor ?? dbEntity.blockContentColor,
           transformationMatrix: Array.isArray(
             mleader.blockContent.transformationMatrix
           )
@@ -1346,6 +1390,15 @@ export class AcDbEntityConverter {
     } else if (this.isValidHandleId(mleader.blockContentId)) {
       dbEntity.blockContent = {
         blockContentId: mleader.blockContentId,
+        position:
+          dbEntity.contentBasePosition ??
+          dbEntity.textAnchor ??
+          this.readPoint(raw, [
+            'contentBasePosition',
+            'textAnchor',
+            'textLocation',
+            'textPosition'
+          ]),
         scale: mleader.blockContentScale,
         rotation: mleader.blockContentRotation,
         color: dbEntity.blockContentColor,
