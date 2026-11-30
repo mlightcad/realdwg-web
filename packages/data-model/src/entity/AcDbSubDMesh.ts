@@ -219,6 +219,128 @@ export class AcDbSubDMesh extends AcDbEntity {
   }
 
   /**
+   * Reads DXF fields for this object.
+   *
+   * Group codes follow AutoCAD's MESH / `AcDbSubDMesh` layout: version (71),
+   * blend crease (72), subdivision level (91), vertex count (92) + positions
+   * (10/20/30), face-list size (93) + face items (90), then optional edges
+   * (94 + 90 pairs), creases (95 + 140), and property overrides (trailing 90…).
+   * Only the level-0 control mesh (vertices, faces, subdivision level) is
+   * retained; edges, creases, and overrides are consumed and discarded.
+   *
+   * @param filer - DXF input reader.
+   * @returns The instance (for chaining).
+   */
+  override dxfInFields(filer: AcDbDxfFiler): this {
+    super.dxfInFields(filer)
+    filer.atSubclassData('AcDbSubDMesh')
+
+    let subdivisionLevel = 0
+    const vertices: number[] = []
+    const faces: number[] = []
+    let pendingVertex: { x: number; y: number; z: number } | null = null
+
+    // 90 is reused for face items, edge indices, and override data — advance
+    // sections only on count codes 93/94/95, not on exhausted 90 counters.
+    type Phase = 'header' | 'faces' | 'edges' | 'creases' | 'overrides'
+    let phase: Phase = 'header'
+    let faceItemsRemaining = 0
+    let edgeItemsRemaining = 0
+    let creaseItemsRemaining = 0
+
+    const flushVertex = () => {
+      if (pendingVertex) {
+        vertices.push(pendingVertex.x, pendingVertex.y, pendingVertex.z)
+        pendingVertex = null
+      }
+    }
+
+    const countOrZero = (value: number) =>
+      Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+
+    while (!filer.atEndOfObject && !filer.atEof && !filer.atExtendedData) {
+      const item = filer.readItem()
+      if (!item) break
+      const code = Number(item.code)
+      const n = Number(item.value)
+      switch (code) {
+        case 71:
+        case 72:
+          // Version / blend-crease — not stored on the entity.
+          break
+        case 91:
+          // Subdivision level in the header; later override blocks reuse 91.
+          if (phase === 'header') subdivisionLevel = n
+          break
+        case 92:
+          // Vertex count (header) or override property count — both ignored;
+          // vertices are collected from 10/20/30.
+          break
+        case 10:
+          if (phase !== 'header') break
+          flushVertex()
+          pendingVertex = { x: n, y: 0, z: 0 }
+          break
+        case 20:
+          if (phase === 'header' && pendingVertex) pendingVertex.y = n
+          break
+        case 30:
+          if (phase === 'header' && pendingVertex) pendingVertex.z = n
+          break
+        case 93: {
+          flushVertex()
+          faceItemsRemaining = countOrZero(n)
+          phase = 'faces'
+          break
+        }
+        case 94: {
+          flushVertex()
+          faceItemsRemaining = 0
+          // Each edge is two vertex-index 90s.
+          edgeItemsRemaining = countOrZero(n) * 2
+          phase = 'edges'
+          break
+        }
+        case 95: {
+          flushVertex()
+          edgeItemsRemaining = 0
+          creaseItemsRemaining = countOrZero(n)
+          phase = 'creases'
+          break
+        }
+        case 90:
+          if (phase === 'faces') {
+            if (faceItemsRemaining > 0) {
+              faces.push(Number.isFinite(n) ? Math.floor(n) : 0)
+              faceItemsRemaining--
+            }
+            // Extra 90s before 94 are ignored; do not jump to overrides.
+          } else if (phase === 'edges') {
+            if (edgeItemsRemaining > 0) edgeItemsRemaining--
+          } else if (phase === 'creases' && creaseItemsRemaining === 0) {
+            // First 90 after creases = override sub-entity count.
+            phase = 'overrides'
+          }
+          // Override payload and any other stray 90s are discarded.
+          break
+        case 140:
+          if (phase === 'creases' && creaseItemsRemaining > 0) {
+            creaseItemsRemaining--
+          }
+          break
+        default:
+          break
+      }
+    }
+    flushVertex()
+
+    this._vertices = Float64Array.from(vertices)
+    this._faces = Uint32Array.from(faces)
+    this._subdivisionLevel = subdivisionLevel
+    return this
+  }
+
+  /**
    * Writes DXF fields for this object.
    *
    * @param filer - DXF output writer.

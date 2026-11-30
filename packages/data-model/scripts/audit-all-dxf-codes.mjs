@@ -94,7 +94,7 @@ const pairs = [
   ['OLEFRAME', ['src/entity/AcDbOleFrame.ts', entity], `${DXF_JSON}/entities/oleframe/parser.ts`],
   ['PROXY', ['src/entity/AcDbProxyEntity.ts', entity], `${DXF_JSON}/entities/acadProxyEntity/parser.ts`],
   ['WIPEOUT', ['src/entity/AcDbRasterImage.ts', entity], `${DXF_JSON}/entities/wipeout/parser.ts`],
-  ['MESH', null, `${DXF_JSON}/entities/mesh/parser.ts`],
+  ['MESH', ['src/entity/AcDbSubDMesh.ts', entity], `${DXF_JSON}/entities/mesh/parser.ts`],
   ['LIGHT', null, `${DXF_JSON}/entities/light/parser.ts`],
   ['SECTION', null, `${DXF_JSON}/entities/section/parser.ts`],
   ['SUN', null, `${DXF_JSON}/entities/sun/parser.ts`],
