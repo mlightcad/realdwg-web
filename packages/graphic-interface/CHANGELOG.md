@@ -1,5 +1,14 @@
 # @mlightcad/graphic-interface
 
+## 3.16.8
+
+### Patch Changes
+
+- feat: adds AcDbSubDMesh with DWG MESH entity import through LibreDWG, and fixes paper-space viewport detection so default viewports without a reliable CVPORT still draw by matching structural fingerprints instead of the number>1 border gate
+- Updated dependencies
+  - @mlightcad/common@1.16.8
+  - @mlightcad/geometry-engine@3.16.8
+
 ## 3.16.7
 
 ### Patch Changes
