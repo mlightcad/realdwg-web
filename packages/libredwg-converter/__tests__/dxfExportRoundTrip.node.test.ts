@@ -11,10 +11,11 @@ import {
   AcDbDatabase,
   acdbHostApplicationServices,
   AcDbLine,
+  AcDbPolyFaceMesh,
   AcGePoint3d,
   AcGiLineWeight
 } from '@mlightcad/data-model'
-import { Dwg_File_Type } from '@mlightcad/libredwg-web'
+import { Dwg_File_Type, LibreDwg } from '@mlightcad/libredwg-web'
 
 import {
   detectLibreDwgFileType,
@@ -175,4 +176,74 @@ test('DXF entity and layer lineweights survive LibreDWG indexes', async () => {
   weights.forEach((weight, i) => assert.equal(byY.get(i), weight))
   const layer0 = parsed.database.tables.LAYER.entries.find(l => l.name === '0')
   assert.equal(layer0?.lineweight, AcGiLineWeight.LineWeight050)
+})
+
+// The reader only understands POLYLINE_PFACE once libredwg-web ships
+// dwg_entity_polyline_pface_get_mesh; older releases drop the whole mesh.
+async function parserReadsPolyfaces() {
+  const libredwg = await LibreDwg.create()
+  return (
+    typeof (libredwg as unknown as Record<string, unknown>)
+      .dwg_entity_polyline_pface_get_mesh === 'function'
+  )
+}
+
+test('polyface mesh faces survive dxfOut and the LibreDWG DXF reader', async t => {
+  if (!(await parserReadsPolyfaces())) {
+    t.skip('installed libredwg-web cannot read polyface meshes yet')
+    return
+  }
+  const source = new AcDbDatabase()
+  acdbHostApplicationServices().workingDatabase = source
+  source.createDefaultData()
+  source.tables.blockTable.modelSpace.appendEntity(
+    new AcDbPolyFaceMesh(
+      [
+        { x: 0, y: 0, z: 0 },
+        { x: 10, y: 0, z: 0 },
+        { x: 10, y: 10, z: 0 },
+        { x: 0, y: 10, z: 0 },
+        { x: 5, y: 5, z: 8 }
+      ],
+      // A triangle, a face with a hidden edge, and a quad
+      [
+        [1, 2, 5],
+        [2, -3, 5],
+        [1, 4, 3, 2]
+      ]
+    )
+  )
+
+  const dxf = source.dxfOut(undefined, 6, 'AC1015') as string
+  const parsed = await parseDxf(dxf)
+  const mesh = parsed.database.entities.find(
+    e => e.type === 'POLYLINE2D' && (e.flag & 64) !== 0
+  ) as { vertices: Record<string, number>[] } | undefined
+  assert.ok(mesh, 'polyface mesh must be read back as a polyface')
+
+  const points = mesh.vertices.filter(v => (v.flag! & 64) !== 0)
+  const faces = mesh.vertices.filter(v => (v.flag! & 64) === 0)
+  assert.deepEqual(
+    points.map(v => [v.x, v.y, v.z]),
+    [
+      [0, 0, 0],
+      [10, 0, 0],
+      [10, 10, 0],
+      [0, 10, 0],
+      [5, 5, 8]
+    ]
+  )
+  assert.deepEqual(
+    faces.map(v => [
+      v.polyfaceIndex0,
+      v.polyfaceIndex1,
+      v.polyfaceIndex2,
+      v.polyfaceIndex3 ?? 0
+    ]),
+    [
+      [1, 2, 5, 0],
+      [2, -3, 5, 0],
+      [1, 4, 3, 2]
+    ]
+  )
 })
