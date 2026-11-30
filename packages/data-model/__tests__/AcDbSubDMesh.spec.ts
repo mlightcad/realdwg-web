@@ -1,7 +1,15 @@
+import {
+  AcGiContext,
+  AcGiRenderMode,
+  AcGiVisualStyleType,
+  DEFAULT_ACGI_CONTEXT
+} from '@mlightcad/graphic-interface'
+
 import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
 import { AcDbDatabase } from '../src/database'
 import { acdbCreateEntityForDxfIn, acdbDxfInEntity } from '../src/dxf/AcDbDxfEntityFactory'
 import { AcDbSubDMesh } from '../src/entity'
+import { AcDbVisualStyle } from '../src/object/AcDbVisualStyle'
 
 const createWorkingDb = () => {
   const db = new AcDbDatabase()
@@ -395,5 +403,106 @@ describe('AcDbSubDMesh', () => {
     expect(mesh.subdivisionLevel).toBe(1)
     expect(Array.from(mesh.faces)).toEqual([3, 0, 1, 2])
     expect(mesh.numberOfFaces).toBe(1)
+  })
+
+  describe('subWorldDraw visual style', () => {
+    const createGiEntity = () => ({
+      objectId: '',
+      ownerId: '',
+      layerName: '',
+      visible: true,
+      applyMatrix: jest.fn(),
+      addChild: jest.fn(),
+      fastDeepClone: jest.fn()
+    })
+
+    const createRenderer = (db: AcDbDatabase) => {
+      const traits: Record<string, unknown> = {}
+      return {
+        context: new AcGiContext({
+          ...DEFAULT_ACGI_CONTEXT,
+          database: db
+        }),
+        subEntityTraits: traits,
+        triangleMesh: jest.fn(() => createGiEntity()),
+        lineSegments: jest.fn(() => createGiEntity()),
+        group: jest.fn((children: unknown[] = []) => {
+          const group = createGiEntity() as Record<string, unknown>
+          group.children = children
+          return group
+        })
+      }
+    }
+
+    it('draws edges under default OPTIMIZED_2D even when triangleMesh exists', () => {
+      const db = createWorkingDb()
+      const mesh = unitQuadMesh()
+      db.tables.blockTable.modelSpace.appendEntity(mesh)
+      const renderer = createRenderer(db)
+
+      mesh.worldDraw(renderer as never)
+
+      expect(renderer.triangleMesh).not.toHaveBeenCalled()
+      expect(renderer.lineSegments).toHaveBeenCalled()
+    })
+
+    it('draws edges for an explicit 2dWireframe visual style', () => {
+      const db = createWorkingDb()
+      const style = new AcDbVisualStyle()
+      style.description = '2dWireframe'
+      style.type = AcGiVisualStyleType.Wireframe2D
+      db.objects.visualStyle.setAt(style.description, style)
+      const active = db.ensureActiveVport()
+      active.visualStyleObjectId = style.objectId
+
+      const mesh = unitQuadMesh()
+      db.tables.blockTable.modelSpace.appendEntity(mesh)
+      const renderer = createRenderer(db)
+
+      mesh.worldDraw(renderer as never)
+
+      expect(renderer.triangleMesh).not.toHaveBeenCalled()
+      expect(renderer.lineSegments).toHaveBeenCalled()
+    })
+
+    it('draws a triangle mesh for Realistic when the renderer supports it', () => {
+      const db = createWorkingDb()
+      const style = new AcDbVisualStyle()
+      style.description = 'Realistic'
+      style.type = AcGiVisualStyleType.Realistic
+      db.objects.visualStyle.setAt(style.description, style)
+      const active = db.ensureActiveVport()
+      active.visualStyleObjectId = style.objectId
+      active.renderMode = AcGiRenderMode.GOURAUD_SHADED
+
+      const mesh = unitQuadMesh()
+      db.tables.blockTable.modelSpace.appendEntity(mesh)
+      const renderer = createRenderer(db)
+
+      mesh.worldDraw(renderer as never)
+
+      expect(renderer.triangleMesh).toHaveBeenCalled()
+    })
+
+    it('honours AcGiContext.is2dWireframe override', () => {
+      const db = createWorkingDb()
+      const style = new AcDbVisualStyle()
+      style.description = 'Realistic'
+      style.type = AcGiVisualStyleType.Realistic
+      db.objects.visualStyle.setAt(style.description, style)
+      const active = db.ensureActiveVport()
+      active.visualStyleObjectId = style.objectId
+      active.renderMode = AcGiRenderMode.GOURAUD_SHADED
+
+      const mesh = unitQuadMesh()
+      db.tables.blockTable.modelSpace.appendEntity(mesh)
+      const renderer = createRenderer(db)
+      renderer.context.is2dWireframe = true
+
+      mesh.worldDraw(renderer as never)
+
+      expect(renderer.triangleMesh).not.toHaveBeenCalled()
+      expect(renderer.lineSegments).toHaveBeenCalled()
+    })
   })
 })

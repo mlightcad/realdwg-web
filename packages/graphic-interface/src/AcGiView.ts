@@ -10,6 +10,46 @@ export enum AcGiRenderMode {
   GOURAUD_SHADED_WITH_WIREFRAME = 6
 }
 
+/**
+ * Visual style type (`AcGiVisualStyle::Type` / .NET `VisualStyleType`).
+ *
+ * Stored on `AcDbVisualStyle` as DXF group 70. AutoCAD 2007+ SHADEMODE /
+ * VSCURRENT apply one of these named styles to the active viewport.
+ */
+export enum AcGiVisualStyleType {
+  Flat = 0,
+  FlatWithEdges = 1,
+  Gouraud = 2,
+  GouraudWithEdges = 3,
+  /** 2D wireframe (2D graphics system) — default for classic drafting. */
+  Wireframe2D = 4,
+  /** 3D wireframe (3D graphics system). */
+  Wireframe3D = 5,
+  Hidden = 6,
+  Basic = 7,
+  Realistic = 8,
+  Conceptual = 9,
+  Custom = 10,
+  Dim = 11,
+  Brighten = 12,
+  Thicken = 13,
+  LinePattern = 14,
+  FacePattern = 15,
+  ColorChange = 16,
+  FaceOnly = 17,
+  EdgeOnly = 18,
+  DisplayOnly = 19,
+  JitterOff = 20,
+  OverhangOff = 21,
+  EdgeColorOff = 22,
+  ShadesOfGray = 23,
+  Sketchy = 24,
+  XRay = 25,
+  ShadedWithEdges = 26,
+  Shaded = 27,
+  EmptyStyle = 31
+}
+
 export enum AcGiOrthographicType {
   NON_ORTHOGRAPHIC = 0,
   TOP = 1,

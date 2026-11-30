@@ -162,6 +162,11 @@ export {
   acdbResolveCircleSides
 } from './AcDbDrawTessellate.js'
 export {
+  acdbIs2dWireframeDisplay,
+  acdbIsWireframeVisualStyleType,
+  acdbPreferMeshWireframe
+} from './AcDbVisualStyleDisplay.js'
+export {
   acdbEstimateDatabaseMemory,
   acdbFormatMemoryEstimate
 } from './AcDbMemoryEstimator.js'

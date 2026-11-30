@@ -75,6 +75,7 @@ import { AcDbLayerFilter } from '../object/AcDbLayerFilter.js'
 import { AcDbLayerIndex } from '../object/AcDbLayerIndex.js'
 import { AcDbMLeaderStyle } from '../object/AcDbMLeaderStyle.js'
 import { AcDbMlineStyle } from '../object/AcDbMlineStyle.js'
+import { AcDbVisualStyle } from '../object/AcDbVisualStyle.js'
 import { AcDbAnnotScaleObjectContextData } from '../object/AcDbAnnotScaleObjectContextData.js'
 import { AcDbRasterImageDef } from '../object/AcDbRasterImageDef.js'
 import { AcDbScale } from '../object/AcDbScale.js'
@@ -576,6 +577,7 @@ export class AcDbDatabase extends AcDbObject {
     readonly layout: AcDbLayoutDictionary
     readonly mleaderStyle: AcDbDictionary<AcDbMLeaderStyle>
     readonly mlineStyle: AcDbDictionary<AcDbMlineStyle>
+    readonly visualStyle: AcDbDictionary<AcDbVisualStyle>
     readonly objectContextData: AcDbDictionary<AcDbAnnotScaleObjectContextData>
     readonly scale: AcDbDictionary<AcDbScale>
     readonly sortentsTable: AcDbDictionary<AcDbSortentsTable>
@@ -770,6 +772,7 @@ export class AcDbDatabase extends AcDbObject {
       layout: new AcDbLayoutDictionary(this),
       mleaderStyle: new AcDbDictionary(this),
       mlineStyle: new AcDbDictionary(this),
+      visualStyle: new AcDbDictionary(this),
       objectContextData: new AcDbDictionary(this),
       scale: new AcDbDictionary(this),
       sortentsTable: new AcDbDictionary(this),
@@ -1006,6 +1009,7 @@ export class AcDbDatabase extends AcDbObject {
       this.objects.layout,
       this.objects.mleaderStyle,
       this.objects.mlineStyle,
+      this.objects.visualStyle,
       this.objects.objectContextData,
       this.objects.scale,
       this.objects.sortentsTable,
@@ -1405,6 +1409,7 @@ export class AcDbDatabase extends AcDbObject {
       this._objects.layout,
       this._objects.mleaderStyle,
       this._objects.mlineStyle,
+      this._objects.visualStyle,
       this._objects.objectContextData,
       this._objects.scale,
       this._objects.sortentsTable,
@@ -4268,6 +4273,11 @@ export class AcDbDatabase extends AcDbObject {
     } else {
       dropRootEntry('ACAD_MLINESTYLE')
     }
+    if (this.objects.visualStyle.numEntries > 0) {
+      ensureRootEntry('ACAD_VISUALSTYLE', this.objects.visualStyle)
+    } else {
+      dropRootEntry('ACAD_VISUALSTYLE')
+    }
     if (this.objects.imageDefinition.numEntries > 0) {
       ensureRootEntry('ISM_RASTER_IMAGE_DICT', this.objects.imageDefinition)
     } else {
@@ -4793,6 +4803,7 @@ export class AcDbDatabase extends AcDbObject {
     this._objects.layerIndex.removeAll()
     this._objects.mleaderStyle.removeAll()
     this._objects.mlineStyle.removeAll()
+    this._objects.visualStyle.removeAll()
     this._objects.objectContextData.removeAll()
     this._objects.scale.removeAll()
     this._objects.dictionaryVar.removeAll()

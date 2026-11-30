@@ -40,7 +40,8 @@ export type { AcGiMTextData, AcGiTextStyle } from './AcGiTextStyle.js'
 export {
   AcGiDefaultLightingType,
   AcGiOrthographicType,
-  AcGiRenderMode
+  AcGiRenderMode,
+  AcGiVisualStyleType
 } from './AcGiView.js'
 export type { AcGiView } from './AcGiView.js'
 export { AcGiViewport } from './AcGiViewport.js'

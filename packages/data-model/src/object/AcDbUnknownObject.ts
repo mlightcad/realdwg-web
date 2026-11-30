@@ -8,7 +8,7 @@ import {
 
 /**
  * An OBJECTS-section record whose DXF type has no native implementation
- * (for example `PLOTSETTINGS`, `MATERIAL`, `VISUALSTYLE`, `TABLESTYLE`,
+ * (for example `PLOTSETTINGS`, `MATERIAL`, `TABLESTYLE`,
  * `ACDBPLACEHOLDER`, `RASTERVARIABLES`, `DIMASSOC` or third-party classes).
  *
  * Like ezdxf's `DXFTagStorage`, the record's tags are kept verbatim and

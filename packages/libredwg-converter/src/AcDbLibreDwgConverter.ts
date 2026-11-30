@@ -467,7 +467,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       if (item.styleSheet) {
         record.gsView.styleSheet = item.styleSheet
       }
-      if (item.renderMode) {
+      if (item.renderMode != null) {
         record.gsView.renderMode = item.renderMode as unknown as AcGiRenderMode
       }
       if (item.viewMode) {

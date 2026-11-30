@@ -1684,6 +1684,13 @@ export class AcDbEntityConverter {
       dbViewport.centerPoint.copy(dbViewport.viewCenter)
     }
 
+    if (viewport.visualStyleId) {
+      dbViewport.visualStyleId = viewport.visualStyleId
+    }
+    if (viewport.renderMode != null) {
+      dbViewport.renderMode = viewport.renderMode
+    }
+
     return dbViewport
   }
 
