@@ -160,6 +160,7 @@ export {
 } from './AcDbOle2Frame.js'
 export type { AcDbOleRectangle3d } from './AcDbOle2Frame.js'
 export { AcDbSpline } from './AcDbSpline.js'
+export { AcDbSubDMesh } from './AcDbSubDMesh.js'
 export { AcDbTable } from './AcDbTable.js'
 export type {
   AcDbTableBorderColors,

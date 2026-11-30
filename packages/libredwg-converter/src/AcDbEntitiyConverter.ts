@@ -59,6 +59,7 @@ import {
   AcDbShape,
   AcDbSolid,
   AcDbSpline,
+  AcDbSubDMesh,
   AcDbTable,
   AcDbTableCell,
   AcDbText,
@@ -88,6 +89,7 @@ import type {
   Dwg3dFaceEntity,
   DwgAlignedDimensionEntity,
   DwgAngularDimensionEntity,
+  DwgArcAlignedTextEntity,
   DwgArcEdge,
   DwgArcEntity,
   DwgAttdefEntity,
@@ -107,6 +109,7 @@ import type {
   DwgLineEdge,
   DwgLineEntity,
   DwgLWPolylineEntity,
+  DwgMeshEntity,
   DwgMLineEntity,
   DwgMTextEntity,
   DwgMultiLeaderEntity,
@@ -228,43 +231,6 @@ function isRotatedLinearDimension(
   return false
 }
 
-/**
- * Arc-aligned text. libredwg-web 0.7.x recognizes `DWG_TYPE_ARCALIGNEDTEXT`
- * but does not decode its fields (the file open reports an unhandled class),
- * so this shape is only produced once that decoder fills the entity.
- */
-interface DwgArcAlignedTextEntity extends DwgEntity {
-  type: 'ARCALIGNEDTEXT'
-  text: string
-  textSize: number
-  xScale: number
-  characterSpacing: number
-  styleName: string
-  fontName: string
-  bigFontName: string
-  offsetFromArc: number
-  rightOffset: number
-  leftOffset: number
-  center: { x: number; y: number; z: number }
-  radius: number
-  startAngle: number
-  endAngle: number
-  extrusionDirection: { x: number; y: number; z: number }
-  rawTextColor: number
-  characterSet: number
-  pitchAndFamily: number
-  isShx: boolean
-  isBold: boolean
-  isItalic: boolean
-  isUnderlined: boolean
-  alignment: number
-  isReverse: boolean
-  wizardFlag: number
-  textPosition: number
-  textDirection: number
-  arcHandle: string
-}
-
 type ParsedMLeaderBreak = {
   index?: number
   start: AcGePoint3dLike
@@ -340,6 +306,8 @@ export class AcDbEntityConverter {
       return this.convertMLeader(entity as DwgMultiLeaderEntity)
     } else if (entity.type == 'POINT') {
       return this.convertPoint(entity as DwgPointEntity)
+    } else if (entity.type == 'MESH') {
+      return this.convertMesh(entity as DwgMeshEntity)
     } else if (entity.type == 'POLYLINE2D') {
       return this.convertPolyline2d(entity as DwgPolyline2dEntity)
     } else if (entity.type == 'POLYLINE3D') {
@@ -655,6 +623,10 @@ export class AcDbEntityConverter {
       }
       return dbPolyline
     }
+  }
+
+  private convertMesh(mesh: DwgMeshEntity) {
+    return new AcDbSubDMesh(mesh.vertices, mesh.faces, mesh.subdivisionLevel)
   }
 
   private convertPolyline3d(polyline: DwgPolyline3dEntity) {

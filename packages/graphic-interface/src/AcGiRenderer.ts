@@ -101,6 +101,19 @@ export interface AcGiRenderer<T extends AcGiEntity = AcGiEntity> {
   lineSegments(array: Float32Array, itemSize: number, indices: Uint16Array): T
 
   /**
+   * Draw an indexed 3D triangle mesh when the renderer supports shaded meshes.
+   *
+   * Positions are WCS coordinates in double precision; implementations should
+   * rebase before storing them in GPU float buffers. Optional so vector-only
+   * renderers can keep drawing the entity's wireframe fallback.
+   *
+   * @param positions - Interleaved XYZ coordinates.
+   * @param indices - Triangle index triples into `positions`.
+   * @returns The rendered mesh entity.
+   */
+  triangleMesh?(positions: Float64Array, indices: Uint32Array): T
+
+  /**
    * Draw one area
    *
    * Tessellate loop boundaries using `drawCircleSides` on

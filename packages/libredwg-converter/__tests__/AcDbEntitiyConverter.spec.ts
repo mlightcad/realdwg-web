@@ -17,6 +17,7 @@ import {
   AcDbProxyEntity,
   AcDbRotatedDimension,
   AcDbShape,
+  AcDbSubDMesh,
   AcDbSolid,
   AcDbText,
   AcDbTrace,
@@ -56,6 +57,57 @@ const baseAttrib = (overrides: Record<string, unknown> = {}) => ({
 })
 
 describe('libredwg AcDbEntityConverter', () => {
+  it('converts MESH control meshes and draws them as triangles', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+
+    const mesh = converter.convert({
+      type: 'MESH',
+      handle: 'MESH1',
+      layer: '0',
+      subdivisionLevel: 2,
+      vertices: new Float64Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 5]),
+      // One quad followed by one triangle
+      faces: new Uint32Array([4, 0, 1, 2, 3, 3, 0, 1, 4])
+    } as any) as AcDbSubDMesh
+
+    expect(mesh).toBeInstanceOf(AcDbSubDMesh)
+    expect(mesh.numberOfVertices).toBe(5)
+    expect(mesh.numberOfFaces).toBe(2)
+    expect(mesh.geometricExtents.max.z).toBe(5)
+
+    let drawn: { positions: Float64Array; indices: Uint32Array } | undefined
+    mesh.subWorldDraw({
+      triangleMesh: (positions: Float64Array, indices: Uint32Array) => {
+        drawn = { positions, indices }
+        return {}
+      }
+    } as any)
+    expect(Array.from(drawn!.indices)).toEqual([0, 1, 2, 0, 2, 3, 0, 1, 4])
+  })
+
+  it('falls back to face outline segments when the renderer has no triangleMesh', () => {
+    const mesh = new AcDbSubDMesh(
+      [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 5],
+      [4, 0, 1, 2, 3, 3, 0, 1, 4]
+    )
+    const lines = jest.fn(() => ({}))
+    const lineSegments = jest.fn(
+      (_buffer: Float32Array, _itemSize: number, _indices: Uint16Array) => ({})
+    )
+    mesh.subWorldDraw({ lines, lineSegments } as any)
+    // Face outlines must be independent segments, not one connected strip
+    expect(lines).not.toHaveBeenCalled()
+    expect(lineSegments).toHaveBeenCalledTimes(1)
+    const [buffer, itemSize, indices] = lineSegments.mock.calls[0]!
+    expect(itemSize).toBe(3)
+    // 4 quad edges + 3 triangle edges, two endpoints each
+    expect(indices).toHaveLength(14)
+    expect(buffer).toHaveLength(14 * 3)
+    // Last triangle edge closes 4 -> 0
+    expect(Array.from(buffer.slice(36, 42))).toEqual([0, 0, 5, 0, 0, 0])
+  })
+
   it('converts ARC/CIRCLE OCS centers into WCS when extrusion points to -Z', () => {
     acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
     const converter = new AcDbEntityConverter()
