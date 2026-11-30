@@ -77,7 +77,9 @@ describe('libredwg AcDbEntityConverter', () => {
     expect(mesh.geometricExtents.max.z).toBe(5)
 
     let drawn: { positions: Float64Array; indices: Uint32Array } | undefined
+    // Default display prefers mesh wireframe; force shaded so triangleMesh is used.
     mesh.subWorldDraw({
+      context: { is2dWireframe: false },
       triangleMesh: (positions: Float64Array, indices: Uint32Array) => {
         drawn = { positions, indices }
         return {}

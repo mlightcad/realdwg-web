@@ -1,5 +1,14 @@
 # @mlightcad/realdwg-web-example
 
+## 0.16.9
+
+### Patch Changes
+
+- feat: adds AcDbSubDMesh DXF import and AcDbVisualStyle so SubDMesh drawing follows visual-style settings, and fixes MLeader block balloon rendering plus hatch background-color XData round-trip so balloons draw correctly and background fill survives DXF export/import
+- Updated dependencies
+  - @mlightcad/data-model@1.16.9
+  - @mlightcad/libredwg-converter@3.16.9
+
 ## 0.16.8
 
 ### Patch Changes
