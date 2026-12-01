@@ -1,5 +1,13 @@
 # @mlightcad/geometry-engine
 
+## 3.16.10
+
+### Patch Changes
+
+- feat: draws polyface meshes as filled surfaces with correct signed 1-based face indices and DXF round-trip layout, adds AutoCAD-compatible RIBBONSTATE and STATUSBAR system variables, and upgrades the LibreDWG converter to v0.9.7 for improved DWG import compatibility
+- Updated dependencies
+  - @mlightcad/common@1.16.10
+
 ## 3.16.9
 
 ### Patch Changes
