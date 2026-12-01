@@ -64,6 +64,9 @@ import {
   ACDB_PROJMODE_MAX,
   ACDB_PROJMODE_MIN,
   ACDB_RIBBONSTATE_DEFAULT,
+  ACDB_STATUSBAR_DEFAULT,
+  ACDB_STATUSBAR_MAX,
+  ACDB_STATUSBAR_MIN,
   ACDB_TRIMMODE_DEFAULT,
   ACDB_TRIMMODE_MAX,
   ACDB_TRIMMODE_MIN,
@@ -1106,6 +1109,21 @@ export class AcDbSysVarManager {
       isDbVar: false,
       defaultValue: 0
     })
+    /**
+     * Controls the display of the status bar.
+     * - 0: Hides the status bar
+     * - 1: Displays the status bar (AutoCAD default)
+     *
+     * Saved in the registry (not in the drawing).
+     *
+     * @see https://help.autodesk.com/view/ACD/2024/ENU/?guid=GUID-96BA1B54-760A-4B99-8D48-A87EC98BA2EF
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.STATUSBAR,
+      type: 'number',
+      isDbVar: false,
+      defaultValue: ACDB_STATUSBAR_DEFAULT
+    })
     this.registerVar({
       name: AcDbSystemVariables.TEXTSTYLE,
       type: 'string',
@@ -1648,6 +1666,14 @@ export class AcDbSysVarManager {
           value,
           ACDB_LAYOUTTAB_MIN,
           ACDB_LAYOUTTAB_MAX
+        )
+      }
+      if (name === AcDbSystemVariables.STATUSBAR.toLowerCase()) {
+        value = acdbCoerceIntegerSysVar(
+          'STATUSBAR',
+          value,
+          ACDB_STATUSBAR_MIN,
+          ACDB_STATUSBAR_MAX
         )
       }
       if (name === AcDbSystemVariables.PROJMODE.toLowerCase()) {

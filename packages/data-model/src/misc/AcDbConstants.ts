@@ -320,6 +320,15 @@ export const ACDB_RIBBONSTATE_DEFAULT = 1
 export const ACDB_RIBBONSTATE_MIN = 0
 export const ACDB_RIBBONSTATE_MAX = 1
 
+/**
+ * AutoCAD default for STATUSBAR: status bar is displayed.
+ *
+ * @see https://help.autodesk.com/view/ACD/2024/ENU/?guid=GUID-96BA1B54-760A-4B99-8D48-A87EC98BA2EF
+ */
+export const ACDB_STATUSBAR_DEFAULT = 1
+export const ACDB_STATUSBAR_MIN = 0
+export const ACDB_STATUSBAR_MAX = 1
+
 /** AutoCAD default for COMPARERCMARGIN: revision-cloud offset of 5. */
 export const ACDB_COMPARERCMARGIN_DEFAULT = 5
 

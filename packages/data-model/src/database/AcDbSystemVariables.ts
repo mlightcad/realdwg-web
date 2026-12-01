@@ -379,6 +379,13 @@ export const AcDbSystemVariables = {
   RIBBONSTATE: 'RIBBONSTATE',
   /** Controls whether Default, Edit, and Command mode shortcut menus are available in the drawing area. */
   SHORTCUTMENU: 'SHORTCUTMENU',
+  /**
+   * Controls the display of the status bar.
+   * `0` = hidden, `1` = displayed (AutoCAD default). Saved in the registry.
+   *
+   * @see https://help.autodesk.com/view/ACD/2024/ENU/?guid=GUID-96BA1B54-760A-4B99-8D48-A87EC98BA2EF
+   */
+  STATUSBAR: 'STATUSBAR',
   /** Current text style name used when creating new text entities. */
   TEXTSTYLE: 'TEXTSTYLE',
   /**
