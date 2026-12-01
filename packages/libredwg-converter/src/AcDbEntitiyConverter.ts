@@ -552,16 +552,17 @@ export class AcDbEntityConverter {
             // 64 bit not set
             // This is a face vertex
             const faceVertices: number[] = []
-            // If the index is negative, the edge that begins with that vertex is invisible.
-            // The first 0 vertex marks the end of the vertices of the face.
+            // Indices stay signed and 1-based, as AcDbPolyFaceMesh expects. A negative
+            // index marks the edge that begins at that vertex as invisible, and 0 is an
+            // unused slot.
             if (vertex.polyfaceIndex0 != null && vertex.polyfaceIndex0 != 0)
-              faceVertices.push(Math.abs(vertex.polyfaceIndex0) - 1)
+              faceVertices.push(vertex.polyfaceIndex0)
             if (vertex.polyfaceIndex1 != null && vertex.polyfaceIndex1 != 0)
-              faceVertices.push(Math.abs(vertex.polyfaceIndex1) - 1)
+              faceVertices.push(vertex.polyfaceIndex1)
             if (vertex.polyfaceIndex2 != null && vertex.polyfaceIndex2 != 0)
-              faceVertices.push(Math.abs(vertex.polyfaceIndex2) - 1)
+              faceVertices.push(vertex.polyfaceIndex2)
             if (vertex.polyfaceIndex3 != null && vertex.polyfaceIndex3 != 0)
-              faceVertices.push(Math.abs(vertex.polyfaceIndex3) - 1)
+              faceVertices.push(vertex.polyfaceIndex3)
             if (faceVertices.length >= 3) {
               faces.push(faceVertices)
             }

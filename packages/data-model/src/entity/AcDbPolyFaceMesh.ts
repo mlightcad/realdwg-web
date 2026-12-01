@@ -11,6 +11,7 @@ import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
+import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbCurve } from './AcDbCurve.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
@@ -351,9 +352,31 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
   }
 
   /**
-   * Draws this mesh using the specified renderer.
+   * Draws the mesh according to the active viewport visual style (or legacy
+   * SHADEMODE `renderMode`). 2dWireframe / wireframe styles always use face
+   * outlines; otherwise filled triangles when the renderer supports
+   * {@link AcGiRenderer.triangleMesh}.
+   *
+   * @param renderer - The renderer to use for drawing.
+   * @returns The rendered entity.
    */
   subWorldDraw(renderer: AcGiRenderer) {
+    if (!acdbPreferMeshWireframe(renderer) && renderer.triangleMesh) {
+      const triangles = this.triangulateFaces()
+      if (triangles.length > 0) {
+        const positions = new Float64Array(this._vertices.length * 3)
+        this._vertices.forEach((vertex, i) => {
+          // Faces that use a non-finite vertex are not triangulated, and the
+          // renderer rejects non-finite positions, so store 0 instead.
+          if (!AcDbPolyFaceMesh.isFinitePoint(vertex.position)) return
+          positions[i * 3] = vertex.position.x
+          positions[i * 3 + 1] = vertex.position.y
+          positions[i * 3 + 2] = vertex.position.z
+        })
+        return renderer.triangleMesh(positions, Uint32Array.from(triangles))
+      }
+    }
+
     const lines: AcGePoint3d[] = []
 
     this._faces.forEach(face => {
@@ -380,6 +403,37 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
     return renderer.lines(lines)
   }
 
+  private static isFinitePoint(p: AcGePoint3d) {
+    return Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)
+  }
+
+  /**
+   * Fan-triangulates every face into 0-based vertex index triples. Face indices
+   * are signed and 1-based; the sign only marks an invisible edge, so it is
+   * ignored here, as are unused (0), out-of-range and non-finite vertices.
+   * Faces are assumed to be planar and convex, as the polyface format requires.
+   */
+  private triangulateFaces(): number[] {
+    const triangles: number[] = []
+    this._faces.forEach(face => {
+      const ids: number[] = []
+      face.vertexIndices.forEach(index => {
+        const id = Math.abs(index) - 1
+        if (
+          id >= 0 &&
+          id < this._vertices.length &&
+          AcDbPolyFaceMesh.isFinitePoint(this._vertices[id].position)
+        ) {
+          ids.push(id)
+        }
+      })
+      for (let i = 1; i + 1 < ids.length; i++) {
+        triangles.push(ids[0], ids[i], ids[i + 1])
+      }
+    })
+    return triangles
+  }
+
   /**
    * Writes DXF fields for this object.
    */
@@ -391,6 +445,8 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
 
     filer.writeInt16(66, 1) // Has vertices
     filer.writeInt16(70, flag)
+    filer.writeInt16(71, this.numberOfVertices) // Polygon mesh M (vertex count)
+    filer.writeInt16(72, this.numberOfFaces) // Polygon mesh N (face count)
 
     return this
   }
@@ -411,7 +467,7 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
       filer.writeSubclassMarker('AcDbVertex')
       filer.writeSubclassMarker('AcDbPolyFaceMeshVertex')
       filer.writePoint3d(10, vertex.position)
-      filer.writeInt16(70, 64) // Polyface mesh vertex flag
+      filer.writeInt16(70, 192) // Polyface mesh vertex (64) + polyface (128)
     }
 
     // Write faces
@@ -422,12 +478,14 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
       filer.writeObjectId(330, this.objectId)
       filer.writeSubclassMarker('AcDbEntity')
       filer.writeSubclassMarker('AcDbVertex')
-      filer.writeSubclassMarker('AcDbPolyFaceMeshVertex')
-      filer.writeInt16(70, 128) // Polyface mesh face flag
+      filer.writeSubclassMarker('AcDbFaceRecord')
+      filer.writePoint3d(10, { x: 0, y: 0, z: 0 })
+      filer.writeInt16(70, 128) // Polyface mesh face record flag
 
-      // Write vertex indices
-      face.vertexIndices.forEach((index, j) => {
-        filer.writeInt32(10 + j, index)
+      // A face record holds at most four signed 1-based indices in groups
+      // 71-74; a negative index hides the edge that starts at that vertex
+      face.vertexIndices.slice(0, 4).forEach((index, j) => {
+        filer.writeInt16(71 + j, index)
       })
     }
 
@@ -484,7 +542,10 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
   private collectLargestFaceBoundary2d(): AcGePoint2d[] {
     let bestIndices: number[] = []
     for (const face of this._faces) {
-      const indices = face.vertexIndices.filter(index => index >= 0)
+      // Indices are 1-based; convert to 0-based vertex positions
+      const indices = face.vertexIndices
+        .filter(index => index > 0 && index <= this._vertices.length)
+        .map(index => index - 1)
       if (indices.length > bestIndices.length) {
         bestIndices = indices
       }

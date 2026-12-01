@@ -13,6 +13,7 @@ import {
   AcDbMInsertBlock,
   AcDbMText,
   AcDbOrdinateDimension,
+  AcDbPolyFaceMesh,
   AcDbPolyline,
   AcDbProxyEntity,
   AcDbRotatedDimension,
@@ -108,6 +109,61 @@ describe('libredwg AcDbEntityConverter', () => {
     expect(buffer).toHaveLength(14 * 3)
     // Last triangle edge closes 4 -> 0
     expect(Array.from(buffer.slice(36, 42))).toEqual([0, 0, 5, 0, 0, 0])
+  })
+
+  it('keeps signed 1-based polyface indices so the faces draw the right vertices', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+    const point = (x: number, y: number, z: number) => ({
+      x,
+      y,
+      z,
+      flag: 64 | 128
+    })
+    const face = (i0: number, i1: number, i2: number, i3: number) => ({
+      x: 0,
+      y: 0,
+      z: 0,
+      flag: 128,
+      polyfaceIndex0: i0,
+      polyfaceIndex1: i1,
+      polyfaceIndex2: i2,
+      polyfaceIndex3: i3
+    })
+
+    const mesh = converter.convert({
+      type: 'POLYLINE2D',
+      handle: 'PFACE1',
+      layer: '0',
+      flag: 64,
+      vertices: [
+        point(0, 0, 0),
+        point(1, 0, 0),
+        point(1, 1, 0),
+        point(0, 1, 0),
+        point(0.5, 0.5, 2),
+        // Triangle with an unused slot, then a quad whose second edge is hidden
+        face(1, 2, 5, 0),
+        face(1, -2, 3, 4)
+      ]
+    } as never) as AcDbPolyFaceMesh
+
+    expect(mesh).toBeInstanceOf(AcDbPolyFaceMesh)
+    expect(mesh.numberOfVertices).toBe(5)
+    expect(mesh.numberOfFaces).toBe(2)
+    expect(mesh.getFaceAt(0).vertexIndices).toEqual([1, 2, 5])
+    expect(mesh.getFaceAt(1).vertexIndices).toEqual([1, -2, 3, 4])
+
+    let indices: Uint32Array | undefined
+    // Default display prefers mesh wireframe; force shaded so triangleMesh is used.
+    mesh.subWorldDraw({
+      context: { is2dWireframe: false },
+      triangleMesh: (_positions: Float64Array, drawn: Uint32Array) => {
+        indices = drawn
+        return {}
+      }
+    } as never)
+    expect(Array.from(indices!)).toEqual([0, 1, 4, 0, 1, 2, 0, 2, 3])
   })
 
   it('converts ARC/CIRCLE OCS centers into WCS when extrusion points to -Z', () => {
