@@ -369,6 +369,14 @@ export const AcDbSystemVariables = {
    * @see https://help.autodesk.com/cloudhelp/2027/ENU/AutoCAD-Core/files/GUID-8735A062-2688-44A7-809A-9883761533F9.htm
    */
   PROJMODE: 'PROJMODE',
+  /**
+   * Indicates whether the ribbon palette is open or closed (`RIBBONSTATE`).
+   * Read-only; not saved. AutoCAD initial value is `1` (open).
+   * Hosts update it via {@link AcDbSysVarManager.setRibbonState}.
+   *
+   * @see https://help.autodesk.com/view/ACD/2024/ENU/?guid=GUID-61E4267F-6957-4A0D-A2B6-69FB0674331C
+   */
+  RIBBONSTATE: 'RIBBONSTATE',
   /** Controls whether Default, Edit, and Command mode shortcut menus are available in the drawing area. */
   SHORTCUTMENU: 'SHORTCUTMENU',
   /** Current text style name used when creating new text entities. */

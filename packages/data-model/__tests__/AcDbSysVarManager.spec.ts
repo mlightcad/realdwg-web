@@ -399,6 +399,29 @@ describe('AcDbSysVarManager', () => {
     expect(manager.getVar(AcDbSystemVariables.LOGINNAME, db)).toBe('alice')
   })
 
+  it('exposes read-only RIBBONSTATE for the session', () => {
+    const db = new AcDbDatabase()
+    const manager = AcDbSysVarManager.instance()
+    const previous = manager.getVar(AcDbSystemVariables.RIBBONSTATE, db) as number
+
+    expect(manager.getVar(AcDbSystemVariables.RIBBONSTATE, db)).toBe(1)
+    expect(manager.getDescriptor(AcDbSystemVariables.RIBBONSTATE)?.isDbVar).toBe(
+      false
+    )
+    expect(manager.getDescriptor(AcDbSystemVariables.RIBBONSTATE)?.readOnly).toBe(
+      true
+    )
+    expect(() =>
+      manager.setVar(AcDbSystemVariables.RIBBONSTATE, 0, db)
+    ).toThrow(/read-only/i)
+
+    manager.setRibbonState(0)
+    expect(manager.getVar(AcDbSystemVariables.RIBBONSTATE, db)).toBe(0)
+    manager.setRibbonState(1)
+    expect(manager.getVar(AcDbSystemVariables.RIBBONSTATE, db)).toBe(1)
+    manager.setRibbonState(previous)
+  })
+
   it('registers DWG Compare system variables with AutoCAD defaults and ranges', () => {
     const db = new AcDbDatabase()
     const manager = AcDbSysVarManager.instance()

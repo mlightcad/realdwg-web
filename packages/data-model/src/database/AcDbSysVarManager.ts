@@ -63,6 +63,7 @@ import {
   ACDB_PROJMODE_DEFAULT,
   ACDB_PROJMODE_MAX,
   ACDB_PROJMODE_MIN,
+  ACDB_RIBBONSTATE_DEFAULT,
   ACDB_TRIMMODE_DEFAULT,
   ACDB_TRIMMODE_MAX,
   ACDB_TRIMMODE_MIN,
@@ -1074,6 +1075,23 @@ export class AcDbSysVarManager {
       defaultValue: ACDB_PROJMODE_DEFAULT
     })
     /**
+     * Indicates whether the ribbon palette is open or closed.
+     * Read-only through {@link setVar}; hosts use {@link setRibbonState}.
+     * - 0: Ribbon is closed
+     * - 1: Ribbon is open (AutoCAD default)
+     *
+     * Not saved (session-scoped).
+     *
+     * @see https://help.autodesk.com/view/ACD/2024/ENU/?guid=GUID-61E4267F-6957-4A0D-A2B6-69FB0674331C
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.RIBBONSTATE,
+      type: 'number',
+      isDbVar: false,
+      readOnly: true,
+      defaultValue: ACDB_RIBBONSTATE_DEFAULT
+    })
+    /**
      * Controls whether Default, Edit, and Command mode shortcut menus are available in the drawing area.
      * - 0: Disables all Default, Edit, and Command mode shortcut menus.
      * - 1: Enables Default mode shortcut menus.
@@ -1328,6 +1346,19 @@ export class AcDbSysVarManager {
    */
   public setArrayEditState(value: number): void {
     const name = this.normalizeName(AcDbSystemVariables.ARRAYEDITSTATE)
+    this.cache.set(name, value === 0 ? 0 : 1)
+  }
+
+  /**
+   * Sets {@link AcDbSystemVariables.RIBBONSTATE} when the ribbon opens or closes.
+   *
+   * {@link setVar} rejects writes because the variable is read-only for users;
+   * host UI calls this when showing or hiding the ribbon palette.
+   *
+   * @param value - `0` = closed, any non-zero → stored as `1` (open).
+   */
+  public setRibbonState(value: number): void {
+    const name = this.normalizeName(AcDbSystemVariables.RIBBONSTATE)
     this.cache.set(name, value === 0 ? 0 : 1)
   }
 
