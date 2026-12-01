@@ -202,7 +202,7 @@ describe('AcDbPolyFaceMesh', () => {
     expect(linesArg[7]).toMatchObject({ x: 1, y: 1, z: 0 })
   })
 
-  it('draws one filled mesh when the renderer supports triangleMesh', () => {
+  it('draws one filled mesh when shaded and the renderer supports triangleMesh', () => {
     const mesh = new AcDbPolyFaceMesh(
       [
         { x: 0, y: 0, z: 0 },
@@ -220,6 +220,8 @@ describe('AcDbPolyFaceMesh', () => {
 
     const rendered = { id: 'filled' }
     const renderer = {
+      // Default display prefers mesh wireframe; force shaded so triangleMesh is used.
+      context: { is2dWireframe: false },
       lines: jest.fn(),
       triangleMesh: jest.fn(() => rendered)
     }
@@ -230,6 +232,25 @@ describe('AcDbPolyFaceMesh', () => {
       .calls[0] as [Float64Array, Uint32Array]
     expect(Array.from(positions)).toEqual([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0])
     expect(Array.from(indices)).toEqual([0, 1, 2, 0, 2, 3])
+  })
+
+  it('draws outlines under default wireframe even when triangleMesh exists', () => {
+    const mesh = new AcDbPolyFaceMesh(
+      [
+        { x: 0, y: 0, z: 0 },
+        { x: 1, y: 0, z: 0 },
+        { x: 1, y: 1, z: 0 }
+      ],
+      [[1, 2, 3]]
+    )
+    const renderer = {
+      lines: jest.fn(() => ({ id: 'outline' })),
+      triangleMesh: jest.fn(() => ({ id: 'filled' }))
+    }
+
+    expect(mesh.subWorldDraw(renderer as never)).toEqual({ id: 'outline' })
+    expect(renderer.triangleMesh).not.toHaveBeenCalled()
+    expect(renderer.lines).toHaveBeenCalledTimes(1)
   })
 
   it('never hands non-finite coordinates to the renderer', () => {
@@ -248,7 +269,10 @@ describe('AcDbPolyFaceMesh', () => {
         [1, 3, 5]
       ]
     )
-    const renderer = { triangleMesh: jest.fn(() => ({})) }
+    const renderer = {
+      context: { is2dWireframe: false },
+      triangleMesh: jest.fn(() => ({}))
+    }
 
     mesh.subWorldDraw(renderer as never)
     const [positions, indices] = (renderer.triangleMesh as jest.Mock).mock
@@ -266,6 +290,7 @@ describe('AcDbPolyFaceMesh', () => {
       [[1, 2]]
     )
     const renderer = {
+      context: { is2dWireframe: false },
       lines: jest.fn(() => ({})),
       triangleMesh: jest.fn()
     }

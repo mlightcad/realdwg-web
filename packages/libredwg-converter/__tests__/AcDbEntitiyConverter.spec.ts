@@ -155,7 +155,9 @@ describe('libredwg AcDbEntityConverter', () => {
     expect(mesh.getFaceAt(1).vertexIndices).toEqual([1, -2, 3, 4])
 
     let indices: Uint32Array | undefined
+    // Default display prefers mesh wireframe; force shaded so triangleMesh is used.
     mesh.subWorldDraw({
+      context: { is2dWireframe: false },
       triangleMesh: (_positions: Float64Array, drawn: Uint32Array) => {
         indices = drawn
         return {}

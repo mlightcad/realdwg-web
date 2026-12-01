@@ -11,6 +11,7 @@ import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
+import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbCurve } from './AcDbCurve.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
@@ -351,13 +352,16 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
   }
 
   /**
-   * Draws this mesh using the specified renderer.
+   * Draws the mesh according to the active viewport visual style (or legacy
+   * SHADEMODE `renderMode`). 2dWireframe / wireframe styles always use face
+   * outlines; otherwise filled triangles when the renderer supports
+   * {@link AcGiRenderer.triangleMesh}.
    *
-   * Renderers that implement {@link AcGiRenderer.triangleMesh} get one filled
-   * mesh. Others get the face outlines as lines.
+   * @param renderer - The renderer to use for drawing.
+   * @returns The rendered entity.
    */
   subWorldDraw(renderer: AcGiRenderer) {
-    if (renderer.triangleMesh) {
+    if (!acdbPreferMeshWireframe(renderer) && renderer.triangleMesh) {
       const triangles = this.triangulateFaces()
       if (triangles.length > 0) {
         const positions = new Float64Array(this._vertices.length * 3)
