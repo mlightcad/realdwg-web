@@ -737,15 +737,14 @@ export function acgeEvaluateNurbsDerivatives(
 ): AcGeNurbsEvaluation {
   const n = controlPoints.length - 1
   const p = degree
-  const zero = [0, 0, 0]
 
   // Degenerate input: see {@link acgeEvaluateNurbsPoint}.
-  if (n < 0) return { point: [...zero], deriv1: [...zero], deriv2: [...zero] }
+  if (n < 0) return { point: [0, 0, 0], deriv1: [0, 0, 0], deriv2: [0, 0, 0] }
   if (n < p) {
     return {
       point: [...controlPoints[n]],
-      deriv1: [...zero],
-      deriv2: [...zero]
+      deriv1: [0, 0, 0],
+      deriv2: [0, 0, 0]
     }
   }
 
@@ -759,8 +758,8 @@ export function acgeEvaluateNurbsDerivatives(
   if (Math.abs(u - endParam) < 1e-8) {
     return {
       point: [...controlPoints[n]],
-      deriv1: [...zero],
-      deriv2: [...zero]
+      deriv1: [0, 0, 0],
+      deriv2: [0, 0, 0]
     }
   }
 
