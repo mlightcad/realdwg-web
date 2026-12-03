@@ -692,6 +692,9 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     }
 
     const header = model.header
+    if (typeof header.DWGCODEPAGE === 'string' && header.DWGCODEPAGE.trim()) {
+      db.dwgCodePage = header.DWGCODEPAGE.trim()
+    }
     // Color index 256 is 'ByLayer'
     if (header.CECOLOR) {
       if (header.CECOLOR.index >= 0 && header.CECOLOR.index <= 256) {

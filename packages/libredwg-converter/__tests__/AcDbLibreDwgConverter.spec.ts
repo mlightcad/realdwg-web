@@ -83,6 +83,25 @@ describe('AcDbLibreDwgConverter', () => {
     expect(missing.northdirection).toBe(0)
   })
 
+  it('maps DWGCODEPAGE from the DWG header', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    const withCodePage = new AcDbDatabase()
+    converter.processHeaderPublic(
+      { header: { DWGCODEPAGE: 'ANSI_936' } },
+      withCodePage
+    )
+    expect(withCodePage.dwgCodePage).toBe('ANSI_936')
+
+    const blank = new AcDbDatabase()
+    converter.processHeaderPublic({ header: { DWGCODEPAGE: '  ' } }, blank)
+    expect(blank.dwgCodePage).toBeUndefined()
+
+    const missing = new AcDbDatabase()
+    converter.processHeaderPublic({ header: {} }, missing)
+    expect(missing.dwgCodePage).toBeUndefined()
+  })
+
   it('resolves DIMTXSTY handles and records annotative scale', () => {
     const db = new AcDbDatabase()
     const converter = new TestLibreDwgConverter({ useWorker: false })
