@@ -724,11 +724,15 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       db.mirrtext = mirrtext
     }
     const headerExt = header as {
+      NORTHDIRECTION?: number
       FILLETRAD?: number
       CHAMFERA?: number
       CHAMFERB?: number
       CHAMFERC?: number
       CHAMFERD?: number
+    }
+    if (headerExt.NORTHDIRECTION != null) {
+      db.northdirection = headerExt.NORTHDIRECTION
     }
     if (headerExt.FILLETRAD != null) db.filletrad = headerExt.FILLETRAD
     if (headerExt.CHAMFERA != null) db.chamfera = headerExt.CHAMFERA

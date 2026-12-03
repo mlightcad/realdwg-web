@@ -312,6 +312,14 @@ export const AcDbSystemVariables = {
   MIRRTEXT: 'MIRRTEXT',
   /** Background color of the model-space drawing area. */
   MODELBKCOLOR: 'MODELBKCOLOR',
+  /**
+   * Angle between the WCS Y axis and grid north (`$NORTHDIRECTION`), in
+   * radians. Saved in the drawing. AutoCAD initial value is `0.0`. Display
+   * formatting follows **AUNITS** / **AUPREC**.
+   *
+   * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-ABD3783D-4D11-40B0-9499-4FC7F42E155D
+   */
+  NORTHDIRECTION: 'NORTHDIRECTION',
   /** Running object snap mode bitmask (OSNAP settings). */
   OSMODE: 'OSMODE',
   /**

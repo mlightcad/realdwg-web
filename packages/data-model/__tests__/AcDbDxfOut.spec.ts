@@ -542,6 +542,29 @@ describe('AcDbDatabase.dxfOut', () => {
     expect(valuesByCode(proxyRecord!, '1')).toEqual([])
   })
 
+  it('round-trips $NORTHDIRECTION as group-40 radians', async () => {
+    const db = new AcDbDatabase()
+    db.createDefaultData()
+    acdbHostApplicationServices().workingDatabase = db
+
+    // Use a value that survives dxfOut precision=6 trimming.
+    const north = 1.5
+    db.northdirection = north
+
+    const dxf = asAsciiDxf(db.dxfOut(undefined, 6, 'AC1024'))
+    expect(dxf).toContain('$NORTHDIRECTION\n40\n1.5\n')
+
+    const { AcDbDxfDocumentReader } = await import('../src/dxf/AcDbDxfDocumentReader')
+    const { AcDbDxfFiler } = await import('../src/base/AcDbDxfFiler')
+    const db2 = new AcDbDatabase()
+    db2.createDefaultData()
+    acdbHostApplicationServices().workingDatabase = db2
+    await expect(
+      new AcDbDxfDocumentReader(db2).read(AcDbDxfFiler.fromString(dxf))
+    ).resolves.toBeDefined()
+    expect(db2.northdirection).toBe(north)
+  })
+
   it('re-opens its own dxfOut output: transparency header vars round-trip (440 bitfield)', async () => {
     const db = new AcDbDatabase()
     db.createDefaultData()

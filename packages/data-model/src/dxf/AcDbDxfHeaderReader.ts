@@ -206,6 +206,9 @@ function applyHeaderVar(
       if (n != null) db.mirrtext = n
       break
     }
+    case '$NORTHDIRECTION':
+      db.northdirection = readHeaderNumber(filer) ?? 0
+      break
     case '$FILLETRAD':
       db.filletrad = readHeaderNumber(filer) ?? 0
       break
