@@ -1,5 +1,11 @@
-import { Dwg_File_Type, DwgDatabase, LibreDwg } from '@mlightcad/libredwg-web'
+import {
+  Dwg_File_Type,
+  DwgCodePage,
+  DwgDatabase,
+  LibreDwg
+} from '@mlightcad/libredwg-web'
 
+import { acdbDwgCodePageEnumToName } from './dwgCodePageEnumToName.js'
 import { acdbEnsureDwgThumbnailImage } from './extractDwgThumbnailImage.js'
 import { acdbNormalizeLibreDwgLineWeights } from './normalizeLibreDwgLineWeights.js'
 
@@ -72,6 +78,7 @@ export async function parseLibreDwgFile(
   }
   const result = libredwg.convertEx(dwgDataPtr)
   attachAcadVersion(libredwg, dwgDataPtr, result.database)
+  attachDwgCodePage(libredwg, dwgDataPtr, result.database)
   attachDimStyleAnnotationScales(libredwg, dwgDataPtr, result.database)
   acdbNormalizeLibreDwgLineWeights(
     result.database,
@@ -111,6 +118,33 @@ function attachAcadVersion(
     }
   } catch {
     // Leave ACADVER unset; consumers fall back to their own heuristics.
+  }
+}
+
+/**
+ * Fills `$DWGCODEPAGE` from `dwg_get_codepage` when LibreDWG leaves the header
+ * empty (common for DWG). Keeps AcDbDatabase.dwgCodePage available for DXF
+ * export and other consumers.
+ */
+function attachDwgCodePage(
+  libredwg: LibreDwgInstance,
+  ptr: number,
+  database: DwgDatabase
+) {
+  if (!database.header) return
+  const existing = database.header.DWGCODEPAGE
+  if (typeof existing === 'string' && existing.trim()) return
+  try {
+    const codepage = libredwg.dwg_get_codepage(ptr) as number
+    const name = acdbDwgCodePageEnumToName(
+      codepage,
+      DwgCodePage[codepage as DwgCodePage]
+    )
+    if (name) {
+      database.header.DWGCODEPAGE = name
+    }
+  } catch {
+    // Leave unset when the pointer is invalid or codepage is unknown.
   }
 }
 
