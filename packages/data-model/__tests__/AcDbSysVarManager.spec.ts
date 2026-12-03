@@ -315,6 +315,10 @@ describe('AcDbSysVarManager', () => {
     expect(manager.getDescriptor(AcDbSystemVariables.FILLETRAD)?.isDbVar).toBe(
       true
     )
+    expect(manager.getDefaultValue(AcDbSystemVariables.NORTHDIRECTION)).toBe(0)
+    expect(
+      manager.getDescriptor(AcDbSystemVariables.NORTHDIRECTION)?.isDbVar
+    ).toBe(true)
     expect(manager.getDefaultValue(AcDbSystemVariables.CHAMFERA)).toBe(0)
     expect(manager.getDefaultValue(AcDbSystemVariables.CHAMFERB)).toBe(0)
     expect(manager.getDefaultValue(AcDbSystemVariables.CHAMFERC)).toBe(0)
@@ -578,6 +582,7 @@ describe('AcDbSysVarManager', () => {
     const oldProjmode = manager.getVar(AcDbSystemVariables.PROJMODE, db) as number
 
     expect(db.filletrad).toBe(0)
+    expect(db.northdirection).toBe(0)
     expect(db.chamfera).toBe(0)
     expect(db.chamferb).toBe(0)
     expect(db.chamferc).toBe(0)
@@ -590,6 +595,13 @@ describe('AcDbSysVarManager', () => {
 
     manager.setVar(AcDbSystemVariables.FILLETRAD, 2.5, db)
     expect(db.filletrad).toBe(2.5)
+    manager.setVar(AcDbSystemVariables.NORTHDIRECTION, Math.PI / 4, db)
+    expect(db.northdirection).toBe(Math.PI / 4)
+    expect(manager.getVar(AcDbSystemVariables.NORTHDIRECTION, db)).toBe(
+      Math.PI / 4
+    )
+    manager.setVar(AcDbSystemVariables.NORTHDIRECTION, '1.5708', db)
+    expect(db.northdirection).toBe(1.5708)
     manager.setVar(AcDbSystemVariables.CHAMFERA, 1, db)
     manager.setVar(AcDbSystemVariables.CHAMFERB, 2, db)
     manager.setVar(AcDbSystemVariables.CHAMFERC, 3, db)
@@ -625,6 +637,7 @@ describe('AcDbSysVarManager', () => {
     )
 
     manager.setVar(AcDbSystemVariables.FILLETRAD, 0, db)
+    manager.setVar(AcDbSystemVariables.NORTHDIRECTION, 0, db)
     manager.setVar(AcDbSystemVariables.CHAMFERA, 0, db)
     manager.setVar(AcDbSystemVariables.CHAMFERB, 0, db)
     manager.setVar(AcDbSystemVariables.CHAMFERC, 0, db)

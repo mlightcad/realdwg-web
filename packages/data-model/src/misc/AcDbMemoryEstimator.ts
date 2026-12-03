@@ -152,6 +152,7 @@ const SYSVAR_KEYS = new Set([
   '_chamferb',
   '_chamferc',
   '_chamferd',
+  '_northdirection',
   '_osmode',
   '_orthomode',
   '_maxHandle',

@@ -188,6 +188,7 @@ const DXF_HEADER_NATIVE_VARS = new Set([
   '$OSMODE',
   '$ORTHOMODE',
   '$MIRRTEXT',
+  '$NORTHDIRECTION',
   '$FILLETRAD',
   '$CHAMFERA',
   '$CHAMFERB',
@@ -532,6 +533,8 @@ export class AcDbDatabase extends AcDbObject {
   private _orthomode: number
   /** MIRRTEXT: whether TEXT/MTEXT are truly mirrored by MIRROR (0 = readable) */
   private _mirrtext: number
+  /** NORTHDIRECTION: angle from WCS Y axis to grid north (radians) */
+  private _northdirection: number
   /** FILLETRAD: current 2D fillet radius */
   private _filletrad: number
   /** CHAMFERA: first chamfer distance (CHAMMODE = 0) */
@@ -735,6 +738,7 @@ export class AcDbDatabase extends AcDbObject {
     this._osmode = 0
     this._orthomode = 0
     this._mirrtext = ACDB_MIRRTEXT_DEFAULT
+    this._northdirection = 0
     this._filletrad = 0
     this._chamfera = 0
     this._chamferb = 0
@@ -2634,6 +2638,26 @@ export class AcDbDatabase extends AcDbObject {
   }
 
   /**
+   * Angle between the WCS Y axis and grid north (**NORTHDIRECTION**), in
+   * radians. Saved in the drawing. AutoCAD initial value is `0.0`.
+   *
+   * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-ABD3783D-4D11-40B0-9499-4FC7F42E155D
+   */
+  get northdirection(): number {
+    return this._northdirection
+  }
+  set northdirection(value: number) {
+    this.updateSysVar(
+      AcDbSystemVariables.NORTHDIRECTION,
+      this._northdirection,
+      value ?? 0,
+      nextValue => {
+        this._northdirection = nextValue
+      }
+    )
+  }
+
+  /**
    * Current 2D fillet radius (**FILLETRAD**). Saved in the drawing.
    *
    * @see https://help.autodesk.com/cloudhelp/2025/ENU/AutoCAD-LT/files/GUID-BA2DD5FF-B663-48DB-95A8-6DEAFCEDDBF5.htm
@@ -3963,6 +3987,8 @@ export class AcDbDatabase extends AcDbObject {
     filer.writeInt16(70, this.orthomode)
     filer.writeString(9, '$MIRRTEXT')
     filer.writeInt16(70, this.mirrtext)
+    filer.writeString(9, '$NORTHDIRECTION')
+    filer.writeDouble(40, this.northdirection)
     filer.writeString(9, '$FILLETRAD')
     filer.writeDouble(40, this.filletrad)
     filer.writeString(9, '$CHAMFERA')

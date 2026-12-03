@@ -68,6 +68,21 @@ describe('AcDbLibreDwgConverter', () => {
     expect(missing.tilemode).toBe(1)
   })
 
+  it('maps NORTHDIRECTION from the DWG header', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    const withNorth = new AcDbDatabase()
+    converter.processHeaderPublic(
+      { header: { NORTHDIRECTION: Math.PI / 6 } },
+      withNorth
+    )
+    expect(withNorth.northdirection).toBe(Math.PI / 6)
+
+    const missing = new AcDbDatabase()
+    converter.processHeaderPublic({ header: {} }, missing)
+    expect(missing.northdirection).toBe(0)
+  })
+
   it('resolves DIMTXSTY handles and records annotative scale', () => {
     const db = new AcDbDatabase()
     const converter = new TestLibreDwgConverter({ useWorker: false })

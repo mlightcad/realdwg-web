@@ -950,6 +950,18 @@ export class AcDbSysVarManager {
       })()
     })
     /**
+     * Angle between the WCS Y axis and grid north, in radians. Saved in the
+     * drawing. AutoCAD initial value is `0.0`.
+     *
+     * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-ABD3783D-4D11-40B0-9499-4FC7F42E155D
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.NORTHDIRECTION,
+      type: 'number',
+      isDbVar: true,
+      defaultValue: 0
+    })
+    /**
      * Running Object Snap (OSNAP) modes stored as a bitcode value.
      * Each snap type corresponds to a bit, and the values are added together.
      */
