@@ -343,6 +343,50 @@ describe('AcGeNurbsUtil', () => {
       expect(length).toBeGreaterThan(3) // Should be longer than straight line distance
       expect(length).toBeLessThan(7) // Should be reasonable
     })
+
+    it('should integrate a rational quarter circle accurately', () => {
+      // Degree 2 NURBS with weights 1, sqrt(2)/2, 1 is an exact quarter circle
+      // of radius 1, so its length is pi / 2.
+      const degree = 2
+      const knots = [0, 0, 0, 1, 1, 1]
+      const controlPoints = [
+        [1, 0, 0],
+        [1, 1, 0],
+        [0, 1, 0]
+      ]
+      const weights = [1, Math.SQRT1_2, 1]
+
+      const length = acgeCalculateCurveLength(
+        degree,
+        knots,
+        controlPoints,
+        weights
+      )
+
+      expect(length).toBeCloseTo(Math.PI / 2, 6)
+    })
+
+    it('should integrate a multi-span curve span by span', () => {
+      // Two collinear pieces of length 1 split at knot 1; the integral must
+      // cross the interior knot without losing a span.
+      const degree = 1
+      const knots = [0, 0, 1, 2, 2]
+      const controlPoints = [
+        [0, 0, 0],
+        [1, 0, 0],
+        [2, 0, 0]
+      ]
+      const weights = [1, 1, 1]
+
+      const length = acgeCalculateCurveLength(
+        degree,
+        knots,
+        controlPoints,
+        weights
+      )
+
+      expect(length).toBeCloseTo(2, 9)
+    })
   })
 
   describe('acgeInterpolateControlPoints', () => {
@@ -531,6 +575,47 @@ describe('AcGeNurbsUtil', () => {
       )
 
       expect(point).toEqual([1, 2, 3])
+    })
+
+    it('should not throw on a knot vector too short for the control points', () => {
+      const degree = 1
+      const knots = [0.225, 2.146, 2.54]
+      const controlPoints = [
+        [0, 0, 0],
+        [1, 1, 1]
+      ]
+      const weights = [1, 0.5]
+
+      const point = acgeEvaluateNurbsPoint(
+        1.555,
+        degree,
+        knots,
+        controlPoints,
+        weights
+      )
+      expect(point.every(Number.isFinite)).toBe(true)
+
+      const evaluation = acgeEvaluateNurbsDerivatives(
+        1.555,
+        degree,
+        knots,
+        controlPoints,
+        weights
+      )
+      expect(evaluation.point.every(Number.isFinite)).toBe(true)
+      expect(evaluation.deriv1.every(Number.isFinite)).toBe(true)
+      expect(evaluation.deriv2.every(Number.isFinite)).toBe(true)
+    })
+
+    it('should handle empty knot and control point arrays', () => {
+      expect(acgeEvaluateNurbsPoint(0.5, 3, [], [], [])).toEqual([0, 0, 0])
+
+      const evaluation = acgeEvaluateNurbsDerivatives(0.5, 3, [], [], [])
+      expect(evaluation.point).toEqual([0, 0, 0])
+      expect(evaluation.deriv1).toEqual([0, 0, 0])
+      expect(evaluation.deriv2).toEqual([0, 0, 0])
+
+      expect(acgeCalculateCurveLength(3, [], [], [])).toBe(0)
     })
   })
 })

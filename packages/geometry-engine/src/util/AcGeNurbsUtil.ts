@@ -482,6 +482,10 @@ export function acgeInterpolateNurbsCurve(
 
 /**
  * Calculate basis function value for NURBS
+ *
+ * Public helper kept for callers that need one basis value at a time. Inside
+ * loops use the span-local evaluator instead: this routine evaluates the
+ * degree-`k` basis directly by the definition and is exponential in `k`.
  */
 export function acgeBasisFunction(
   i: number,
@@ -506,6 +510,134 @@ export function acgeBasisFunction(
 }
 
 /**
+ * Reusable buffers for span-local basis evaluation.
+ *
+ * The evaluators are synchronous and never re-enter, so a module-level scratch
+ * area keeps hot loops (tessellation, length integration) allocation free.
+ * Indices in use: 0-2 point evaluation, 3-7 the derivative triangle, 8-10 the
+ * derivative rows handed to {@link evaluateSpanBasisDerivatives}.
+ */
+const basisScratch: Float64Array[] = []
+
+function scratchBuffer(index: number, size: number): Float64Array {
+  let buffer = basisScratch[index]
+  if (!buffer || buffer.length < size) {
+    buffer = new Float64Array(size)
+    basisScratch[index] = buffer
+  }
+  return buffer
+}
+
+/**
+ * Fills `out[0..degree]` with the non-zero basis values
+ * `N_{span - degree, degree}(u) .. N_{span, degree}(u)`.
+ *
+ * NURBS Book, algorithm A2.2. Only `degree + 1` values exist for any `u`, which
+ * is what makes this `O(degree^2)` instead of evaluating every basis function.
+ */
+function evaluateSpanBasis(
+  span: number,
+  u: number,
+  degree: number,
+  knots: number[],
+  out: Float64Array
+): Float64Array {
+  out[0] = 1
+  const left = scratchBuffer(1, degree + 1)
+  const right = scratchBuffer(2, degree + 1)
+  for (let j = 1; j <= degree; j++) {
+    left[j] = u - knots[span + 1 - j]
+    right[j] = knots[span + j] - u
+    let saved = 0
+    for (let r = 0; r < j; r++) {
+      const denom = right[r + 1] + left[j - r]
+      const temp = denom > 1e-10 ? out[r] / denom : 0
+      out[r] = saved + right[r + 1] * temp
+      saved = left[j - r] * temp
+    }
+    out[j] = saved
+  }
+  return out
+}
+
+/**
+ * Fills `ders[k][j]` with the `k`-th derivative (0..order) of
+ * `N_{span - degree + j, degree}(u)`.
+ *
+ * NURBS Book, algorithm A2.3. Only derivatives of the `degree + 1` non-zero
+ * basis functions are computed, so the cost is `O(degree^2 * order)`.
+ */
+function evaluateSpanBasisDerivatives(
+  span: number,
+  u: number,
+  degree: number,
+  order: number,
+  knots: number[],
+  ders: Float64Array[]
+): void {
+  const p = degree
+  const width = p + 1
+  const ndu = scratchBuffer(3, width * width)
+  const left = scratchBuffer(4, width)
+  const right = scratchBuffer(5, width)
+  const coeffA = [scratchBuffer(6, width), scratchBuffer(7, width)]
+  ndu[0] = 1
+  for (let j = 1; j <= p; j++) {
+    left[j] = u - knots[span + 1 - j]
+    right[j] = knots[span + j] - u
+    let saved = 0
+    for (let r = 0; r < j; r++) {
+      const denom = right[r + 1] + left[j - r]
+      ndu[j * width + r] = denom
+      const temp = denom > 1e-10 ? ndu[r * width + j - 1] / denom : 0
+      ndu[r * width + j] = saved + right[r + 1] * temp
+      saved = left[j - r] * temp
+    }
+    ndu[j * width + j] = saved
+  }
+  for (let j = 0; j <= p; j++) ders[0][j] = ndu[j * width + p]
+
+  let rowA = 0
+  for (let r = 0; r <= p; r++) {
+    let s1 = 0
+    let s2 = 1
+    coeffA[0][0] = 1
+    for (let k = 1; k <= order; k++) {
+      let d = 0
+      const rk = r - k
+      const pk = p - k
+      if (r >= k) {
+        const denom = ndu[(pk + 1) * width + rk]
+        coeffA[s2][0] = denom > 1e-10 ? coeffA[s1][0] / denom : 0
+        d = coeffA[s2][0] * ndu[rk * width + pk]
+      }
+      const j1 = rk >= -1 ? 1 : -rk
+      const j2 = r - 1 <= pk ? k - 1 : p - r
+      for (let j = j1; j <= j2; j++) {
+        const denom = ndu[(pk + 1) * width + rk + j]
+        coeffA[s2][j] =
+          denom > 1e-10 ? (coeffA[s1][j] - coeffA[s1][j - 1]) / denom : 0
+        d += coeffA[s2][j] * ndu[(rk + j) * width + pk]
+      }
+      if (r <= pk) {
+        const denom = ndu[(pk + 1) * width + r]
+        coeffA[s2][k] = denom > 1e-10 ? -coeffA[s1][k - 1] / denom : 0
+        d += coeffA[s2][k] * ndu[r * width + pk]
+      }
+      ders[k][r] = d
+      rowA = s1
+      s1 = s2
+      s2 = rowA
+    }
+  }
+  let factor = p
+  for (let k = 1; k <= order; k++) {
+    for (let j = 0; j <= p; j++) ders[k][j] *= factor
+    factor *= p - k
+  }
+}
+
+/**
  * Calculate point on NURBS curve
  */
 export function acgeEvaluateNurbsPoint(
@@ -517,6 +649,12 @@ export function acgeEvaluateNurbsPoint(
 ): number[] {
   const n = controlPoints.length - 1
   const p = degree
+
+  // Degenerate input: a curve needs at least one control point, and one fewer
+  // than `degree + 1` cannot span a basis. Return an end point rather than
+  // indexing outside the control point array below.
+  if (n < 0) return [0, 0, 0]
+  if (n < p) return [...controlPoints[n]]
 
   // Clamp parameter to valid range
   u = Math.max(knots[p], Math.min(knots[n + 1], u))
@@ -531,12 +669,25 @@ export function acgeEvaluateNurbsPoint(
     return [...controlPoints[0]]
   }
 
+  // Only the degree + 1 basis functions of the containing span are non-zero.
+  // Malformed knot vectors can report a span outside `[p, n]`; clamping keeps
+  // every control point index in range and the weight sum then falls back to
+  // the start/end control point below.
+  const span = Math.min(Math.max(findKnotSpan(u, p, knots), p), n)
+  const basis = evaluateSpanBasis(
+    span,
+    u,
+    p,
+    knots,
+    scratchBuffer(0, p + 1)
+  )
+
   const point = [0, 0, 0]
   let weight = 0
 
-  for (let i = 0; i <= n; i++) {
-    const basis = acgeBasisFunction(i, p, u, knots)
-    const w = weights[i] * basis
+  for (let j = 0; j <= p; j++) {
+    const i = span - p + j
+    const w = weights[i] * basis[j]
 
     point[0] += controlPoints[i][0] * w
     point[1] += controlPoints[i][1] * w
@@ -573,55 +724,6 @@ export type AcGeNurbsEvaluation = {
   deriv2: number[]
 }
 
-/**
- * First derivative of a B-spline basis function N_{i,p}(u).
- */
-function basisFunctionDeriv1(
-  i: number,
-  k: number,
-  u: number,
-  knots: number[]
-): number {
-  if (k === 0) return 0
-
-  const denomA = knots[i + k] - knots[i]
-  const denomB = knots[i + k + 1] - knots[i + 1]
-  let value = 0
-
-  if (denomA > 1e-10) {
-    value += (k / denomA) * acgeBasisFunction(i, k - 1, u, knots)
-  }
-  if (denomB > 1e-10) {
-    value -= (k / denomB) * acgeBasisFunction(i + 1, k - 1, u, knots)
-  }
-
-  return value
-}
-
-/**
- * Second derivative of a B-spline basis function N_{i,p}(u).
- */
-function basisFunctionDeriv2(
-  i: number,
-  k: number,
-  u: number,
-  knots: number[]
-): number {
-  if (k <= 1) return 0
-
-  const denomA = knots[i + k] - knots[i]
-  const denomB = knots[i + k + 1] - knots[i + 1]
-  let value = 0
-
-  if (denomA > 1e-10) {
-    value += (k / denomA) * basisFunctionDeriv1(i, k - 1, u, knots)
-  }
-  if (denomB > 1e-10) {
-    value -= (k / denomB) * basisFunctionDeriv1(i + 1, k - 1, u, knots)
-  }
-
-  return value
-}
 
 /**
  * Evaluates a rational NURBS curve and its first two parametric derivatives.
@@ -635,9 +737,43 @@ export function acgeEvaluateNurbsDerivatives(
 ): AcGeNurbsEvaluation {
   const n = controlPoints.length - 1
   const p = degree
+
+  // Degenerate input: see {@link acgeEvaluateNurbsPoint}.
+  if (n < 0) return { point: [0, 0, 0], deriv1: [0, 0, 0], deriv2: [0, 0, 0] }
+  if (n < p) {
+    return {
+      point: [...controlPoints[n]],
+      deriv1: [0, 0, 0],
+      deriv2: [0, 0, 0]
+    }
+  }
+
   const startParam = knots[p]
   const endParam = knots[n + 1]
   u = Math.max(startParam, Math.min(endParam, u))
+
+  // The basis functions are zero on the closed end knot, so the curve has no
+  // derivative information there. Report the end control point, as the point
+  // evaluator does.
+  if (Math.abs(u - endParam) < 1e-8) {
+    return {
+      point: [...controlPoints[n]],
+      deriv1: [0, 0, 0],
+      deriv2: [0, 0, 0]
+    }
+  }
+
+  const span = Math.min(Math.max(findKnotSpan(u, p, knots), p), n)
+  const order = Math.min(2, p)
+  const ders = [
+    scratchBuffer(8, p + 1),
+    scratchBuffer(9, p + 1),
+    scratchBuffer(10, p + 1)
+  ]
+  for (let k = 0; k <= 2; k++) {
+    if (k > order) ders[k].fill(0)
+  }
+  evaluateSpanBasisDerivatives(span, u, p, order, knots, ders)
 
   const aw = [0, 0, 0]
   const daw = [0, 0, 0]
@@ -646,14 +782,12 @@ export function acgeEvaluateNurbsDerivatives(
   let dw = 0
   let d2w = 0
 
-  for (let i = 0; i <= n; i++) {
-    const basis = acgeBasisFunction(i, p, u, knots)
-    const dbasis = basisFunctionDeriv1(i, p, u, knots)
-    const d2basis = basisFunctionDeriv2(i, p, u, knots)
+  for (let j = 0; j <= p; j++) {
+    const i = span - p + j
     const weight = weights[i]
-    const wBasis = weight * basis
-    const wDBasis = weight * dbasis
-    const wD2Basis = weight * d2basis
+    const wBasis = weight * ders[0][j]
+    const wDBasis = weight * ders[1][j]
+    const wD2Basis = weight * ders[2][j]
     const cp = controlPoints[i]
 
     aw[0] += wBasis * cp[0]
@@ -710,8 +844,65 @@ export function acgeSignedPlanarCurvature(
   return (dx * ddy - dy * ddx) / Math.pow(speed2, 1.5)
 }
 
+/** 8-point Gauss-Legendre nodes on `[-1, 1]`. */
+const GAUSS_NODES = [
+  -0.9602898564975363, -0.7966664774136267, -0.5255324099163290,
+  -0.1834346424956498, 0.1834346424956498, 0.5255324099163290,
+  0.7966664774136267, 0.9602898564975363
+]
+
+/** 8-point Gauss-Legendre weights on `[-1, 1]`. */
+const GAUSS_WEIGHTS = [
+  0.1012285362903763, 0.2223810344533745, 0.3137066458778873,
+  0.3626837833783620, 0.3626837833783620, 0.3137066458778873,
+  0.2223810344533745, 0.1012285362903763
+]
+
 /**
- * Calculate curve length using numerical integration
+ * Arc length of one knot span by Gauss-Legendre quadrature of `|C'(u)|`.
+ */
+function integrateSpanLength(
+  startParam: number,
+  endParam: number,
+  pieces: number,
+  degree: number,
+  knots: number[],
+  controlPoints: number[][],
+  weights: number[]
+): number {
+  const pieceWidth = (endParam - startParam) / pieces
+  let length = 0
+  for (let piece = 0; piece < pieces; piece++) {
+    const center = startParam + (2 * piece + 1) * pieceWidth * 0.5
+    const half = pieceWidth * 0.5
+    for (let g = 0; g < GAUSS_NODES.length; g++) {
+      const { deriv1 } = acgeEvaluateNurbsDerivatives(
+        center + half * GAUSS_NODES[g],
+        degree,
+        knots,
+        controlPoints,
+        weights
+      )
+      length +=
+        GAUSS_WEIGHTS[g] *
+        half *
+        Math.sqrt(
+          deriv1[0] * deriv1[0] +
+            deriv1[1] * deriv1[1] +
+            deriv1[2] * deriv1[2]
+        )
+    }
+  }
+  return length
+}
+
+/**
+ * Calculate the arc length of a NURBS curve.
+ *
+ * Integrates the speed `|C'(u)|` with 8-point Gauss-Legendre quadrature, one
+ * knot span at a time, doubling the number of sub-intervals until two
+ * successive estimates agree. This replaces a 1000-sample chord sum, which had
+ * to evaluate every basis function of the curve for each sample.
  */
 export function acgeCalculateCurveLength(
   degree: number,
@@ -720,45 +911,76 @@ export function acgeCalculateCurveLength(
   weights: number[]
 ): number {
   const p = degree
+  const n = controlPoints.length - 1
+  if (n < 1 || knots.length < n + 2) return 0
   const startParam = knots[p]
   const endParam = knots[knots.length - p - 1]
+  if (!(endParam > startParam)) return 0
 
   let length = 0
-  const steps = 1000
-  const step = (endParam - startParam) / steps
-
-  let prevPoint = acgeEvaluateNurbsPoint(
-    startParam,
-    degree,
-    knots,
-    controlPoints,
-    weights
-  )
-
-  for (let i = 1; i <= steps; i++) {
-    const u = startParam + i * step
-    const point = acgeEvaluateNurbsPoint(u, degree, knots, controlPoints, weights)
-
-    const dx = point[0] - prevPoint[0]
-    const dy = point[1] - prevPoint[1]
-    const dz = point[2] - prevPoint[2]
-
-    length += Math.sqrt(dx * dx + dy * dy + dz * dz)
-    prevPoint = point
+  let spanStart = startParam
+  for (let i = p; i < knots.length - p - 1 && spanStart < endParam; i++) {
+    const spanEnd = Math.min(knots[i + 1], endParam)
+    if (spanEnd - spanStart > 1e-12) {
+      let estimate = integrateSpanLength(
+        spanStart,
+        spanEnd,
+        1,
+        degree,
+        knots,
+        controlPoints,
+        weights
+      )
+      for (let pieces = 2; pieces <= 8; pieces *= 2) {
+        const refined = integrateSpanLength(
+          spanStart,
+          spanEnd,
+          pieces,
+          degree,
+          knots,
+          controlPoints,
+          weights
+        )
+        const converged =
+          Math.abs(refined - estimate) <=
+          1e-9 * Math.max(Math.abs(refined), estimate, 1e-12)
+        estimate = refined
+        if (converged) break
+      }
+      length += estimate
+      spanStart = spanEnd
+    }
   }
 
-  // Add the final segment to the end point
-  const finalPoint = acgeEvaluateNurbsPoint(
-    endParam,
-    degree,
-    knots,
-    controlPoints,
-    weights
-  )
-  const dx = finalPoint[0] - prevPoint[0]
-  const dy = finalPoint[1] - prevPoint[1]
-  const dz = finalPoint[2] - prevPoint[2]
-  length += Math.sqrt(dx * dx + dy * dy + dz * dz)
+  // Degenerate weights or knots can leave the quadrature without a finite
+  // result; fall back to a coarse chord sum so callers still get a length.
+  if (!Number.isFinite(length)) {
+    length = 0
+    const steps = 200
+    const step = (endParam - startParam) / steps
+    let prevPoint = acgeEvaluateNurbsPoint(
+      startParam,
+      degree,
+      knots,
+      controlPoints,
+      weights
+    )
+    for (let i = 1; i <= steps; i++) {
+      const point = acgeEvaluateNurbsPoint(
+        startParam + i * step,
+        degree,
+        knots,
+        controlPoints,
+        weights
+      )
+      length += Math.sqrt(
+        (point[0] - prevPoint[0]) ** 2 +
+          (point[1] - prevPoint[1]) ** 2 +
+          (point[2] - prevPoint[2]) ** 2
+      )
+      prevPoint = point
+    }
+  }
 
   return length
 }
