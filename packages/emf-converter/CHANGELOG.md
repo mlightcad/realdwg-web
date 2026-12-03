@@ -1,5 +1,11 @@
 # @mlightcad/emf-converter
 
+## 1.16.11
+
+### Patch Changes
+
+- 0d295b5: perf: speeds up NURBS spline tessellation by evaluating only the non-zero basis functions in each knot span and integrating curve length with Gauss-Legendre quadrature per span instead of dense chord sampling, with safer fallbacks for degenerate inputs. Also adds the AutoCAD-compatible NORTHDIRECTION system variable with DXF and LibreDWG header support
+
 ## 1.16.10
 
 ### Patch Changes
