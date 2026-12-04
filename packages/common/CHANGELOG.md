@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.16.13
+
+### Patch Changes
+
+- fix: aligns the PICKBOX system variable with AutoCAD by using the default value of 3 and clamping to the documented 0–50 range through shared constants, matching how CURSORSIZE and GRIPSIZE are handled
+
 ## 1.16.12
 
 ### Patch Changes
