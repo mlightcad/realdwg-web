@@ -129,6 +129,11 @@ export const AcDbSystemVariables = {
    */
   COMPARETOLERANCE: 'COMPARETOLERANCE',
   /**
+   * Size of the crosshair as a percentage of screen size (`CURSORSIZE`).
+   * Valid range is **1–100**; AutoCAD default is **5**. Saved in the registry.
+   */
+  CURSORSIZE: 'CURSORSIZE',
+  /**
    * Controls the display and behavior of dynamic input at the cursor, enabling or
    * disabling on-screen pointer and dimension input
    */

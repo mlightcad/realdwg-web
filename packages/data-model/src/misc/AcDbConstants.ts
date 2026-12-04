@@ -257,6 +257,14 @@ export const ACDB_COMMANDPREVIEW_MIN = 0
 export const ACDB_COMMANDPREVIEW_MAX = 1
 
 /**
+ * AutoCAD default for CURSORSIZE: crosshair size as a percentage of screen size.
+ * Valid range is **1–100**.
+ */
+export const ACDB_CURSORSIZE_DEFAULT = 5
+export const ACDB_CURSORSIZE_MIN = 1
+export const ACDB_CURSORSIZE_MAX = 100
+
+/**
  * AutoCAD default for LAYOUTTAB: Model and layout tabs are displayed.
  *
  * @see https://help.autodesk.com/cloudhelp/2027/ENU/AutoCAD-Core/files/GUID-C340CB7C-F65B-4603-B8F6-9B1C6B5B5E2A.htm
