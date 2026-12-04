@@ -337,6 +337,16 @@ describe('AcDbSysVarManager', () => {
     expect(manager.getDescriptor(AcDbSystemVariables.STATUSBAR)?.isDbVar).toBe(
       false
     )
+    expect(manager.getDefaultValue(AcDbSystemVariables.SELECTIONEFFECT)).toBe(1)
+    expect(
+      manager.getDescriptor(AcDbSystemVariables.SELECTIONEFFECT)?.isDbVar
+    ).toBe(false)
+    expect(
+      manager.getDefaultValue(AcDbSystemVariables.SELECTIONEFFECTCOLOR)
+    ).toBe(0)
+    expect(
+      manager.getDescriptor(AcDbSystemVariables.SELECTIONEFFECTCOLOR)?.isDbVar
+    ).toBe(false)
     expect(manager.getDefaultValue(AcDbSystemVariables.PROJMODE)).toBe(1)
     expect(manager.getDefaultValue(AcDbSystemVariables.UCSAXISANG)).toBe(90)
     expect(manager.getDefaultValue(AcDbSystemVariables.UCSBASE)).toBe('')
@@ -564,6 +574,63 @@ describe('AcDbSysVarManager', () => {
     )
 
     manager.setVar(AcDbSystemVariables.STATUSBAR, oldStatusBar, db)
+  })
+
+  it('registers SELECTIONEFFECT and SELECTIONEFFECTCOLOR with AutoCAD defaults and ranges', () => {
+    const db = new AcDbDatabase()
+    const manager = AcDbSysVarManager.instance()
+    const oldSelectionEffect = manager.getVar(
+      AcDbSystemVariables.SELECTIONEFFECT,
+      db
+    ) as number
+    const oldSelectionEffectColor = manager.getVar(
+      AcDbSystemVariables.SELECTIONEFFECTCOLOR,
+      db
+    ) as number
+
+    expect(manager.getVar(AcDbSystemVariables.SELECTIONEFFECT, db)).toBe(1)
+    expect(
+      manager.getDescriptor(AcDbSystemVariables.SELECTIONEFFECT)?.isDbVar
+    ).toBe(false)
+    expect(manager.getVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, db)).toBe(0)
+    expect(
+      manager.getDescriptor(AcDbSystemVariables.SELECTIONEFFECTCOLOR)?.isDbVar
+    ).toBe(false)
+
+    manager.setVar(AcDbSystemVariables.SELECTIONEFFECT, 0, db)
+    expect(manager.getVar(AcDbSystemVariables.SELECTIONEFFECT, db)).toBe(0)
+    manager.setVar(AcDbSystemVariables.SELECTIONEFFECT, 1, db)
+    expect(manager.getVar(AcDbSystemVariables.SELECTIONEFFECT, db)).toBe(1)
+    expect(() =>
+      manager.setVar(AcDbSystemVariables.SELECTIONEFFECT, 2, db)
+    ).toThrow('Invalid SELECTIONEFFECT value! Valid range is 0 to 1.')
+    expect(() =>
+      manager.setVar(AcDbSystemVariables.SELECTIONEFFECT, -1, db)
+    ).toThrow('Invalid SELECTIONEFFECT value! Valid range is 0 to 1.')
+
+    manager.setVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, 164, db)
+    expect(manager.getVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, db)).toBe(
+      164
+    )
+    manager.setVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, 255, db)
+    expect(manager.getVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, db)).toBe(
+      255
+    )
+    manager.setVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, 0, db)
+    expect(manager.getVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, db)).toBe(0)
+    expect(() =>
+      manager.setVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, 256, db)
+    ).toThrow('Invalid SELECTIONEFFECTCOLOR value! Valid range is 0 to 255.')
+    expect(() =>
+      manager.setVar(AcDbSystemVariables.SELECTIONEFFECTCOLOR, -1, db)
+    ).toThrow('Invalid SELECTIONEFFECTCOLOR value! Valid range is 0 to 255.')
+
+    manager.setVar(AcDbSystemVariables.SELECTIONEFFECT, oldSelectionEffect, db)
+    manager.setVar(
+      AcDbSystemVariables.SELECTIONEFFECTCOLOR,
+      oldSelectionEffectColor,
+      db
+    )
   })
 
   it('registers fillet/chamfer system variables with AutoCAD defaults and ranges', () => {
