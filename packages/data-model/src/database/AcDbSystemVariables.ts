@@ -385,6 +385,23 @@ export const AcDbSystemVariables = {
    * @see https://help.autodesk.com/view/ACD/2024/ENU/?guid=GUID-61E4267F-6957-4A0D-A2B6-69FB0674331C
    */
   RIBBONSTATE: 'RIBBONSTATE',
+  /**
+   * Visual effect used when objects are selected (`SELECTIONEFFECT`).
+   * `0` = dashed lines; `1` = glowing highlight when hardware acceleration
+   * is on (AutoCAD default). Saved in the registry.
+   *
+   * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-E3D7841C-87EB-4F5C-86C7-213FF9469BA8
+   */
+  SELECTIONEFFECT: 'SELECTIONEFFECT',
+  /**
+   * Color of the glowing selection highlight when {@link SELECTIONEFFECT}
+   * is `1` (`SELECTIONEFFECTCOLOR`). `0` = AutoCAD built-in glow
+   * (approximately ACI 164); `1`–`255` = ACI colors. Saved in the registry.
+   * AutoCAD initial value is `0`.
+   *
+   * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-CBB90ED0-9C2C-401A-B849-0EAD4E15DC7E
+   */
+  SELECTIONEFFECTCOLOR: 'SELECTIONEFFECTCOLOR',
   /** Controls whether Default, Edit, and Command mode shortcut menus are available in the drawing area. */
   SHORTCUTMENU: 'SHORTCUTMENU',
   /**

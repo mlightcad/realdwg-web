@@ -960,6 +960,64 @@ describe('AcDbMLeader dxfInFields CONTEXT_DATA', () => {
     expect(span).toBeCloseTo(70.118, 2)
   })
 
+  it('extends underline landing under MText when contentBase is only the short dogleg end', () => {
+    // Handles 2890 / 289F: textLeftAttachmentType=5 (underline), dogleg≈3.24
+    // and contentBase sits at that short end, while TopRight text spans ~168
+    // units further. AutoCAD draws the landing under the whole label.
+    const db = createWorkingDb()
+    const mleader = new AcDbMLeader()
+    mleader.doglegEnabled = true
+    mleader.doglegLength = 0.54
+    mleader.landingGap = 0.7776
+    mleader.textLeftAttachmentType = 5
+    mleader.textRightAttachmentType = 5
+    mleader.textHeight = 27
+    mleader.textWidth = 0
+    mleader.textAttachmentPoint = 3 // TopRight
+    mleader.contentType = AcDbMLeaderContentType.MTextContent
+    mleader.hasMText = true
+    mleader.contentBasePosition = new AcGePoint3d(9439.979, 2759.029, 0)
+    mleader.mtextContent = {
+      text: '{\\C0;向上折90°}',
+      anchorPoint: new AcGePoint3d(9605.226, 2796.984, 0)
+    }
+    mleader.textAnchor = new AcGePoint3d(9605.226, 2796.984, 0)
+    const leaderIndex = mleader.addLeader({
+      lastLeaderLinePoint: new AcGePoint3d(9436.739, 2759.029, 0),
+      lastLeaderLinePointSet: true,
+      doglegVector: new AcGeVector3d(1, 0, 0),
+      doglegVectorSet: true,
+      doglegLength: 3.24
+    })
+    mleader.addLeaderLine(leaderIndex, [
+      new AcGePoint3d(9218.312, 2479.812, 0)
+    ])
+    db.tables.blockTable.modelSpace.appendEntity(mleader)
+
+    const renderer = createRenderer()
+    const landingSegments: Array<{ x: number; y: number }[]> = []
+    renderer.lines.mockImplementation((points: unknown[]) => {
+      const pts = points as Array<{ x: number; y: number }>
+      if (
+        pts.length === 2 &&
+        Math.abs(pts[0].y - pts[1].y) < 1e-6 &&
+        Math.abs(pts[0].x - pts[1].x) > 10
+      ) {
+        landingSegments.push(pts)
+      }
+      return { kind: 'lines', points }
+    })
+
+    mleader.subWorldDraw(renderer as any, false)
+
+    expect(landingSegments.length).toBeGreaterThanOrEqual(1)
+    const landing = landingSegments[0]
+    const span = Math.abs(landing[0].x - landing[1].x)
+    // Far edge is the TopRight text anchor (~168 beyond the elbow).
+    expect(span).toBeGreaterThan(100)
+    expect(Math.max(landing[0].x, landing[1].x)).toBeCloseTo(9605.226, 1)
+  })
+
   it('keeps an explicit positive MLeader textWidth as the MTEXT wrap column', () => {
     const db = createWorkingDb()
     const mleader = createSimpleLeader(db)

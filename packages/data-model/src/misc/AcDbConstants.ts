@@ -329,6 +329,27 @@ export const ACDB_STATUSBAR_DEFAULT = 1
 export const ACDB_STATUSBAR_MIN = 0
 export const ACDB_STATUSBAR_MAX = 1
 
+/**
+ * AutoCAD default for SELECTIONEFFECT: glowing highlight when hardware
+ * acceleration is on.
+ *
+ * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-E3D7841C-87EB-4F5C-86C7-213FF9469BA8
+ */
+export const ACDB_SELECTIONEFFECT_DEFAULT = 1
+export const ACDB_SELECTIONEFFECT_MIN = 0
+export const ACDB_SELECTIONEFFECT_MAX = 1
+
+/**
+ * AutoCAD default for SELECTIONEFFECTCOLOR: `0` uses the built-in glow
+ * color (approximately ACI 164); `1`–`255` are ACI colors. Applies only
+ * when SELECTIONEFFECT is `1`.
+ *
+ * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-CBB90ED0-9C2C-401A-B849-0EAD4E15DC7E
+ */
+export const ACDB_SELECTIONEFFECTCOLOR_DEFAULT = 0
+export const ACDB_SELECTIONEFFECTCOLOR_MIN = 0
+export const ACDB_SELECTIONEFFECTCOLOR_MAX = 255
+
 /** AutoCAD default for COMPARERCMARGIN: revision-cloud offset of 5. */
 export const ACDB_COMPARERCMARGIN_DEFAULT = 5
 

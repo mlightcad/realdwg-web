@@ -4495,11 +4495,14 @@ export class AcDbMLeader extends AcDbEntity {
   /**
    * Computes the dogleg / landing segment points for a leader branch.
    *
-   * When {@link contentBasePosition} is present it is the far end of the
-   * horizontal landing stored in CONTEXT_DATA (including underline-style
-   * attachments under MText). Prefer that endpoint over `doglegLength`: some
-   * DWG exports keep an undersized length while `contentBasePosition` still
-   * spans the full landing (handle 1549: underline under `（配焊）`).
+   * Length candidates (the longest positive one wins):
+   * - per-leader / entity / style `doglegLength`
+   * - collinear {@link contentBasePosition} (some DWGs store the far end of
+   *   an underline landing there — handle 1549 under `（配焊）`; others only
+   *   store the short dogleg end before the text)
+   * - far edge of the MText bounds when the side attachment is underlined
+   *   (types 5 / 6 / 8) or the style has `extendLeaderToText` — otherwise a
+   *   short dogleg under a long CJK label looks missing (handles 2890 / 289F)
    *
    * @param leader Leader branch to evaluate.
    * @returns Dogleg segment points, or `undefined` if not applicable.
@@ -4511,29 +4514,99 @@ export class AcDbMLeader extends AcDbEntity {
     if (!start) return undefined
 
     const vector = leader.doglegVector ?? this._doglegVector
+    if (vector.lengthSq() === 0) {
+      const contentBase = this.contentBasePosition
+      if (contentBase && !contentBase.equals(start)) {
+        return [start, contentBase.clone()]
+      }
+      return undefined
+    }
+
+    const unit = vector.clone().normalize()
+    let along = 0
+
+    const length = leader.doglegLength ?? this.getResolvedDoglegLength()
+    if (length != null && length > 0) {
+      along = length
+    }
+
     const contentBase = this.contentBasePosition
     if (contentBase && !contentBase.equals(start)) {
       // A content base on the other side of the content belongs to another
       // landing (leaders on both sides); only reuse it along this landing.
-      if (vector.lengthSq() === 0) return [start, contentBase.clone()]
-      const unit = vector.clone().normalize()
       const delta = new AcGeVector3d().subVectors(contentBase, start)
-      const along = unit.dot(delta)
-      const across = delta.sub(unit.clone().multiplyScalar(along)).length()
-      if (along > 0 && across <= Math.max(along, 1) * 1e-6) {
-        return [start, contentBase.clone()]
+      const baseAlong = unit.dot(delta)
+      const across = delta.sub(unit.clone().multiplyScalar(baseAlong)).length()
+      if (baseAlong > 0 && across <= Math.max(baseAlong, 1) * 1e-6) {
+        along = Math.max(along, baseAlong)
       }
     }
 
-    const length = leader.doglegLength ?? this.getResolvedDoglegLength()
-    if (length == null || length === 0 || vector.lengthSq() === 0) {
-      return undefined
+    if (this.shouldExtendLandingUnderText(leader)) {
+      const textAlong = this.getLandingLengthToTextFarEdge(start, unit)
+      if (textAlong != null && textAlong > along) {
+        along = textAlong
+      }
     }
 
-    const end = start
-      .clone()
-      .add(vector.clone().normalize().multiplyScalar(length))
-    return [start, end]
+    if (!(along > 0)) return undefined
+    return [start, start.clone().add(unit.clone().multiplyScalar(along))]
+  }
+
+  /**
+   * Whether this landing should continue under the MText (underline
+   * attachment types 5 / 6 / 8, or style `extendLeaderToText`).
+   */
+  private shouldExtendLandingUnderText(leader: AcDbMLeaderLeader) {
+    const style = this.getMLeaderStyle()
+    if (style?.extendLeaderToText) return true
+
+    const unit = this.getLandingDirection(leader)
+    if (!unit) return false
+
+    let type: number | undefined
+    if (Math.abs(unit.x) >= Math.abs(unit.y)) {
+      const side = unit.x >= 0 ? 1 : -1
+      type =
+        side > 0
+          ? (this.textLeftAttachmentType ?? style?.textLeftAttachmentType)
+          : (this.textRightAttachmentType ?? style?.textRightAttachmentType)
+    } else {
+      // Landing up → text sits above → bottom attachment; landing down → top.
+      const side = unit.y >= 0 ? 1 : -1
+      type =
+        side > 0
+          ? (this.bottomTextAttachmentDirection ??
+            style?.bottomTextAttachmentType)
+          : (this.topTextAttachmentDirection ??
+            style?.topTextAttachmentType)
+    }
+    // 5 bottom underlined, 6 bottom of top line underlined, 8 all underlined.
+    return type === 5 || type === 6 || type === 8
+  }
+
+  /**
+   * Distance from a landing start along `unit` to the far edge of the MText
+   * bounds (or the text anchor when bounds are unavailable).
+   */
+  private getLandingLengthToTextFarEdge(
+    start: AcGePoint3d,
+    unit: AcGeVector3d
+  ) {
+    const bounds = this.getMTextBounds()
+    if (bounds && bounds.length > 0) {
+      let maxAlong = -Infinity
+      for (const corner of bounds) {
+        const along = unit.dot(new AcGeVector3d().subVectors(corner, start))
+        if (along > maxAlong) maxAlong = along
+      }
+      return maxAlong > 0 ? maxAlong : undefined
+    }
+
+    const anchor = this.getContentGripPoint()
+    if (!anchor) return undefined
+    const along = unit.dot(new AcGeVector3d().subVectors(anchor, start))
+    return along > 0 ? along : undefined
   }
 
   /**

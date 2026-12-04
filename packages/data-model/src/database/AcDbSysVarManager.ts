@@ -64,6 +64,12 @@ import {
   ACDB_PROJMODE_MAX,
   ACDB_PROJMODE_MIN,
   ACDB_RIBBONSTATE_DEFAULT,
+  ACDB_SELECTIONEFFECT_DEFAULT,
+  ACDB_SELECTIONEFFECT_MAX,
+  ACDB_SELECTIONEFFECT_MIN,
+  ACDB_SELECTIONEFFECTCOLOR_DEFAULT,
+  ACDB_SELECTIONEFFECTCOLOR_MAX,
+  ACDB_SELECTIONEFFECTCOLOR_MIN,
   ACDB_STATUSBAR_DEFAULT,
   ACDB_STATUSBAR_MAX,
   ACDB_STATUSBAR_MIN,
@@ -1107,6 +1113,36 @@ export class AcDbSysVarManager {
       defaultValue: ACDB_RIBBONSTATE_DEFAULT
     })
     /**
+     * Specifies the visual effect used when objects are selected.
+     * - 0: Dashed lines
+     * - 1: Glowing highlight when hardware acceleration is on (AutoCAD default)
+     *
+     * Saved in the registry (not in the drawing).
+     *
+     * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-E3D7841C-87EB-4F5C-86C7-213FF9469BA8
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.SELECTIONEFFECT,
+      type: 'number',
+      isDbVar: false,
+      defaultValue: ACDB_SELECTIONEFFECT_DEFAULT
+    })
+    /**
+     * Sets the color of the glowing highlighting effect on object selection.
+     * - 0: AutoCAD built-in glow color (approximately ACI 164)
+     * - 1–255: AutoCAD Color Index (ACI) colors
+     *
+     * Only applies when SELECTIONEFFECT is 1. Saved in the registry.
+     *
+     * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-CBB90ED0-9C2C-401A-B849-0EAD4E15DC7E
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.SELECTIONEFFECTCOLOR,
+      type: 'number',
+      isDbVar: false,
+      defaultValue: ACDB_SELECTIONEFFECTCOLOR_DEFAULT
+    })
+    /**
      * Controls whether Default, Edit, and Command mode shortcut menus are available in the drawing area.
      * - 0: Disables all Default, Edit, and Command mode shortcut menus.
      * - 1: Enables Default mode shortcut menus.
@@ -1678,6 +1714,22 @@ export class AcDbSysVarManager {
           value,
           ACDB_LAYOUTTAB_MIN,
           ACDB_LAYOUTTAB_MAX
+        )
+      }
+      if (name === AcDbSystemVariables.SELECTIONEFFECT.toLowerCase()) {
+        value = acdbCoerceIntegerSysVar(
+          'SELECTIONEFFECT',
+          value,
+          ACDB_SELECTIONEFFECT_MIN,
+          ACDB_SELECTIONEFFECT_MAX
+        )
+      }
+      if (name === AcDbSystemVariables.SELECTIONEFFECTCOLOR.toLowerCase()) {
+        value = acdbCoerceIntegerSysVar(
+          'SELECTIONEFFECTCOLOR',
+          value,
+          ACDB_SELECTIONEFFECTCOLOR_MIN,
+          ACDB_SELECTIONEFFECTCOLOR_MAX
         )
       }
       if (name === AcDbSystemVariables.STATUSBAR.toLowerCase()) {
