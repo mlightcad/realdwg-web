@@ -16,7 +16,7 @@ import { AcDbProxyEntity } from './AcDbProxyEntity.js'
 
 /**
  * An entity whose DXF type has no native implementation (for example `HELIX`,
- * `MESH`, `REGION`, `PDFUNDERLAY` or a third-party class).
+ * `PDFUNDERLAY`, `BODY` or a third-party class).
  *
  * Mirrors ezdxf's `DXFTagStorage` / ODA's handling of unknown classes: all
  * tags are kept verbatim and written back unchanged by `dxfOut`, so opening

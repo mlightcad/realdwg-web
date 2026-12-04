@@ -213,12 +213,9 @@ export interface AcDbAcisTriangleMesh {
  *
  * - `faces`: legacy flat-polygon rings — one ordered ring per plane-surface face
  *   bounded entirely by straight edges (kept for existing consumers).
- * - `triangles`: indexed triangle meshes covering plane faces (fan-triangulated)
- *   **and** the analytic curved faces — `cone` (incl. cylinders) and `torus`,
- *   meshed as full surfaces of revolution with the v-range taken from each
- *   face's loops. Correct for full-revolution faces (the common case);
- *   u-partial curved faces are approximated (flagged in `diagnostics`).
- *   sphere/spline surfaces are not meshed.
+ * - `triangles`: indexed meshes for supported planar and conical faces.
+ * - Unsupported surfaces and boundary arrangements are listed in
+ *   `diagnostics`; callers should retain wireframe fallback for those models.
  */
 export interface AcDbAcisMesh {
   /** Legacy flat polygon rings for plane faces bounded by straight edges. */
@@ -229,7 +226,7 @@ export interface AcDbAcisMesh {
   readonly diagnostics: readonly string[];
 }
 
-/** Options for {@link tessellateAcDbAcisGeometry}. */
+/** Options for {@link acdbTessellateAcisGeometry}. */
 export interface AcDbAcisTessellationOptions {
   /** Samples per full revolution for curved faces (≥3). Default 32. */
   readonly segments?: number;

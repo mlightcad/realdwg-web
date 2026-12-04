@@ -21,7 +21,7 @@ import { AcDbTextStyleTableRecord } from '../database/AcDbTextStyleTableRecord.j
 import { AcDbUcsTableRecord } from '../database/AcDbUcsTableRecord.js'
 import { AcDbViewportTableRecord } from '../database/AcDbViewportTableRecord.js'
 import { AcDbViewTableRecord } from '../database/AcDbViewTableRecord.js'
-import { AcDb3dSolid } from '../entity/AcDb3dSolid.js'
+import { AcDbModelerGeometry } from '../entity/AcDb3dSolid.js'
 import { AcDbAttribute } from '../entity/AcDbAttribute.js'
 import { AcDbBlockReference } from '../entity/AcDbBlockReference.js'
 import type { AcDbEntity } from '../entity/AcDbEntity.js'
@@ -77,6 +77,7 @@ export class AcDbDxfDocumentReader {
   private _unknownObjectCount = 0
   /** ATTRIB entities waiting for their owning INSERT (keyed by INSERT objectId). */
   private readonly _attributeMap = new Map<AcDbObjectId, AcDbAttribute[]>()
+  private readonly _acdsByHandle = new Map<string, Uint8Array>()
   /**
    * INSERT whose ATTRIB sequence may follow. ATTRIBs between an INSERT and
    * its SEQEND belong to it structurally (DXF R12 files carry no 330 owner
@@ -106,6 +107,7 @@ export class AcDbDxfDocumentReader {
     this._unknownEntityCount = 0
     this._unknownObjectCount = 0
     this._attributeMap.clear()
+    this._acdsByHandle.clear()
     this._openInsert = undefined
     filer.database = this._db
 
@@ -124,6 +126,7 @@ export class AcDbDxfDocumentReader {
     }
 
     this.flushRemainingAttributes()
+    this.applyAcdsDataToModelerGeometry()
 
     return {
       unknownEntityCount: this._unknownEntityCount,
@@ -171,7 +174,11 @@ export class AcDbDxfDocumentReader {
         await this.reportParseProgress(filer)
         break
       case 'ACDSDATA':
-        this.applyAcdsDataToSolids(acdbDxfInAcdsData(filer))
+        for (const [handle, bytes] of Object.entries(
+          acdbDxfInAcdsData(filer).byOwnerHandle
+        )) {
+          this._acdsByHandle.set(handle, bytes)
+        }
         await this.reportParseProgress(filer)
         break
       case 'THUMBNAILIMAGE':
@@ -186,36 +193,25 @@ export class AcDbDxfDocumentReader {
   }
 
   /**
-   * Attaches ACDSDATA `ASM_Data` SAB payloads to matching {@link AcDb3dSolid}
+   * Attaches ACDSDATA `ASM_Data` SAB payloads to matching 3DSOLID and REGION
    * entities (keyed by entity handle / group 5).
    *
-   * Modern DXF files often store 3DSOLID geometry only in ACDSDATA rather than
-   * inline encrypted SAT groups 1/3 — without this step solids render empty.
+   * Modern DXF files often store modeler geometry only in ACDSDATA rather than
+   * inline encrypted SAT groups 1/3.
    */
-  private applyAcdsDataToSolids(section: {
-    byOwnerHandle: Record<string, Uint8Array>
-  }): void {
-    const ownerHandles = Object.keys(section.byOwnerHandle)
-    if (ownerHandles.length === 0) return
-
-    // Build a handle → solid map once (handles may differ in case from DXF).
-    const solidsByHandle = new Map<string, AcDb3dSolid>()
+  private applyAcdsDataToModelerGeometry(): void {
+    if (this._acdsByHandle.size === 0) return
     for (const btr of this._db.tables.blockTable.newIterator()) {
       for (const entity of btr.newIterator()) {
-        if (entity instanceof AcDb3dSolid) {
-          solidsByHandle.set(acdbNormalizeDxfHandle(entity.objectId), entity)
+        if (entity instanceof AcDbModelerGeometry) {
+          const bytes = this._acdsByHandle.get(
+            acdbNormalizeDxfHandle(entity.objectId)
+          )
+          if (bytes) entity.setSabBytes(bytes)
         }
       }
     }
-
-    for (const ownerHandle of ownerHandles) {
-      const sabBytes = section.byOwnerHandle[ownerHandle]
-      if (!sabBytes) continue
-      const solid = solidsByHandle.get(acdbNormalizeDxfHandle(ownerHandle))
-      if (solid) {
-        solid.setSabBytes(sabBytes)
-      }
-    }
+    this._acdsByHandle.clear()
   }
 
   private readThumbnailImageSection(filer: AcDbDxfFiler) {

@@ -30,7 +30,11 @@ export function acdbIsEncryptedAcisData(data: string): boolean {
   if (!trimmed) {
     return false
   }
-  if (/^\d/.test(trimmed) || /^ACIS/i.test(trimmed) || /^ASM/i.test(trimmed)) {
+  if (
+    /^\d+(?:\.\d+)?(?:\s|$)/.test(trimmed) ||
+    /^ACIS/i.test(trimmed) ||
+    /^ASM/i.test(trimmed)
+  ) {
     return false
   }
   if (
@@ -62,8 +66,8 @@ export function acdbNormalizeAcisData(data: string): string {
 /**
  * Decrypts each SAT line and joins them with `\n`.
  *
- * @param lines - One logical SAT line per group-code 1 (group 3 fragments are
- *   already stitched onto the preceding line).
+ * @param lines - One logical SAT line per group-code 1.
+ * @deprecated Encrypted DXF payloads must be decoded as a whole.
  */
 export function acdbJoinAcisPayloadLines(lines: readonly string[]): string {
   if (lines.length === 0) {
@@ -73,12 +77,13 @@ export function acdbJoinAcisPayloadLines(lines: readonly string[]): string {
 }
 
 /**
- * Stitches group-code 1/3 SAT fragments: group 1 starts a new SAT line and
- * group 3 continues the previous line (255-character splits).
+ * Legacy helper that treats group 1 as the start of a SAT line and group 3
+ * as its continuation.
  *
  * @param lines - Mutable accumulator for logical SAT lines.
  * @param code - DXF group code (1 or 3).
  * @param value - Raw group value to append.
+ * @deprecated Raw DXF group-3 fragments precede their terminating group-1 value.
  */
 export function acdbAppendAcisPayloadFragment(
   lines: string[],

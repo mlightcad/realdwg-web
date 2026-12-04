@@ -184,6 +184,7 @@ export {
   AcDbRasterImageImageDisplayOpt
 } from './AcDbRasterImage.js'
 export { AcDbRay } from './AcDbRay.js'
+export { AcDbRegion } from './AcDbRegion.js'
 export { AcDbShape } from './AcDbShape.js'
 export { AcDbViewport } from './AcDbViewport.js'
 export { AcDbWipeout } from './AcDbWipeout.js'

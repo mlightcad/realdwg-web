@@ -1,6 +1,6 @@
 import { AcGeMathUtil } from '@mlightcad/geometry-engine'
 
-import { acdbHostApplicationServices } from '../src/base'
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import {
   AcDbBlockTableRecordFlag,
   AcDbDatabase
@@ -15,6 +15,7 @@ import {
   AcDbMText,
   AcDbPolyline,
   AcDbRay,
+  AcDbRegion,
   AcDbRotatedDimension,
   AcDbSolid,
   AcDbSpline,
@@ -3031,6 +3032,242 @@ describe('AcDbNativeDxfConverter', () => {
     expect(solid.guid).toBe('{00000000-0000-0000-0000-000000000000}')
     expect(solid.sabBytes).toBeDefined()
     expect(String.fromCharCode(...solid.sabBytes!.subarray(0, 4))).toBe('ACIS')
+  })
+
+  it('attaches ACDSDATA to REGION and rejects SAB-only DXF export', async () => {
+    const dxf = [
+      '0',
+      'SECTION',
+      '2',
+      'ENTITIES',
+      '0',
+      'REGION',
+      '5',
+      '7E9',
+      '100',
+      'AcDbEntity',
+      '8',
+      '0',
+      '100',
+      'AcDbModelerGeometry',
+      '290',
+      '1',
+      '2',
+      '{REGION-GUID}',
+      '0',
+      'ENDSEC',
+      '0',
+      'SECTION',
+      '2',
+      'ACDSDATA',
+      '0',
+      'ACDSRECORD',
+      '320',
+      '7E9',
+      '2',
+      'ASM_Data',
+      '310',
+      '414349532042696E61727946696C65',
+      '0',
+      'ENDSEC',
+      '0',
+      'EOF',
+      ''
+    ].join('\n')
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    await new AcDbNativeDxfConverter().read(
+      new TextEncoder().encode(dxf).buffer,
+      db,
+      { minimumChunkSize: 50 }
+    )
+    const region = [...db.tables.blockTable.modelSpace.newIterator()].find(
+      entity => entity instanceof AcDbRegion
+    )
+    expect(region).toBeInstanceOf(AcDbRegion)
+    expect(region).not.toBeInstanceOf(AcDb3dSolid)
+    if (!(region instanceof AcDbRegion)) throw new Error('Expected REGION')
+    expect(region.guid).toBe('{REGION-GUID}')
+    expect(region.satCache).toBe(true)
+    expect(String.fromCharCode(...region.sabBytes!.subarray(0, 4))).toBe('ACIS')
+    expect(() => region.dxfOutFields(new AcDbDxfFiler())).toThrow(
+      'Cannot write a SAB-only REGION to DXF; SAT text is required'
+    )
+  })
+
+  it('attaches REGION ACDSDATA even when it precedes the entities section', async () => {
+    const dxf = [
+      '0',
+      'SECTION',
+      '2',
+      'ACDSDATA',
+      '0',
+      'ACDSRECORD',
+      '320',
+      '7E9',
+      '2',
+      'ASM_Data',
+      '310',
+      '414349532042696E61727946696C65',
+      '0',
+      'ENDSEC',
+      '0',
+      'SECTION',
+      '2',
+      'ENTITIES',
+      '0',
+      'REGION',
+      '5',
+      '7E9',
+      '100',
+      'AcDbEntity',
+      '8',
+      '0',
+      '100',
+      'AcDbModelerGeometry',
+      '0',
+      'ENDSEC',
+      '0',
+      'EOF',
+      ''
+    ].join('\n')
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    await new AcDbNativeDxfConverter().read(
+      new TextEncoder().encode(dxf).buffer,
+      db
+    )
+    const region = [...db.tables.blockTable.modelSpace.newIterator()].find(
+      entity => entity instanceof AcDbRegion
+    )
+    if (!(region instanceof AcDbRegion)) throw new Error('Expected REGION')
+    expect(String.fromCharCode(...region.sabBytes!.subarray(0, 4))).toBe('ACIS')
+  })
+
+  it('round-trips an inline SAT REGION with the modeler-geometry subclass', async () => {
+    const dxf = [
+      '0',
+      'SECTION',
+      '2',
+      'ENTITIES',
+      '0',
+      'REGION',
+      '5',
+      'A1',
+      '100',
+      'AcDbEntity',
+      '8',
+      '0',
+      '100',
+      'AcDbModelerGeometry',
+      '70',
+      '400',
+      '1',
+      'point $-1 1 2 3 #',
+      '0',
+      'ENDSEC',
+      '0',
+      'EOF',
+      ''
+    ].join('\n')
+    const converter = new AcDbNativeDxfConverter()
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    await converter.read(new TextEncoder().encode(dxf).buffer, db)
+    const region = [...db.tables.blockTable.modelSpace.newIterator()].find(
+      entity => entity instanceof AcDbRegion
+    )
+    if (!(region instanceof AcDbRegion)) throw new Error('Expected REGION')
+    expect(region.version).toBe(400)
+    expect(region.hasRenderableGeometry).toBe(true)
+    expect(region.geometricExtents.min).toMatchObject({ x: 1, y: 2, z: 3 })
+
+    const exported = db.dxfOut()
+    expect(typeof exported).toBe('string')
+    if (typeof exported !== 'string') throw new Error('Expected ASCII DXF')
+    expect(exported).toContain('0\nREGION\n')
+    expect(exported).toContain('100\nAcDbModelerGeometry\n')
+    const reopened = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = reopened
+    await converter.read(new TextEncoder().encode(exported).buffer, reopened)
+    const restored = [
+      ...reopened.tables.blockTable.modelSpace.newIterator()
+    ].find(entity => entity instanceof AcDbRegion)
+    if (!(restored instanceof AcDbRegion)) throw new Error('Expected REGION')
+    expect(restored.acisData).toContain('point $-1 1 2 3')
+  })
+
+  it('preserves encrypted multiline REGION SAT through ASCII and binary DXF', async () => {
+    const { acdbDecryptAcisData } = await import('../src/acis')
+    const satLines = [
+      '400 2 1 0',
+      '16 Autodesk AutoCAD ACIS',
+      'face $-1 $-1 $-1 #',
+      `point $-1 1 2 3 # ${'A'.repeat(260)}`,
+      'End-of-ACIS-data'
+    ]
+    const pairs: string[] = []
+    for (const line of satLines) {
+      let encoded = acdbDecryptAcisData(line).replace(/\^/g, '^ ')
+      while (encoded.length > 255) {
+        pairs.push('3', encoded.slice(0, 255))
+        encoded = encoded.slice(255)
+      }
+      pairs.push('1', encoded)
+    }
+    const dxf = [
+      '0',
+      'SECTION',
+      '2',
+      'ENTITIES',
+      '0',
+      'REGION',
+      '5',
+      'A1',
+      '100',
+      'AcDbEntity',
+      '8',
+      '0',
+      '100',
+      'AcDbModelerGeometry',
+      '70',
+      '1',
+      ...pairs,
+      '0',
+      'ENDSEC',
+      '0',
+      'EOF',
+      ''
+    ].join('\n')
+    const converter = new AcDbNativeDxfConverter()
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    await converter.read(new TextEncoder().encode(dxf).buffer, db)
+    const region = [...db.tables.blockTable.modelSpace.newIterator()].find(
+      entity => entity instanceof AcDbRegion
+    )
+    if (!(region instanceof AcDbRegion)) throw new Error('Expected REGION')
+    expect(region.acisData).toBe(satLines.join('\n'))
+    expect(region.hasRenderableGeometry).toBe(true)
+
+    for (const format of ['ascii', 'binary'] as const) {
+      const exported = db.dxfOut(undefined, 16, 'AC1015', { format })
+      if (format === 'ascii') {
+        expect(exported).toContain(`1\n${acdbDecryptAcisData(satLines[0])}\n`)
+      }
+      const data =
+        typeof exported === 'string'
+          ? new TextEncoder().encode(exported)
+          : exported
+      const reopened = new AcDbDatabase()
+      acdbHostApplicationServices().workingDatabase = reopened
+      await converter.read(Uint8Array.from(data).buffer, reopened)
+      const restored = [
+        ...reopened.tables.blockTable.modelSpace.newIterator()
+      ].find(entity => entity instanceof AcDbRegion)
+      if (!(restored instanceof AcDbRegion)) throw new Error('Expected REGION')
+      expect(restored.acisData).toBe(satLines.join('\n'))
+    }
   })
 
   it('decrypts obfuscated inline ACIS SAT groups 1/3 on 3DSOLID', async () => {

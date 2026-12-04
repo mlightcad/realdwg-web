@@ -1,6 +1,10 @@
 import { AcGeMatrix3d } from '@mlightcad/geometry-engine'
 
+import { AcDbDxfFiler } from '../src/base/AcDbDxfFiler.js'
+import { acdbHostApplicationServices } from '../src/base/AcDbHostApplicationServices.js'
+import { AcDbDatabase } from '../src/database/AcDbDatabase.js'
 import { AcDb3dSolid } from '../src/entity'
+import { AcDbRegion } from '../src/entity/AcDbRegion.js'
 
 /**
  * Real ACIS SAT text for a cylinder (radius 10, from z=-10 to z=10), taken
@@ -99,6 +103,14 @@ describe('AcDb3dSolid', () => {
     expect(renderer.lineSegments).not.toHaveBeenCalled()
   })
 
+  it('rejects DXF export when the solid has only binary SAB data', () => {
+    const solid = new AcDb3dSolid({ sabBytes: new Uint8Array([1, 2, 3]) })
+
+    expect(() => solid.dxfOutFields(new AcDbDxfFiler())).toThrow(
+      'Cannot write a SAB-only 3DSOLID to DXF; SAT text is required'
+    )
+  })
+
   it('draws wireframe segments from SAT text when curve records are present', () => {
     const solid = new AcDb3dSolid(REAL_CYLINDER_SAT, 400)
     const lineSegments = jest.fn()
@@ -135,5 +147,28 @@ describe('AcDb3dSolid', () => {
     const extents = solid.geometricExtents
     expect(extents.min).toMatchObject({ x: 1, y: 2, z: 3 })
     expect(extents.max).toMatchObject({ x: 6, y: 5, z: 10 })
+  })
+
+  it('rejects DXF export of transformed SAT rather than writing stale geometry', () => {
+    const database = new AcDbDatabase()
+    database.createDefaultData()
+    acdbHostApplicationServices().workingDatabase = database
+
+    for (const entity of [
+      new AcDb3dSolid(SYNTHETIC_BOX_POINTS),
+      new AcDbRegion(SYNTHETIC_BOX_POINTS)
+    ]) {
+      database.tables.blockTable.modelSpace.appendEntity(entity)
+      entity.transformBy(new AcGeMatrix3d())
+      expect(() => entity.dxfOutFields(new AcDbDxfFiler())).not.toThrow()
+
+      entity.transformBy(new AcGeMatrix3d().makeTranslation(1, 2, 3))
+      expect(() => entity.dxfOutFields(new AcDbDxfFiler())).toThrow(
+        `Cannot write transformed ${entity.dxfTypeName} to DXF`
+      )
+
+      entity.setAcisData(SYNTHETIC_BOX_POINTS)
+      expect(() => entity.dxfOutFields(new AcDbDxfFiler())).not.toThrow()
+    }
   })
 })

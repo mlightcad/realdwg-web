@@ -34,6 +34,7 @@ export {
   acdbSampleAcisEllipseArc,
   acdbSampleAcisSphereWireframe,
 } from './AcDbAcisGeometry.js'
+export { acdbTessellateAcisGeometry } from './AcDbAcisTessellation.js'
 export type {
   AcDbAcisBBox,
   AcDbAcisConeParams,
