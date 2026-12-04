@@ -12,10 +12,14 @@ import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
+import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 import { acdbPointArrayProperty } from './AcDbEntityPropertyHelpers.js'
-import { acdbMovePointArrayGripAt, acdbMoveStretchPointsViaGrips } from './AcDbGripHelpers.js'
+import {
+  acdbMovePointArrayGripAt,
+  acdbMoveStretchPointsViaGrips
+} from './AcDbGripHelpers.js'
 import { acdbIntersectPrimitivesFromPointPath } from './AcDbIntersectHelpers.js'
 import { acdbCollectVertexPathOsnapPoints } from './AcDbOsnapHelpers.js'
 
@@ -297,13 +301,9 @@ export class AcDbFace extends AcDbEntity {
   /**
    * Local stretch: move selected stretch points via grip editing.
    */
-  override subMoveStretchPointsAt(
-    indices: number[],
-    offset: AcGeVector3dLike
-  ) {
+  override subMoveStretchPointsAt(indices: number[], offset: AcGeVector3dLike) {
     return acdbMoveStretchPointsViaGrips(this, indices, offset)
   }
-
 
   /**
    * Gets the object snap points for this face.
@@ -341,25 +341,44 @@ export class AcDbFace extends AcDbEntity {
   }
 
   /**
-   * This face always draws as a single `lineSegments` primitive.
-   *
-   * @internal
-   */
-  override get directBatchPrimitive() {
-    return 'lineSegments' as const
-  }
-
-  /**
    * Draws this face using the specified renderer.
    *
-   * This method renders the face as a filled area using the face's
-   * current style properties.
+   * Shaded styles fill the face when the renderer supports triangle meshes;
+   * wireframe styles draw only the visible edges.
    *
    * @param renderer - The renderer to use for drawing
    * @returns The rendered face entity, or undefined if drawing failed
    */
   subWorldDraw(renderer: AcGiRenderer) {
     const num = this._vertices.length
+    if (
+      !acdbPreferMeshWireframe(renderer) &&
+      renderer.triangleMesh &&
+      num >= 3 &&
+      this._vertices.every(
+        vertex =>
+          Number.isFinite(vertex.x) &&
+          Number.isFinite(vertex.y) &&
+          Number.isFinite(vertex.z)
+      )
+    ) {
+      const positions = new Float64Array(num * 3)
+      this._vertices.forEach((vertex, i) => {
+        positions[i * 3] = vertex.x
+        positions[i * 3 + 1] = vertex.y
+        positions[i * 3 + 2] = vertex.z
+      })
+      const isTriangle =
+        num === 3 ||
+        (this._vertices[2].x === this._vertices[3].x &&
+          this._vertices[2].y === this._vertices[3].y &&
+          this._vertices[2].z === this._vertices[3].z)
+      const indices = isTriangle
+        ? new Uint32Array([0, 1, 2])
+        : new Uint32Array([0, 1, 2, 0, 2, 3])
+      return renderer.triangleMesh(positions, indices)
+    }
+
     const buffer = new Float32Array(num * 3)
     const indices: Uint16Array = new Uint16Array(num * 2)
     for (let i = 0; i < num; i++) {

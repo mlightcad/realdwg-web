@@ -179,6 +179,7 @@ describe('AcDbFace', () => {
 
     const drawResult = { id: 'face-rendered' }
     const renderer = {
+      context: { is2dWireframe: true },
       lineSegments: jest.fn(() => drawResult)
     }
 
@@ -191,6 +192,39 @@ describe('AcDbFace', () => {
     expect(stride).toBe(3)
     expect(buffer).toHaveLength(12)
     expect(indices).toEqual(new Uint16Array([0, 1, 0, 0, 2, 3, 3, 0]))
+  })
+
+  it('fills triangular and quadrilateral faces in shaded mode', () => {
+    const triangle = new AcDbFace()
+    triangle.setVertexAt(0, { x: 0, y: 0, z: 1 })
+    triangle.setVertexAt(1, { x: 2, y: 0, z: 1 })
+    triangle.setVertexAt(2, { x: 0, y: 2, z: 1 })
+
+    const quad = new AcDbFace()
+    quad.setVertexAt(0, { x: 0, y: 0, z: 2 })
+    quad.setVertexAt(1, { x: 2, y: 0, z: 2 })
+    quad.setVertexAt(2, { x: 2, y: 2, z: 2 })
+    quad.setVertexAt(3, { x: 0, y: 2, z: 2 })
+
+    const rendered = { id: 'face-rendered' }
+    const renderer = {
+      context: { is2dWireframe: false },
+      lineSegments: jest.fn(),
+      triangleMesh: jest.fn(() => rendered)
+    }
+
+    expect(triangle.subWorldDraw(renderer as never)).toBe(rendered)
+    expect(quad.subWorldDraw(renderer as never)).toBe(rendered)
+    expect(renderer.lineSegments).not.toHaveBeenCalled()
+    expect(renderer.triangleMesh).toHaveBeenCalledTimes(2)
+    expect(renderer.triangleMesh.mock.calls[0]).toEqual([
+      new Float64Array([0, 0, 1, 2, 0, 1, 0, 2, 1]),
+      new Uint32Array([0, 1, 2])
+    ])
+    expect(renderer.triangleMesh.mock.calls[1]).toEqual([
+      new Float64Array([0, 0, 2, 2, 0, 2, 2, 2, 2, 0, 2, 2]),
+      new Uint32Array([0, 1, 2, 0, 2, 3])
+    ])
   })
 
   it('writes face-specific DXF fields and edge visibility mask', () => {
