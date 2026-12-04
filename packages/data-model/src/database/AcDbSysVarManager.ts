@@ -30,6 +30,9 @@ import {
   ACDB_COMPARETOLERANCE_DEFAULT,
   ACDB_COMPARETOLERANCE_MAX,
   ACDB_COMPARETOLERANCE_MIN,
+  ACDB_CURSORSIZE_DEFAULT,
+  ACDB_CURSORSIZE_MAX,
+  ACDB_CURSORSIZE_MIN,
   ACDB_FILLETPOLYARC_DEFAULT,
   ACDB_FILLETPOLYARC_MAX,
   ACDB_FILLETPOLYARC_MIN,
@@ -485,6 +488,16 @@ export class AcDbSysVarManager {
       type: 'number',
       isDbVar: true,
       defaultValue: ACDB_COMPARETOLERANCE_DEFAULT
+    })
+    /**
+     * Size of the crosshair as a percentage of screen size.
+     * Valid range is **1–100**. Saved in the registry. AutoCAD initial value is **5**.
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.CURSORSIZE,
+      type: 'number',
+      isDbVar: false,
+      defaultValue: ACDB_CURSORSIZE_DEFAULT
     })
     /**
      * - 0: All Dynamic Input features, including dynamic prompts, off
@@ -1627,6 +1640,14 @@ export class AcDbSysVarManager {
           )
         }
         value = intVal
+      }
+      if (name === AcDbSystemVariables.CURSORSIZE.toLowerCase()) {
+        value = acdbCoerceIntegerSysVar(
+          'CURSORSIZE',
+          value,
+          ACDB_CURSORSIZE_MIN,
+          ACDB_CURSORSIZE_MAX
+        )
       }
       if (name === AcDbSystemVariables.COMPAREHATCH.toLowerCase()) {
         value = acdbCoerceIntegerSysVar(

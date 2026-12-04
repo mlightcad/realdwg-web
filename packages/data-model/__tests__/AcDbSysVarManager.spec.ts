@@ -104,6 +104,16 @@ describe('AcDbSysVarManager', () => {
       'Invalid GRIPSIZE value! Valid range is 1 to 255.'
     )
 
+    expect(manager.getVar(AcDbSystemVariables.CURSORSIZE, db)).toBe(5)
+    manager.setVar(AcDbSystemVariables.CURSORSIZE, '20', db)
+    expect(manager.getVar(AcDbSystemVariables.CURSORSIZE, db)).toBe(20)
+    expect(() => manager.setVar(AcDbSystemVariables.CURSORSIZE, 0, db)).toThrow(
+      /Invalid CURSORSIZE/
+    )
+    expect(() => manager.setVar(AcDbSystemVariables.CURSORSIZE, 101, db)).toThrow(
+      /Invalid CURSORSIZE/
+    )
+
     manager.setVar(AcDbSystemVariables.DYNPROMPT, 'false', db)
     expect(manager.getVar(AcDbSystemVariables.DYNPROMPT, db)).toBe(false)
 
@@ -296,6 +306,7 @@ describe('AcDbSysVarManager', () => {
       2
     )
     expect(manager.getDefaultValue(AcDbSystemVariables.GRIPSIZE)).toBe(5)
+    expect(manager.getDefaultValue(AcDbSystemVariables.CURSORSIZE)).toBe(5)
     expect(manager.getDefaultValue(AcDbSystemVariables.COMPAREHATCH)).toBe(0)
     expect(manager.getDefaultValue(AcDbSystemVariables.COMPAREPROPS)).toBe(0)
     expect(manager.getDefaultValue(AcDbSystemVariables.COMPARERCMARGIN)).toBe(5)
