@@ -3,7 +3,8 @@ import {
   AcGePoint3d,
   AcGeVector3d
 } from '@mlightcad/geometry-engine'
-import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
+
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import { AcDbDatabase } from '../src/database'
 import { AcDbLine } from '../src/entity'
 import { AcDbOsnapMode } from '../src/misc'
@@ -246,7 +247,7 @@ describe('AcDbLine', () => {
     expect(unsupportedPoints).toHaveLength(0)
   })
 
-  it('transforms itself and draws via renderer.lines with z flattened to 0', () => {
+  it('transforms and draws line endpoints with their WCS elevation', () => {
     const line = new AcDbLine(
       new AcGePoint3d(1, 2, 3),
       new AcGePoint3d(4, 5, 6)
@@ -264,8 +265,8 @@ describe('AcDbLine', () => {
     expect(line.subWorldDraw(renderer as never)).toBe(drawResult)
     expect(renderer.lines).toHaveBeenCalledTimes(1)
     expect(renderer.lines).toHaveBeenCalledWith([
-      expect.objectContaining({ x: 11, y: -1, z: 0 }),
-      expect.objectContaining({ x: 14, y: 2, z: 0 })
+      expect.objectContaining({ x: 11, y: -1, z: 5 }),
+      expect.objectContaining({ x: 14, y: 2, z: 8 })
     ])
   })
 

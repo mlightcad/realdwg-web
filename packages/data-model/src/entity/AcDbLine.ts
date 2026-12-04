@@ -479,10 +479,7 @@ export class AcDbLine extends AcDbCurve {
   subWorldDraw(renderer: AcGiRenderer) {
     const start = this.startPoint
     const end = this.endPoint
-    const points = [
-      new AcGePoint3d(start.x, start.y, 0),
-      new AcGePoint3d(end.x, end.y, 0)
-    ]
+    const points = [new AcGePoint3d(start), new AcGePoint3d(end)]
     return renderer.lines(points)
   }
 
