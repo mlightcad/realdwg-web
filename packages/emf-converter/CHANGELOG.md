@@ -1,5 +1,11 @@
 # @mlightcad/emf-converter
 
+## 1.16.12
+
+### Patch Changes
+
+- feat: adds AutoCAD-compatible CURSORSIZE and aligns PICKBOX defaults and range with AutoCAD, extends MLeader underline landings with SELECTIONEFFECT system variables, and preserves DWG code page from LibreDWG 0.9.8 so imported drawings keep the correct character encoding
+
 ## 1.16.11
 
 ### Patch Changes
