@@ -165,6 +165,13 @@ export class AcDbDxfFiler {
     return this._mode
   }
 
+  /** Whether the input or output DXF stream is binary. */
+  get isBinaryDxf(): boolean {
+    return this._mode === 'read'
+      ? this._reader?.kind === 'binary'
+      : this._outputFormat === 'binary'
+  }
+
   get database() {
     return this._database
   }

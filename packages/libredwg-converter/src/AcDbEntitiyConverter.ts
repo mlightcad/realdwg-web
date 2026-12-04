@@ -3,6 +3,7 @@ import {
   AcCmTransparency,
   AcDb2dPolyline,
   AcDb3dPolyline,
+  AcDb3dSolid,
   AcDb3PointAngularDimension,
   AcDbAlignedDimension,
   AcDbArc,
@@ -55,6 +56,7 @@ import {
   AcDbRasterImage,
   AcDbRasterImageClipBoundaryType,
   AcDbRay,
+  AcDbRegion,
   AcDbRotatedDimension,
   AcDbShape,
   AcDbSolid,
@@ -124,6 +126,7 @@ import type {
   DwgRadialDiameterDimensionEntity,
   DwgRayEntity,
   DwgShapeEntity,
+  DwgSolid3dEntity,
   DwgSolidEntity,
   DwgSplineEdge,
   DwgSplineEntity,
@@ -163,6 +166,14 @@ function isValidViewDirection(
 
 /** Optional LibreDWG elevation until `@mlightcad/libredwg-web` exposes it. */
 type DwgElevationFields = { elevation?: number }
+
+/** SAB bytes are exposed by the corresponding libredwg-web parser update. */
+type DwgSolidWithSab = DwgSolid3dEntity & { sabBytes?: Uint8Array }
+
+type DwgRegionWithSab = Omit<DwgSolidWithSab, 'type' | 'subclassMarker'> & {
+  type: 'REGION'
+  subclassMarker: 'AcDbModelerGeometry'
+}
 
 function readElevation(entity: DwgElevationFields): number | undefined {
   const elevation = entity.elevation
@@ -276,6 +287,10 @@ export class AcDbEntityConverter {
   private createEntity(entity: DwgEntity): AcDbEntity | null {
     if (entity.type == '3DFACE') {
       return this.convertFace(entity as Dwg3dFaceEntity)
+    } else if (entity.type == '3DSOLID' || entity.type == 'REGION') {
+      return this.convertModelerGeometry(
+        entity as DwgSolidWithSab | DwgRegionWithSab
+      )
     } else if (entity.type == 'ARC') {
       return this.convertArc(entity as DwgArcEntity)
     } else if (entity.type == 'ATTDEF') {
@@ -381,6 +396,28 @@ export class AcDbEntityConverter {
     if (face.corner3) dbEntity.setVertexAt(2, face.corner3)
     if (face.corner4) dbEntity.setVertexAt(3, face.corner4)
     dbEntity.setEdgeInvisibilities(face.flag)
+    return dbEntity
+  }
+
+  private convertModelerGeometry(entity: DwgSolidWithSab | DwgRegionWithSab) {
+    if (entity.data != null && typeof entity.data !== 'string') {
+      throw new Error(
+        `${entity.type} data requires a libredwg-web version with ACIS payload support`
+      )
+    }
+    const options = {
+      satText: entity.data ?? '',
+      sabBytes: entity.sabBytes,
+      version: entity.version
+    }
+    const dbEntity =
+      entity.type === 'REGION'
+        ? new AcDbRegion(options)
+        : new AcDb3dSolid(options)
+    dbEntity.satCache =
+      entity.satCache == null ? undefined : entity.satCache !== 0
+    dbEntity.guid = entity.guid
+    dbEntity.historyObjectSoftId = entity.historyObjectSoftId
     return dbEntity
   }
 

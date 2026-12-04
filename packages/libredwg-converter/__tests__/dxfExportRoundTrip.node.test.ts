@@ -8,14 +8,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  AcDb3dSolid,
   AcDbDatabase,
   acdbHostApplicationServices,
   AcDbLine,
   AcDbPolyFaceMesh,
+  AcDbRegion,
   AcGePoint3d,
   AcGiLineWeight
 } from '@mlightcad/data-model'
-import { Dwg_File_Type, LibreDwg } from '@mlightcad/libredwg-web'
+import {
+  Dwg_File_Type,
+  Dwg_Object_Type,
+  LibreDwg
+} from '@mlightcad/libredwg-web'
 
 import {
   detectLibreDwgFileType,
@@ -117,6 +123,47 @@ test('default AC1015 dxfOut is readable by LibreDWG (no invalid VPORT group 45)'
   const active = target.tables.viewportTable.getAt('*Active')
   assert.ok(active)
   assert.ok(active.viewHeight > 0)
+})
+
+test('SAT solid and REGION DXF output is readable by LibreDWG', async () => {
+  const sat = [
+    '400 2 1 0',
+    '16 Autodesk AutoCAD ACIS',
+    '1 1e-6 1e-10',
+    'body $-1 #',
+    `point $-1 1 2 3 # ${'A'.repeat(260)}`
+  ].join('\n')
+  const source = new AcDbDatabase()
+  acdbHostApplicationServices().workingDatabase = source
+  source.createDefaultData()
+  source.tables.blockTable.modelSpace.appendEntity([
+    new AcDb3dSolid(sat, 1),
+    new AcDbRegion(sat, 1)
+  ])
+  const dxf = source.dxfOut(undefined, 6, 'AC1015')
+  assert.equal(typeof dxf, 'string')
+  const libredwg = await LibreDwg.create()
+  const drawing = libredwg.dwg_read_data(dxf, Dwg_File_Type.DXF)
+  assert.ok(drawing)
+  try {
+    for (const type of [
+      Dwg_Object_Type.DWG_TYPE_3DSOLID,
+      Dwg_Object_Type.DWG_TYPE_REGION
+    ]) {
+      const entities = libredwg.dwg_getall_entity_by_type(drawing, type)
+      assert.equal(entities.length, 1)
+      const pointer = libredwg.dwg_dynapi_entity_data<number>(
+        entities[0]!,
+        'acis_data'
+      )
+      assert.ok(pointer)
+      const data = libredwg.UTF8ToString(pointer)
+      assert.match(data, /point \$-1 1 2 3/)
+      assert.ok(data.includes('A'.repeat(260)))
+    }
+  } finally {
+    libredwg.dwg_free(drawing)
+  }
 })
 
 test('R2000+ keeps no-plot layers even when every layer is no-plot', async () => {

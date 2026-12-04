@@ -1,4 +1,5 @@
 import {
+  AcDb3dSolid,
   AcDb3PointAngularDimension,
   AcDbAlignedDimension,
   AcDbArc,
@@ -16,6 +17,7 @@ import {
   AcDbPolyFaceMesh,
   AcDbPolyline,
   AcDbProxyEntity,
+  AcDbRegion,
   AcDbRotatedDimension,
   AcDbShape,
   AcDbSubDMesh,
@@ -58,6 +60,77 @@ const baseAttrib = (overrides: Record<string, unknown> = {}) => ({
 })
 
 describe('libredwg AcDbEntityConverter', () => {
+  it('preserves DWG 3DSOLID payload and metadata', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const sabBytes = new Uint8Array([0x41, 0x00, 0x42])
+    const solid = new AcDbEntityConverter().convert({
+      type: '3DSOLID',
+      handle: 'SOLID1',
+      layer: '0',
+      version: 2,
+      sabBytes,
+      satCache: 0,
+      guid: 'guid',
+      historyObjectSoftId: 'ABC'
+    } as never)
+
+    expect(solid).toBeInstanceOf(AcDb3dSolid)
+    if (!(solid instanceof AcDb3dSolid)) throw new Error('Expected 3DSOLID')
+    expect(solid.sabBytes).toEqual(sabBytes)
+    expect(solid.version).toBe(2)
+    expect(solid.satCache).toBe(false)
+    expect(solid.guid).toBe('guid')
+    expect(solid.historyObjectSoftId).toBe('ABC')
+  })
+
+  it('preserves DWG REGION payload and metadata without creating a 3DSOLID', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const sabBytes = new Uint8Array([0x41, 0x00, 0x42])
+    const region = new AcDbEntityConverter().convert({
+      type: 'REGION',
+      handle: 'REGION1',
+      layer: '0',
+      version: 2,
+      sabBytes,
+      satCache: 1,
+      guid: 'guid',
+      historyObjectSoftId: 'ABC'
+    } as never)
+
+    expect(region).toBeInstanceOf(AcDbRegion)
+    expect(region).not.toBeInstanceOf(AcDb3dSolid)
+    if (!(region instanceof AcDbRegion)) throw new Error('Expected REGION')
+    expect(region.sabBytes).toEqual(sabBytes)
+    expect(region.version).toBe(2)
+    expect(region.satCache).toBe(true)
+    expect(region.guid).toBe('guid')
+    expect(region.historyObjectSoftId).toBe('ABC')
+  })
+
+  it('reports an incompatible parser for REGION payload pointers', () => {
+    expect(() =>
+      new AcDbEntityConverter().convert({
+        type: 'REGION',
+        handle: 'REGION1',
+        layer: '0',
+        version: 2,
+        data: 128
+      } as never)
+    ).toThrow('libredwg-web version with ACIS payload support')
+  })
+
+  it('reports an incompatible parser instead of treating a pointer as SAT text', () => {
+    expect(() =>
+      new AcDbEntityConverter().convert({
+        type: '3DSOLID',
+        handle: 'SOLID1',
+        layer: '0',
+        version: 2,
+        data: 128
+      } as never)
+    ).toThrow('libredwg-web version with ACIS payload support')
+  })
+
   it('converts MESH control meshes and draws them as triangles', () => {
     acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
     const converter = new AcDbEntityConverter()

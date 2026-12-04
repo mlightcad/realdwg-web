@@ -22,6 +22,7 @@ import { AcDbPolyline } from '../entity/AcDbPolyline.js'
 import { AcDbProxyEntity } from '../entity/AcDbProxyEntity.js'
 import { AcDbRasterImage } from '../entity/AcDbRasterImage.js'
 import { AcDbRay } from '../entity/AcDbRay.js'
+import { AcDbRegion } from '../entity/AcDbRegion.js'
 import { AcDbShape } from '../entity/AcDbShape.js'
 import { AcDbSolid } from '../entity/AcDbSolid.js'
 import { AcDbSpline } from '../entity/AcDbSpline.js'
@@ -117,6 +118,8 @@ export function acdbCreateEntityForDxfIn(typeName: string): AcDbEntity | null {
       return new AcDbTable('', 1, 1)
     case '3DSOLID':
       return new AcDb3dSolid('')
+    case 'REGION':
+      return new AcDbRegion('')
     case 'MESH':
       return new AcDbSubDMesh([], [], 0)
     default:

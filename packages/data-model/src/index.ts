@@ -259,6 +259,7 @@ export {
   AcDbRasterImageClipBoundaryType,
   AcDbRasterImageImageDisplayOpt,
   AcDbRay,
+  AcDbRegion,
   AcDbRotatedDimension,
   AcDbShape,
   AcDbSolid,

@@ -8,20 +8,26 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
+import type { AcDbAcisMesh, AcDbAcisVec3 } from '../acis/index.js'
 import {
+  acdbAcisWireframeSegmentsFromGeometry,
   acdbAcisWireframeSegmentsFromSab,
   acdbAcisWireframeSegmentsFromSatText,
-  acdbAppendAcisPayloadFragment,
-  acdbJoinAcisPayloadLines
+  acdbDecodeAcisModel,
+  acdbDecryptAcisData,
+  acdbExtractAcisGeometry,
+  acdbIsEncryptedAcisData,
+  acdbTessellateAcisGeometry
 } from '../acis/index.js'
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import type { AcDbIdMapping } from '../base/AcDbIdMapping.js'
+import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 
 /**
- * Construction options for {@link AcDb3dSolid} when geometry is supplied as
- * binary SAB and/or plain SAT/ASM text rather than a single string argument.
+ * Construction options for ACIS modeler geometry supplied as binary SAB
+ * and/or plain SAT/ASM text rather than a single string argument.
  */
 export interface AcDb3dSolidOptions {
   /** Binary SAB payload from ACDSDATA or inline modeler geometry. */
@@ -147,22 +153,10 @@ function resolveSolidPayload(
 }
 
 /**
- * Represents a 3D solid (ACIS/ASM B-rep) entity, such as those created by
- * AutoCAD's BOX, WEDGE, EXTRUDE, or boolean solid-modeling commands.
- *
- * Full B-rep tessellation is not yet supported. When binary SAB or SAT text is
- * available, this entity renders a best-effort wireframe derived from decoded
- * edges and curves; otherwise it falls back to a bounding-box wireframe built
- * from embedded `point` records in the SAT stream.
+ * Shared ACIS/ASM geometry for 3D solids and regions.
+ * @internal
  */
-export class AcDb3dSolid extends AcDbEntity {
-  /** The entity type name */
-  static override typeName: string = '3dSolid'
-
-  override get dxfTypeName() {
-    return '3DSOLID'
-  }
-
+export abstract class AcDbModelerGeometry extends AcDbEntity {
   /** Raw ACIS SAT text preserved for DXF round-trip and future B-rep parsing. */
   private _acisData: string
   /** Binary SAB/ASM payload from ACDSDATA, when present. */
@@ -179,16 +173,20 @@ export class AcDb3dSolid extends AcDbEntity {
   private _points: AcGePoint3d[] = []
   /** Line-segment endpoint pairs for wireframe rendering (`[x,y,z,...]`). */
   private _wireframe: Float32Array = new Float32Array(0)
+  /** Complete supported SAB face tessellation, when available. */
+  private _mesh?: AcDbAcisMesh
+  /** Whether rendered geometry no longer matches the original SAT payload. */
+  private _hasUnserializedTransform = false
 
   /**
-   * Creates a new 3D solid entity from raw ACIS data.
+   * Creates modeler geometry from raw ACIS data.
    *
    * @param acisData - Raw ACIS SAT text (group 1/3 lines).
    * @param version - DXF group 70 ACIS version number, when present.
    */
   constructor(acisData: string, version?: number)
   /**
-   * Creates a new 3D solid entity from binary SAB and/or SAT text payloads.
+   * Creates modeler geometry from binary SAB and/or SAT text payloads.
    *
    * @param options - Construction options with optional SAB bytes and SAT text.
    */
@@ -206,7 +204,7 @@ export class AcDb3dSolid extends AcDbEntity {
   }
 
   /**
-   * Raw ACIS SAT text for this solid, preserved for future full B-rep parsing.
+   * Raw ACIS SAT text, preserved for future full B-rep parsing.
    */
   get acisData(): string {
     return this._acisData
@@ -253,7 +251,7 @@ export class AcDb3dSolid extends AcDbEntity {
 
   /**
    * Replaces the SAT/ACIS payload and rebuilds wireframe / point caches.
-   * Used by DXF import after constructing an empty solid.
+   * Used by DXF import after constructing an empty entity.
    */
   setAcisData(satText: string, version?: number) {
     this._acisData = satText ?? ''
@@ -267,7 +265,7 @@ export class AcDb3dSolid extends AcDbEntity {
    * Attaches binary SAB/ASM bytes (typically from ACDSDATA) and rebuilds
    * wireframe / point caches. Preferred over SAT text when both are present.
    *
-   * @param sabBytes - Raw ASM_Data payload for this solid.
+   * @param sabBytes - Raw ASM_Data payload for this entity.
    */
   setSabBytes(sabBytes: Uint8Array | undefined) {
     this._sabBytes = sabBytes && sabBytes.length > 0 ? sabBytes : undefined
@@ -280,34 +278,62 @@ export class AcDb3dSolid extends AcDbEntity {
   }
 
   /**
-   * Rebuilds `_wireframe` / `_points` from SAB bytes (preferred) or SAT text.
+   * Rebuilds geometry caches from SAB bytes (preferred) or SAT text.
    */
   private rebuildGeometryCaches() {
+    this._hasUnserializedTransform = false
     let wireframe = new Float32Array(0)
+    let mesh: AcDbAcisMesh | undefined
     if (this._sabBytes && this._sabBytes.length > 0) {
-      wireframe =
-        acdbAcisWireframeSegmentsFromSab(this._sabBytes) ?? new Float32Array(0)
+      const model = acdbDecodeAcisModel(this._sabBytes)
+      if (model) {
+        const geometry = acdbExtractAcisGeometry(model)
+        wireframe = acdbAcisWireframeSegmentsFromGeometry(geometry, model)
+        if (wireframe.length === 0) {
+          wireframe =
+            acdbAcisWireframeSegmentsFromSab(this._sabBytes) ??
+            new Float32Array(0)
+        }
+        const candidate = acdbTessellateAcisGeometry(model)
+        if (
+          candidate.triangles.length > 0 &&
+          candidate.diagnostics.length === 0
+        ) {
+          mesh = candidate
+        }
+      }
     }
     if (wireframe.length === 0 && this._acisData) {
       wireframe = acdbAcisWireframeSegmentsFromSatText(this._acisData)
     }
     this._wireframe = wireframe
+    this._mesh = mesh
+    const meshPoints =
+      mesh?.triangles.flatMap(face =>
+        face.positions.map(
+          point => new AcGePoint3d(point[0], point[1], point[2])
+        )
+      ) ?? []
     this._points =
-      wireframe.length > 0
-        ? pointsFromWireframe(wireframe)
+      wireframe.length > 0 || meshPoints.length > 0
+        ? [...pointsFromWireframe(wireframe), ...meshPoints]
         : extractAcisPointCloud(this._acisData)
   }
 
   /**
-   * Whether wireframe segments or fallback point data could be extracted from
+   * Whether mesh, wireframe or fallback point data could be extracted from
    * the supplied SAB/SAT payload.
    */
   get hasRenderableGeometry(): boolean {
-    return this._wireframe.length > 0 || this._points.length > 0
+    return (
+      this._wireframe.length > 0 ||
+      this._mesh !== undefined ||
+      this._points.length > 0
+    )
   }
 
   /**
-   * Returns the full property definition for this 3D solid entity.
+   * Returns the full property definition for this modeler entity.
    */
   get properties(): AcDbEntityProperties {
     return {
@@ -315,7 +341,7 @@ export class AcDb3dSolid extends AcDbEntity {
       groups: [
         this.getGeneralProperties(),
         {
-          groupName: 'solid',
+          groupName: this.dxfTypeName === 'REGION' ? 'geometry' : 'solid',
           properties: [
             {
               name: 'version',
@@ -411,7 +437,7 @@ export class AcDb3dSolid extends AcDbEntity {
   }
 
   /**
-   * Transforms the extracted wireframe and point cloud by the specified matrix.
+   * Transforms the extracted mesh, wireframe and point cloud by the specified matrix.
    *
    * {@link acisData} itself is left untouched since it isn't fully parsed.
    *
@@ -419,6 +445,9 @@ export class AcDb3dSolid extends AcDbEntity {
    * @returns This instance (for chaining).
    */
   transformBy(matrix: AcGeMatrix3d) {
+    if (!matrix.equals(AcGeMatrix3d.IDENTITY)) {
+      this._hasUnserializedTransform = true
+    }
     this._points.forEach(point => point.applyMatrix4(matrix))
     if (this._wireframe.length > 0) {
       const transformed = new Float32Array(this._wireframe.length)
@@ -435,18 +464,61 @@ export class AcDb3dSolid extends AcDbEntity {
       }
       this._wireframe = transformed
     }
+    if (this._mesh) {
+      const transformPoint = (point: AcDbAcisVec3): AcDbAcisVec3 => {
+        const transformed = new AcGePoint3d(
+          point[0],
+          point[1],
+          point[2]
+        ).applyMatrix4(matrix)
+        return [transformed.x, transformed.y, transformed.z]
+      }
+      this._mesh = {
+        faces: this._mesh.faces.map(face => face.map(transformPoint)),
+        triangles: this._mesh.triangles.map(face => ({
+          ...face,
+          positions: face.positions.map(transformPoint)
+        })),
+        diagnostics: this._mesh.diagnostics
+      }
+    }
     return this
   }
 
   /**
-   * Draws decoded wireframe segments when available; otherwise draws a bounding
-   * box around extracted `point` records.
+   * Draws a complete supported mesh in shaded mode, decoded wireframe segments,
+   * or a bounding box around extracted `point` records.
    *
    * @param renderer - The renderer to use for drawing.
-   * @returns The rendered wireframe entity, or `undefined` when no geometry
+   * @returns The rendered mesh or wireframe entity, or `undefined` when no geometry
    * could be extracted.
    */
   subWorldDraw(renderer: AcGiRenderer) {
+    if (
+      this._mesh &&
+      renderer.triangleMesh &&
+      !acdbPreferMeshWireframe(renderer)
+    ) {
+      const positions: number[] = []
+      const indices: number[] = []
+      for (const face of this._mesh.triangles) {
+        const baseIndex = positions.length / 3
+        for (const point of face.positions) {
+          positions.push(point[0], point[1], point[2])
+        }
+        for (const triangle of face.triangles) {
+          indices.push(
+            baseIndex + triangle[0],
+            baseIndex + triangle[1],
+            baseIndex + triangle[2]
+          )
+        }
+      }
+      return renderer.triangleMesh(
+        new Float64Array(positions),
+        new Uint32Array(indices)
+      )
+    }
     if (this._wireframe.length >= 6) {
       const vertexCount = this._wireframe.length / 3
       const indices = new Uint16Array(vertexCount)
@@ -486,7 +558,7 @@ export class AcDb3dSolid extends AcDbEntity {
   }
 
   /**
-   * Translates the history object of a cloned solid.
+   * Translates the history object of a cloned modeler entity.
    *
    * @param idMap - Id mapping of the current clone operation.
    */
@@ -504,8 +576,33 @@ export class AcDb3dSolid extends AcDbEntity {
    * @returns The instance (for chaining).
    */
   override dxfOutFields(filer: AcDbDxfFiler) {
+    if (this._hasUnserializedTransform) {
+      throw new Error(
+        `Cannot write transformed ${this.dxfTypeName} to DXF; the ACIS payload has not been transformed`
+      )
+    }
+    if (this._sabBytes?.length && !this._acisData) {
+      throw new Error(
+        `Cannot write a SAB-only ${this.dxfTypeName} to DXF; SAT text is required`
+      )
+    }
+    if (
+      [...this._acisData].some(
+        char =>
+          (char < ' ' || char > '~') &&
+          char !== '\t' &&
+          char !== '\n' &&
+          char !== '\r'
+      )
+    ) {
+      throw new Error(
+        `Cannot write non-ASCII SAT data for ${this.dxfTypeName} to DXF`
+      )
+    }
     super.dxfOutFields(filer)
-    filer.writeSubclassMarker('AcDb3dSolid')
+    filer.writeSubclassMarker(
+      this.dxfTypeName === 'REGION' ? 'AcDbModelerGeometry' : 'AcDb3dSolid'
+    )
     if (this._version != null) {
       filer.writeInt16(70, this._version)
     }
@@ -516,27 +613,30 @@ export class AcDb3dSolid extends AcDbEntity {
       filer.writeInt16(290, this._satCache ? 1 : 0)
     }
     const maxChunkLength = 255
-    const lines = this._acisData.split('\n')
-    for (let i = 0; i < lines.length; i++) {
-      const isLast = i === lines.length - 1
-      let line = lines[i]!
+    const lines = this._acisData.split(/\r\n|\r|\n/)
+    for (const satLine of lines) {
+      let line = acdbDecryptAcisData(satLine)
+      if (!filer.isBinaryDxf) {
+        line = line.replace(/\^/g, '^ ')
+      }
       while (line.length > maxChunkLength) {
         filer.writeString(3, line.slice(0, maxChunkLength))
         line = line.slice(maxChunkLength)
       }
-      filer.writeString(isLast ? 1 : 3, line)
+      filer.writeString(1, line)
     }
+    filer.writeObjectId(350, this._historyObjectSoftId)
     return this
   }
 
   override dxfInFields(filer: AcDbDxfFiler): this {
     super.dxfInFields(filer)
 
-    // DXF order: AcDbModelerGeometry (version + SAT chunks) then AcDb3dSolid
-    // (history / guid / satCache). Consume both subclass markers when present.
+    // Modeler data can be followed by an entity-specific subclass marker.
     filer.atSubclassData('AcDbModelerGeometry')
 
     const lines: string[] = []
+    let pending = ''
     let version = this._version
 
     while (!filer.atEndOfObject && !filer.atEof && !filer.atExtendedData) {
@@ -544,11 +644,13 @@ export class AcDb3dSolid extends AcDbEntity {
       if (!item) break
       const code = Number(item.code)
 
-      // Nested subclass marker for AcDb3dSolid — consume and continue.
       if (code === 100) {
         filer.readItem()
         const marker = String(item.value)
-        if (marker === 'AcDb3dSolid') {
+        if (
+          marker ===
+          (this.dxfTypeName === 'REGION' ? 'AcDbRegion' : 'AcDb3dSolid')
+        ) {
           continue
         }
         // Unknown subclass — push back and stop so callers can handle it.
@@ -560,10 +662,11 @@ export class AcDb3dSolid extends AcDbEntity {
       const n = Number(item.value)
       switch (code) {
         case 1:
-          acdbAppendAcisPayloadFragment(lines, 1, String(item.value))
+          lines.push(pending + String(item.value))
+          pending = ''
           break
         case 3:
-          acdbAppendAcisPayloadFragment(lines, 3, String(item.value))
+          pending += String(item.value)
           break
         case 70:
           version = n
@@ -582,8 +685,32 @@ export class AcDb3dSolid extends AcDbEntity {
       }
     }
 
-    // Decrypt obfuscated SAT fragments (DXF groups 1/3) the same way dxf-json does.
-    this.setAcisData(acdbJoinAcisPayloadLines(lines), version)
+    if (pending) lines.push(pending)
+    const data = lines.join('\n')
+    const satText = acdbIsEncryptedAcisData(data)
+      ? acdbDecryptAcisData(
+          filer.isBinaryDxf ? data : data.replace(/\^ /g, '^')
+        )
+      : data
+    this.setAcisData(satText, version)
     return this
+  }
+}
+
+/**
+ * Represents a 3D solid (ACIS/ASM B-rep) entity, such as those created by
+ * AutoCAD's BOX, WEDGE, EXTRUDE, or boolean solid-modeling commands.
+ *
+ * Binary SAB data renders as shaded triangles when all faces have supported
+ * planar or conical boundary topologies. Unsupported SAB faces and SAT text
+ * retain the decoded wireframe; isolated SAT `point` records fall back to a
+ * bounding-box wireframe.
+ */
+export class AcDb3dSolid extends AcDbModelerGeometry {
+  /** The entity type name. */
+  static override typeName: string = '3dSolid'
+
+  override get dxfTypeName() {
+    return '3DSOLID'
   }
 }
