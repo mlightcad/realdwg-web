@@ -344,7 +344,10 @@ export const AcDbSystemVariables = {
   PDMODE: 'PDMODE',
   /** Point display size, expressed as an absolute value or viewport percentage. */
   PDSIZE: 'PDSIZE',
-  /** Pickbox half-size, in pixels, used for selection hit testing in the UI. */
+  /**
+   * Object selection target height, in device-independent pixels (`PICKBOX`).
+   * Valid range is **0–50**; AutoCAD default is **3**. Saved in the registry.
+   */
   PICKBOX: 'PICKBOX',
   /**
    * Controls group selection and associative hatch selection.

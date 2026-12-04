@@ -181,6 +181,16 @@ export const ACDB_GRIPSIZE_MIN = 1
 export const ACDB_GRIPSIZE_MAX = 255
 
 /**
+ * AutoCAD default for PICKBOX: object selection target height in
+ * device-independent pixels. Valid range is **0–50**.
+ *
+ * @see https://help.autodesk.com/cloudhelp/2026/ENU/AutoCAD-Core/files/GUID-363698CF-C3DC-4770-81EF-CB09D86B3D3A.htm
+ */
+export const ACDB_PICKBOX_DEFAULT = 3
+export const ACDB_PICKBOX_MIN = 0
+export const ACDB_PICKBOX_MAX = 50
+
+/**
  * COMPAREPROPS bit: include color property changes in drawing comparison.
  *
  * @see https://help.autodesk.com/view/ACD/2025/ENU/?guid=GUID-FC52193A-3801-42D1-B5C3-873B192B36B2
