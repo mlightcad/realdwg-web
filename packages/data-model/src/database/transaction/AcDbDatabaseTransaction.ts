@@ -1,5 +1,6 @@
 import { AcDbObject, AcDbObjectId } from '../../base/index.js'
 import { AcDbDatabase } from '../AcDbDatabase.js'
+import { AcDbLookupObjectNotFoundError } from './AcDbLookupObjectNotFoundError.js'
 import { AcDbTransaction } from './AcDbTransaction.js'
 
 /**
@@ -22,7 +23,7 @@ export class AcDbDatabaseTransaction extends AcDbTransaction {
    * @param objectId - Identifier of the object to open
    * @param openErased - Reserved for erased-object support
    * @returns The matching live object
-   * @throws Error when the object cannot be found
+   * @throws {@link AcDbLookupObjectNotFoundError} when the object cannot be found
    */
   protected override lookupObject<T extends AcDbObject>(
     objectId: AcDbObjectId,
@@ -30,7 +31,7 @@ export class AcDbDatabaseTransaction extends AcDbTransaction {
   ): T {
     const obj = this.database.getObjectById(objectId, openErased)
     if (!obj) {
-      throw new Error(`lookupObject(${objectId}) not found`)
+      throw new AcDbLookupObjectNotFoundError(objectId)
     }
     return obj as T
   }

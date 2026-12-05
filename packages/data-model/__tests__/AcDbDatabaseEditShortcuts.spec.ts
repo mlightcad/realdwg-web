@@ -67,6 +67,29 @@ describe('AcDbDatabase edit shortcuts', () => {
     expect(db.getObjectById).toHaveBeenCalled()
   })
 
+  test('openObject shortcuts return undefined for missing ids in a live transaction', () => {
+    const db = new AcDbDatabase()
+    db.transactionManager.startTransaction()
+    try {
+      expect(db.openObjectForRead('A3')).toBeUndefined()
+      expect(db.openObjectForWrite('A3')).toBeUndefined()
+      expect(db.openEntityForRead('A3')).toBeUndefined()
+      expect(db.openEntityForWrite('A3')).toBeUndefined()
+    } finally {
+      db.transactionManager.abortTransaction()
+    }
+  })
+
+  test('openObjectForRead rethrows non-lookup errors from the active transaction', () => {
+    const { db, transaction } = createDatabase({ isRecording: true })
+    transaction.getObject.mockImplementation(() => {
+      throw new Error('clone failed')
+    })
+
+    expect(() => db.openObjectForRead('line-1')).toThrow('clone failed')
+    expect(db.getObjectById).not.toHaveBeenCalled()
+  })
+
   test('runDatabaseEdit skips nested undo marks while recording', () => {
     const { db } = createDatabase({ isRecording: true })
     const fn = jest.fn()
