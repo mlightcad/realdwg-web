@@ -1,5 +1,13 @@
 # @mlightcad/libredwg-converter
 
+## 3.16.15
+
+### Patch Changes
+
+- feat: maps LAYOUT plot settings from LibreDWG 0.9.10 so imported DWG layouts keep page setup, scale, shade-plot, and DXF group-70 flags, matching AutoCAD plot configuration on re-export
+- Updated dependencies
+  - @mlightcad/data-model@1.16.15
+
 ## 3.16.14
 
 ### Patch Changes
