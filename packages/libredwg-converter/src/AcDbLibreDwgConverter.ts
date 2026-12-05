@@ -31,12 +31,19 @@ import {
   AcDbObject,
   AcDbOpenDatabaseError,
   AcDbParsingTaskResult,
+  AcDbPlotPaperUnits,
+  AcDbPlotRotation,
+  AcDbPlotShadePlotResLevel,
+  AcDbPlotShadePlotType,
+  AcDbPlotStdScaleType,
+  AcDbPlotType,
   AcDbRasterImageDef,
   acdbReadLayerFilterTree,
   AcDbSymbolTableRecord,
   AcDbTextStyleTableRecord,
   AcDbTextStyleTableRecordAttrs,
   AcDbViewportTableRecord,
+  AcGePoint2d,
   AcGiDefaultLightingType,
   AcGiOrthographicType,
   AcGiRenderMode,
@@ -54,7 +61,8 @@ import {
   DwgCommonTableEntry,
   DwgDatabase,
   DwgEntity,
-  DwgGroupObject
+  DwgGroupObject,
+  DwgLayoutObject
 } from '@mlightcad/libredwg-web'
 
 import { AcDbEntityConverter } from './AcDbEntitiyConverter.js'
@@ -985,9 +993,139 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       if (layout.viewportId) {
         dbLayout.viewportArray.push(layout.viewportId)
       }
+      this.applyLayoutPlotSettings(layout, dbLayout)
       this.processCommonObjectAttrs(layout, dbLayout)
       layoutDict.setAt(dbLayout.layoutName, dbLayout)
     })
+  }
+
+  /**
+   * Copies LibreDWG LAYOUT.plotsettings onto {@link AcDbLayout}.
+   * `paperWidth`/`paperHeight` ≤ 0 means no usable page setup.
+   * Flag bits match DXF group 70 / {@link AcDbPlotSettings.dxfInFields}.
+   */
+  private applyLayoutPlotSettings(
+    layout: DwgLayoutObject,
+    dbLayout: AcDbLayout
+  ) {
+    const ps = layout.plotSettings
+    if (!ps) {
+      return
+    }
+    dbLayout.plotSettingsName = ps.pageSetupName ?? ''
+    dbLayout.plotCfgName = ps.configName ?? ''
+    dbLayout.canonicalMediaName = ps.paperSize ?? ''
+    dbLayout.currentStyleSheet = ps.currentStyleSheet ?? ''
+    dbLayout.plotViewName = ps.plotViewName ?? ''
+    dbLayout.plotPaperMargins = {
+      left: ps.marginLeft ?? 0,
+      bottom: ps.marginBottom ?? 0,
+      right: ps.marginRight ?? 0,
+      top: ps.marginTop ?? 0
+    }
+    const width = ps.paperWidth ?? 0
+    const height = ps.paperHeight ?? 0
+    if (width > 0 && height > 0) {
+      dbLayout.plotPaperSize = new AcGePoint2d(width, height)
+    }
+    dbLayout.plotOrigin = new AcGePoint2d(
+      ps.plotOriginX ?? 0,
+      ps.plotOriginY ?? 0
+    )
+    dbLayout.paperImageOrigin = new AcGePoint2d(
+      ps.imageOriginX ?? 0,
+      ps.imageOriginY ?? 0
+    )
+    dbLayout.plotWindowArea.min.set(
+      ps.windowAreaXMin ?? 0,
+      ps.windowAreaYMin ?? 0
+    )
+    dbLayout.plotWindowArea.max.set(
+      ps.windowAreaXMax ?? 0,
+      ps.windowAreaYMax ?? 0
+    )
+    const num = ps.printScaleNominator
+    const den = ps.printScaleDenominator
+    dbLayout.customPrintScale = {
+      numerator: num != null && num !== 0 ? num : 1,
+      denominator: den != null && den !== 0 ? den : 1
+    }
+    const units = ps.plotPaperUnit
+    if (
+      units === AcDbPlotPaperUnits.kInches ||
+      units === AcDbPlotPaperUnits.kMillimeters ||
+      units === AcDbPlotPaperUnits.kPixels
+    ) {
+      dbLayout.plotPaperUnits = units
+    }
+    const rotation = ps.plotRotation
+    if (
+      rotation === AcDbPlotRotation.k0degrees ||
+      rotation === AcDbPlotRotation.k90degrees ||
+      rotation === AcDbPlotRotation.k180degrees ||
+      rotation === AcDbPlotRotation.k270degrees
+    ) {
+      dbLayout.plotRotation = rotation
+    }
+    const plotType = ps.plotType
+    if (
+      plotType === AcDbPlotType.kDisplay ||
+      plotType === AcDbPlotType.kExtents ||
+      plotType === AcDbPlotType.kLimits ||
+      plotType === AcDbPlotType.kView ||
+      plotType === AcDbPlotType.kWindow ||
+      plotType === AcDbPlotType.kLayout
+    ) {
+      dbLayout.plotType = plotType
+    }
+    const stdScaleType = ps.standardScaleType
+    if (
+      typeof stdScaleType === 'number' &&
+      stdScaleType >= AcDbPlotStdScaleType.kScaleToFit &&
+      stdScaleType <= AcDbPlotStdScaleType.k1and1_2in_1ft
+    ) {
+      dbLayout.stdScaleType = stdScaleType
+    }
+    const shadePlot = ps.shadePlotMode
+    if (
+      shadePlot === AcDbPlotShadePlotType.kAsDisplayed ||
+      shadePlot === AcDbPlotShadePlotType.kWireframe ||
+      shadePlot === AcDbPlotShadePlotType.kHidden ||
+      shadePlot === AcDbPlotShadePlotType.kRendered ||
+      shadePlot === AcDbPlotShadePlotType.kVisualStyle ||
+      shadePlot === AcDbPlotShadePlotType.kRenderPreset
+    ) {
+      dbLayout.shadePlot = shadePlot
+    }
+    const shadeRes = ps.shadePlotResolution
+    if (
+      shadeRes === AcDbPlotShadePlotResLevel.kDraft ||
+      shadeRes === AcDbPlotShadePlotResLevel.kPreview ||
+      shadeRes === AcDbPlotShadePlotResLevel.kNormal ||
+      shadeRes === AcDbPlotShadePlotResLevel.kPresentation ||
+      shadeRes === AcDbPlotShadePlotResLevel.kMaximum ||
+      shadeRes === AcDbPlotShadePlotResLevel.kCustom
+    ) {
+      dbLayout.shadePlotResLevel = shadeRes
+    }
+    if (typeof ps.shadePlotCustomDPI === 'number') {
+      dbLayout.shadePlotCustomDPI = ps.shadePlotCustomDPI
+    }
+    if (ps.shadePlotId) {
+      dbLayout.shadePlotId = ps.shadePlotId
+    }
+    // DXF group 70 plot settings flags
+    const flag = ps.layoutFlag ?? 0
+    dbLayout.plotViewportBorders = (flag & 1) !== 0
+    dbLayout.showPlotStyles = (flag & 2) !== 0
+    dbLayout.plotCentered = (flag & 4) !== 0
+    dbLayout.plotHidden = (flag & 8) !== 0
+    dbLayout.useStandardScale = (flag & 16) !== 0
+    dbLayout.plotPlotStyles = (flag & 32) !== 0
+    dbLayout.scaleLineweights = (flag & 64) !== 0
+    dbLayout.printLineweights = (flag & 128) !== 0
+    dbLayout.drawViewportsFirst = (flag & 512) !== 0
+    dbLayout.modelType = (flag & 1024) !== 0
   }
 
   private processImageDefs(model: DwgDatabase, db: AcDbDatabase) {
