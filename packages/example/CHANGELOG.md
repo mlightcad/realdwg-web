@@ -1,5 +1,14 @@
 # @mlightcad/realdwg-web-example
 
+## 0.16.14
+
+### Patch Changes
+
+- feat: renders ACIS solids and regions and shows 3D faces in shaded views, preserves 3D LINE elevation, bumps LibreDWG to 0.9.9 for ACIS SAB type support, and returns undefined for missing ids in openObject shortcuts
+- Updated dependencies
+  - @mlightcad/data-model@1.16.14
+  - @mlightcad/libredwg-converter@3.16.14
+
 ## 0.16.13
 
 ### Patch Changes

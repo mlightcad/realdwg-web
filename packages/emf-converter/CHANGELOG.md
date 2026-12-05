@@ -1,5 +1,11 @@
 # @mlightcad/emf-converter
 
+## 1.16.14
+
+### Patch Changes
+
+- feat: renders ACIS solids and regions and shows 3D faces in shaded views, preserves 3D LINE elevation, bumps LibreDWG to 0.9.9 for ACIS SAB type support, and returns undefined for missing ids in openObject shortcuts
+
 ## 1.16.13
 
 ### Patch Changes
