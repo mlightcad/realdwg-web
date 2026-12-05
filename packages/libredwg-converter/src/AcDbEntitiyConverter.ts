@@ -126,6 +126,7 @@ import type {
   DwgRadialDiameterDimensionEntity,
   DwgRayEntity,
   DwgShapeEntity,
+  DwgRegionEntity,
   DwgSolid3dEntity,
   DwgSolidEntity,
   DwgSplineEdge,
@@ -166,14 +167,6 @@ function isValidViewDirection(
 
 /** Optional LibreDWG elevation until `@mlightcad/libredwg-web` exposes it. */
 type DwgElevationFields = { elevation?: number }
-
-/** SAB bytes are exposed by the corresponding libredwg-web parser update. */
-type DwgSolidWithSab = DwgSolid3dEntity & { sabBytes?: Uint8Array }
-
-type DwgRegionWithSab = Omit<DwgSolidWithSab, 'type' | 'subclassMarker'> & {
-  type: 'REGION'
-  subclassMarker: 'AcDbModelerGeometry'
-}
 
 function readElevation(entity: DwgElevationFields): number | undefined {
   const elevation = entity.elevation
@@ -289,7 +282,7 @@ export class AcDbEntityConverter {
       return this.convertFace(entity as Dwg3dFaceEntity)
     } else if (entity.type == '3DSOLID' || entity.type == 'REGION') {
       return this.convertModelerGeometry(
-        entity as DwgSolidWithSab | DwgRegionWithSab
+        entity as DwgSolid3dEntity | DwgRegionEntity
       )
     } else if (entity.type == 'ARC') {
       return this.convertArc(entity as DwgArcEntity)
@@ -399,7 +392,9 @@ export class AcDbEntityConverter {
     return dbEntity
   }
 
-  private convertModelerGeometry(entity: DwgSolidWithSab | DwgRegionWithSab) {
+  private convertModelerGeometry(
+    entity: DwgSolid3dEntity | DwgRegionEntity
+  ): AcDb3dSolid | AcDbRegion {
     if (entity.data != null && typeof entity.data !== 'string') {
       throw new Error(
         `${entity.type} data requires a libredwg-web version with ACIS payload support`
