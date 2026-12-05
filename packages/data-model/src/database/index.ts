@@ -93,6 +93,7 @@ export {
   AcDbChangeRecorder,
   AcDbDatabaseTransaction,
   AcDbDatabaseTransactionManager,
+  AcDbLookupObjectNotFoundError,
   AcDbTransaction,
   AcDbTransactionManager,
   AcDbUndoStack,

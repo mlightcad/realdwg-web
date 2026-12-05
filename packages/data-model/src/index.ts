@@ -102,6 +102,7 @@ export {
   AcDbDatabaseTransaction,
   AcDbDatabaseTransactionManager,
   AcDbHatchAssociationIndex,
+  AcDbLookupObjectNotFoundError,
   AcDbTransaction,
   AcDbTransactionManager,
   AcDbUndoStack,

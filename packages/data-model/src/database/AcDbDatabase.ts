@@ -130,6 +130,7 @@ import { AcDbSystemVariables } from './AcDbSystemVariables.js'
 import { AcDbLayout } from '../object/layout/AcDbLayout.js'
 import { AcDbLayoutDictionary } from '../object/layout/AcDbLayoutDictionary.js'
 import { AcDbSymbolTable } from './AcDbSymbolTable.js'
+import { AcDbLookupObjectNotFoundError } from './transaction/AcDbLookupObjectNotFoundError.js'
 import { AcDbDatabaseTransactionManager } from './transaction/AcDbDatabaseTransactionManager.js'
 import { acdbDxfObjectRecordName } from '../dxf/AcDbDxfObjectRecordName.js'
 
@@ -927,9 +928,17 @@ export class AcDbDatabase extends AcDbObject {
   ): T | undefined {
     const tr = this.transactionManager.currentTransaction()
     if (tr) {
-      const opened = tr.getObject<T>(objectId, mode)
-      if (opened) {
-        return opened
+      try {
+        const opened = tr.getObject<T>(objectId, mode)
+        if (opened) {
+          return opened
+        }
+      } catch (error) {
+        // Soft-pointers / unresolved ids: match the declared `T | undefined`
+        // contract and fall through to getObjectById.
+        if (!AcDbLookupObjectNotFoundError.is(error)) {
+          throw error
+        }
       }
     }
     return this.getObjectById(objectId) as T | undefined
