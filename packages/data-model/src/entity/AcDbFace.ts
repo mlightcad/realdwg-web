@@ -344,13 +344,22 @@ export class AcDbFace extends AcDbEntity {
    * Draws this face using the specified renderer.
    *
    * Shaded styles fill the face when the renderer supports triangle meshes;
-   * wireframe styles draw only the visible edges.
+   * wireframe styles draw only the visible edges. 3DFACE always has four
+   * logical corners — a triangle repeats the third corner as the fourth —
+   * so wireframe wraps with `% 4` against that corner list.
    *
    * @param renderer - The renderer to use for drawing
    * @returns The rendered face entity, or undefined if drawing failed
    */
   subWorldDraw(renderer: AcGiRenderer) {
     const num = this._vertices.length
+    const isTriangle =
+      num === 3 ||
+      (num >= 4 &&
+        this._vertices[2].x === this._vertices[3].x &&
+        this._vertices[2].y === this._vertices[3].y &&
+        this._vertices[2].z === this._vertices[3].z)
+
     if (
       !acdbPreferMeshWireframe(renderer) &&
       renderer.triangleMesh &&
@@ -362,36 +371,36 @@ export class AcDbFace extends AcDbEntity {
           Number.isFinite(vertex.z)
       )
     ) {
-      const positions = new Float64Array(num * 3)
-      this._vertices.forEach((vertex, i) => {
+      // Drop a duplicated fourth corner so the mesh has one non-degenerate
+      // triangle (matches {@link area} and polyface explode).
+      const cornerCount = isTriangle ? 3 : 4
+      const positions = new Float64Array(cornerCount * 3)
+      for (let i = 0; i < cornerCount; i++) {
+        const vertex = this._vertices[i]!
         positions[i * 3] = vertex.x
         positions[i * 3 + 1] = vertex.y
         positions[i * 3 + 2] = vertex.z
-      })
-      const isTriangle =
-        num === 3 ||
-        (this._vertices[2].x === this._vertices[3].x &&
-          this._vertices[2].y === this._vertices[3].y &&
-          this._vertices[2].z === this._vertices[3].z)
+      }
       const indices = isTriangle
         ? new Uint32Array([0, 1, 2])
         : new Uint32Array([0, 1, 2, 0, 2, 3])
       return renderer.triangleMesh(positions, indices)
     }
 
-    const buffer = new Float32Array(num * 3)
-    const indices: Uint16Array = new Uint16Array(num * 2)
-    for (let i = 0; i < num; i++) {
-      buffer[i * 3] = this._vertices[i].x
-      buffer[i * 3 + 1] = this._vertices[i].y
-      buffer[i * 3 + 2] = this._vertices[i].z
-
+    // Four logical corners via getVertexAt so a 3-vertex face still closes
+    // correctly (corner 3 clamps to corner 2) without indexing past the buffer.
+    const buffer = new Float32Array(12)
+    const edgePairs: number[] = []
+    for (let i = 0; i < 4; i++) {
+      const corner = this.getVertexAt(i)
+      buffer[i * 3] = corner.x
+      buffer[i * 3 + 1] = corner.y
+      buffer[i * 3 + 2] = corner.z
       if (this.isEdgeVisibleAt(i)) {
-        indices[i * 2] = i
-        indices[i * 2 + 1] = (i + 1) % 4
+        edgePairs.push(i, (i + 1) % 4)
       }
     }
-    return renderer.lineSegments(buffer, 3, indices)
+    return renderer.lineSegments(buffer, 3, Uint16Array.from(edgePairs))
   }
 
   /**
