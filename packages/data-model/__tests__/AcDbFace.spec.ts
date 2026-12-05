@@ -179,6 +179,7 @@ describe('AcDbFace', () => {
 
     const drawResult = { id: 'face-rendered' }
     const renderer = {
+      context: { is2dWireframe: true },
       lineSegments: jest.fn(() => drawResult)
     }
 
@@ -190,7 +191,77 @@ describe('AcDbFace', () => {
 
     expect(stride).toBe(3)
     expect(buffer).toHaveLength(12)
-    expect(indices).toEqual(new Uint16Array([0, 1, 0, 0, 2, 3, 3, 0]))
+    // Invisible edge 1 is omitted; no zero-padded [0, 0] placeholder.
+    expect(indices).toEqual(new Uint16Array([0, 1, 2, 3, 3, 0]))
+  })
+
+  it('closes a 3-vertex triangular face in wireframe without indexing past the buffer', () => {
+    const face = new AcDbFace()
+    face.setVertexAt(0, { x: 0, y: 0, z: 0 })
+    face.setVertexAt(1, { x: 2, y: 0, z: 0 })
+    face.setVertexAt(2, { x: 0, y: 2, z: 0 })
+
+    const renderer = {
+      context: { is2dWireframe: true },
+      lineSegments: jest.fn(() => ({ id: 'tri-wire' }))
+    }
+
+    face.subWorldDraw(renderer as never)
+    const [buffer, , indices] = renderer.lineSegments.mock.calls[0] as unknown as [
+      Float32Array,
+      number,
+      Uint16Array
+    ]
+
+    // Four logical corners: corner 3 duplicates corner 2.
+    expect(Array.from(buffer)).toEqual([0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 2, 0])
+    expect(indices).toEqual(new Uint16Array([0, 1, 1, 2, 2, 3, 3, 0]))
+  })
+
+  it('fills triangular and quadrilateral faces in shaded mode', () => {
+    const triangle = new AcDbFace()
+    triangle.setVertexAt(0, { x: 0, y: 0, z: 1 })
+    triangle.setVertexAt(1, { x: 2, y: 0, z: 1 })
+    triangle.setVertexAt(2, { x: 0, y: 2, z: 1 })
+
+    // DXF triangle convention: fourth corner equals the third.
+    const dxfTriangle = new AcDbFace()
+    dxfTriangle.setVertexAt(0, { x: 0, y: 0, z: 3 })
+    dxfTriangle.setVertexAt(1, { x: 2, y: 0, z: 3 })
+    dxfTriangle.setVertexAt(2, { x: 0, y: 2, z: 3 })
+    dxfTriangle.setVertexAt(3, { x: 0, y: 2, z: 3 })
+
+    const quad = new AcDbFace()
+    quad.setVertexAt(0, { x: 0, y: 0, z: 2 })
+    quad.setVertexAt(1, { x: 2, y: 0, z: 2 })
+    quad.setVertexAt(2, { x: 2, y: 2, z: 2 })
+    quad.setVertexAt(3, { x: 0, y: 2, z: 2 })
+
+    const rendered = { id: 'face-rendered' }
+    const renderer = {
+      context: { is2dWireframe: false },
+      lineSegments: jest.fn(),
+      triangleMesh: jest.fn(() => rendered)
+    }
+
+    expect(triangle.subWorldDraw(renderer as never)).toBe(rendered)
+    expect(dxfTriangle.subWorldDraw(renderer as never)).toBe(rendered)
+    expect(quad.subWorldDraw(renderer as never)).toBe(rendered)
+    expect(renderer.lineSegments).not.toHaveBeenCalled()
+    expect(renderer.triangleMesh).toHaveBeenCalledTimes(3)
+    expect(renderer.triangleMesh.mock.calls[0]).toEqual([
+      new Float64Array([0, 0, 1, 2, 0, 1, 0, 2, 1]),
+      new Uint32Array([0, 1, 2])
+    ])
+    // Duplicate fourth corner is dropped so only one triangle is emitted.
+    expect(renderer.triangleMesh.mock.calls[1]).toEqual([
+      new Float64Array([0, 0, 3, 2, 0, 3, 0, 2, 3]),
+      new Uint32Array([0, 1, 2])
+    ])
+    expect(renderer.triangleMesh.mock.calls[2]).toEqual([
+      new Float64Array([0, 0, 2, 2, 0, 2, 2, 2, 2, 0, 2, 2]),
+      new Uint32Array([0, 1, 2, 0, 2, 3])
+    ])
   })
 
   it('writes face-specific DXF fields and edge visibility mask', () => {
