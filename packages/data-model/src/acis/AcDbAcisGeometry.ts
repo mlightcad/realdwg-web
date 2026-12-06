@@ -63,12 +63,18 @@ export interface AcDbAcisEllipseCurveParams {
  * B-spline control polygon extracted from the record's subtype block — a usable
  * polyline approximation of the curve (the first/last control point coincide with
  * the edge's start/end vertices). Empty when the subtype is a `nullbs` placeholder
- * or the control polygon could not be read. Full NURBS evaluation is out of scope.
+ * or the control polygon could not be read. Supported non-rational open splines
+ * also retain the degree and knots for curve evaluation.
  */
 export interface AcDbAcisIntCurveParams {
   readonly kind: 'intcurve';
   /** B-spline control polygon used as a polyline wireframe approximation. */
   readonly controlPoints: readonly AcDbAcisVec3[];
+  /** Validated non-rational B-spline parameters, when available. */
+  readonly spline?: {
+    readonly degree: number;
+    readonly knots: readonly number[];
+  };
 }
 
 /** Discriminated union of parsed ACIS curve parameters. */
@@ -316,9 +322,53 @@ function curveParams(curve: AcDbAcisNode): AcDbAcisCurveParams {
       return { kind: 'ellipse', center, normal, majorAxis, ratio };
     }
   } else if (curve.type === 'intcurve-curve') {
-    return { kind: 'intcurve', controlPoints: intcurveControlPoints(curve.record.tokens) };
+    const controlPoints = intcurveControlPoints(curve.record.tokens);
+    const spline = intcurveSpline(curve.record.tokens, controlPoints);
+    return spline ? { kind: 'intcurve', controlPoints, spline } : { kind: 'intcurve', controlPoints };
   }
   return { kind: 'unknown' };
+}
+
+function intcurveSpline(
+  tokens: readonly AcDbAcisSabToken[],
+  controlPoints: readonly AcDbAcisVec3[],
+): AcDbAcisIntCurveParams['spline'] {
+  const index = tokens.findIndex(t => t.tag === AcDbAcisSabTag.EntityType && t.value === 'nubs');
+  if (index < 3 || tokens[index - 3]?.tag !== AcDbAcisSabTag.EntityType ||
+      tokens[index - 3]?.value !== 'exact_int_cur' ||
+      tokens[index - 2]?.tag !== AcDbAcisSabTag.Int ||
+      tokens[index - 1]?.tag !== AcDbAcisSabTag.Enum) return undefined;
+  const degreeToken = tokens[index + 1];
+  const formToken = tokens[index + 2];
+  const countToken = tokens[index + 3];
+  if (degreeToken?.tag !== AcDbAcisSabTag.Int || formToken?.tag !== AcDbAcisSabTag.Enum ||
+      formToken.value !== 0 || countToken?.tag !== AcDbAcisSabTag.Int) return undefined;
+  const degree = degreeToken.value;
+  const count = countToken.value;
+  if (typeof degree !== 'number' || !Number.isInteger(degree) || degree < 1 || degree > 10 ||
+      typeof count !== 'number' || !Number.isInteger(count) || count < 2 || count > controlPoints.length + degree + 1) return undefined;
+  const knots: number[] = [];
+  let previous = -Infinity;
+  for (let k = 0; k < count; k++) {
+    const value = tokens[index + 4 + k * 2];
+    const multiplicity = tokens[index + 5 + k * 2];
+    if (value?.tag !== AcDbAcisSabTag.Double || typeof value.value !== 'number' ||
+        !Number.isFinite(value.value) || value.value <= previous ||
+        multiplicity?.tag !== AcDbAcisSabTag.Int || typeof multiplicity.value !== 'number' ||
+        !Number.isInteger(multiplicity.value) || multiplicity.value < 1 || multiplicity.value > degree + 1) return undefined;
+    previous = value.value;
+    for (let n = 0; n < multiplicity.value; n++) knots.push(value.value);
+  }
+  // Some SAB curves omit one copy of each endpoint knot.
+  if (knots.length === controlPoints.length + degree - 1 &&
+      knots[degree - 1] === knots[0] && knots[knots.length - degree] === knots[knots.length - 1]) {
+    knots.unshift(knots[0]!);
+    knots.push(knots[knots.length - 1]!);
+  }
+  if (controlPoints.length < degree + 1 || knots.length !== controlPoints.length + degree + 1 ||
+      controlPoints.some(point => point.some(value => !Number.isFinite(value))) ||
+      knots[degree]! >= knots[controlPoints.length]!) return undefined;
+  return { degree, knots };
 }
 
 /**
@@ -454,7 +504,7 @@ function transformCurveParams(
   }
   if (curve.kind === 'intcurve') {
     return {
-      kind: 'intcurve',
+      ...curve,
       controlPoints: curve.controlPoints.map(p =>
         acdbAcisTransformPoint(p, transform),
       ),
