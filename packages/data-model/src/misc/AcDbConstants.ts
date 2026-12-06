@@ -339,6 +339,15 @@ export const ACDB_RIBBONSTATE_MIN = 0
 export const ACDB_RIBBONSTATE_MAX = 1
 
 /**
+ * AutoCAD default for ROLLOVERTIPS: object rollover tooltips are displayed.
+ *
+ * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-22E75D39-E601-41BD-935C-B359345DC47E
+ */
+export const ACDB_ROLLOVERTIPS_DEFAULT = 1
+export const ACDB_ROLLOVERTIPS_MIN = 0
+export const ACDB_ROLLOVERTIPS_MAX = 1
+
+/**
  * AutoCAD default for STATUSBAR: status bar is displayed.
  *
  * @see https://help.autodesk.com/view/ACD/2024/ENU/?guid=GUID-96BA1B54-760A-4B99-8D48-A87EC98BA2EF
