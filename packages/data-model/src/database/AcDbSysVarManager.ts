@@ -70,6 +70,9 @@ import {
   ACDB_PROJMODE_MAX,
   ACDB_PROJMODE_MIN,
   ACDB_RIBBONSTATE_DEFAULT,
+  ACDB_ROLLOVERTIPS_DEFAULT,
+  ACDB_ROLLOVERTIPS_MAX,
+  ACDB_ROLLOVERTIPS_MIN,
   ACDB_SELECTIONEFFECT_DEFAULT,
   ACDB_SELECTIONEFFECT_MAX,
   ACDB_SELECTIONEFFECT_MIN,
@@ -1132,6 +1135,21 @@ export class AcDbSysVarManager {
       defaultValue: ACDB_RIBBONSTATE_DEFAULT
     })
     /**
+     * Controls the display of rollover tooltips when the cursor hovers over an object.
+     * - 0: Object rollover tooltips are not displayed
+     * - 1: Object rollover tooltips are displayed (AutoCAD default)
+     *
+     * Saved in the registry (not in the drawing).
+     *
+     * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-22E75D39-E601-41BD-935C-B359345DC47E
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.ROLLOVERTIPS,
+      type: 'number',
+      isDbVar: false,
+      defaultValue: ACDB_ROLLOVERTIPS_DEFAULT
+    })
+    /**
      * Specifies the visual effect used when objects are selected.
      * - 0: Dashed lines
      * - 1: Glowing highlight when hardware acceleration is on (AutoCAD default)
@@ -1749,6 +1767,14 @@ export class AcDbSysVarManager {
           value,
           ACDB_LAYOUTTAB_MIN,
           ACDB_LAYOUTTAB_MAX
+        )
+      }
+      if (name === AcDbSystemVariables.ROLLOVERTIPS.toLowerCase()) {
+        value = acdbCoerceIntegerSysVar(
+          'ROLLOVERTIPS',
+          value,
+          ACDB_ROLLOVERTIPS_MIN,
+          ACDB_ROLLOVERTIPS_MAX
         )
       }
       if (name === AcDbSystemVariables.SELECTIONEFFECT.toLowerCase()) {
