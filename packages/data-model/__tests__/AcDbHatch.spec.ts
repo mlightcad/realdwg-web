@@ -653,6 +653,21 @@ describe('AcDbHatch', () => {
         .solidFill
     ).toBe(false)
 
+    // Open / non-closed edge loops must not fall back to raw `_geo` fill.
+    const scrapHatch = new AcDbHatch()
+    scrapHatch.isSolidFill = true
+    scrapHatch.add(
+      new AcGeLoop2d([
+        new AcGeLine2d({ x: 0, y: 0 }, { x: 0, y: 200 }),
+        new AcGeLine2d({ x: 10000, y: 8000 }, { x: 10200, y: 8000 }),
+        new AcGeLine2d({ x: 5000, y: 100 }, { x: 5000, y: 300 })
+      ])
+    )
+    const scrapRenderer = makeRenderer()
+    expect(scrapHatch.subWorldDraw(scrapRenderer as never)).toBeUndefined()
+    expect(scrapRenderer.area).not.toHaveBeenCalled()
+    expect(scrapHatch.area).toBe(0)
+
     const singleHatch = new AcDbHatch()
     singleHatch.patternName = HATCH_PATTERN_SOLID
     singleHatch.definitionLines.push({

@@ -237,4 +237,38 @@ describe('AcGeLoop2d', () => {
     cloned.transform(new AcGeMatrix2d().makeTranslation(3, 0))
     expect(loop.startPoint.x).toBeCloseTo(0, 8)
   })
+
+  it('edgesFormClosedCycle accepts ordered rectangles and rejects open chains', () => {
+    const closed = [
+      new AcGeLine2d({ x: 0, y: 0 }, { x: 4, y: 0 }),
+      new AcGeLine2d({ x: 4, y: 0 }, { x: 4, y: 3 }),
+      new AcGeLine2d({ x: 4, y: 3 }, { x: 0, y: 3 }),
+      new AcGeLine2d({ x: 0, y: 3 }, { x: 0, y: 0 })
+    ]
+    expect(AcGeLoop2d.edgesFormClosedCycle(closed)).toBe(true)
+
+    const openU = closed.slice(0, 3)
+    expect(AcGeLoop2d.edgesFormClosedCycle(openU)).toBe(false)
+  })
+
+  it('assembleHatchBoundaryLoops drops scattered associative scraps', () => {
+    const scraps = [
+      new AcGeLine2d({ x: 0, y: 0 }, { x: 0, y: 200 }),
+      new AcGeLine2d({ x: 10000, y: 8000 }, { x: 10200, y: 8000 }),
+      new AcGeLine2d({ x: 5000, y: 100 }, { x: 5000, y: 300 })
+    ]
+    expect(AcGeLoop2d.assembleHatchBoundaryLoops(scraps)).toEqual([])
+  })
+
+  it('assembleHatchBoundaryLoops joins nearly-closed cycles across small gaps', () => {
+    const edges = [
+      new AcGeLine2d({ x: 0, y: 0 }, { x: 10, y: 0 }),
+      new AcGeLine2d({ x: 10.05, y: 0 }, { x: 10, y: 10 }),
+      new AcGeLine2d({ x: 10, y: 10 }, { x: 0, y: 10 }),
+      new AcGeLine2d({ x: 0, y: 10 }, { x: 0, y: 0.08 })
+    ]
+    const loops = AcGeLoop2d.assembleHatchBoundaryLoops(edges)
+    expect(loops).toHaveLength(1)
+    expect(loops[0].numberOfEdges).toBe(4)
+  })
 })

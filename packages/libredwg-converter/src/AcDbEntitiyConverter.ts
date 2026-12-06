@@ -808,16 +808,11 @@ export class AcDbEntityConverter {
             }
           }
         })
-        // One DWG boundary path is one closed cycle. buildFromEdges can
-        // fragment it when spline endpoints drift past the default
-        // connection tolerance (logo hatches often show 0.01–0.1 gaps).
-        // Prefer the rebuilt single loop when greedy matching succeeds;
-        // otherwise keep AutoCAD's edge order instead of partial loops.
-        const loops = AcGeLoop2d.buildFromEdges(edges)
-        if (loops.length === 1) {
-          dbEntity.add(loops[0])
-        } else if (edges.length > 0) {
-          dbEntity.add(new AcGeLoop2d(edges))
+        // One DWG boundary path is one closed cycle. Associative debris
+        // (disconnected edge scraps in one path) must not be concatenated
+        // into a single fillable loop — that invents huge bogus fills.
+        for (const loop of AcGeLoop2d.assembleHatchBoundaryLoops(edges)) {
+          dbEntity.add(loop)
         }
       }
     })
