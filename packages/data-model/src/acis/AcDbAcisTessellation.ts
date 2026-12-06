@@ -1,3 +1,5 @@
+import { AcGeNurbsCurve } from '@mlightcad/geometry-engine'
+
 import type { AcDbAcisModel, AcDbAcisNode } from './AcDbAcisEntities.js'
 import type {
   AcDbAcisConeParams,
@@ -87,6 +89,58 @@ function sampleEdge(
   edgeNode: AcDbAcisNode,
   segments: number
 ): AcDbAcisVec3[] | null {
+  if (
+    edge.curve?.kind === 'intcurve' &&
+    edge.curve.spline &&
+    edge.start &&
+    edge.end
+  ) {
+    const bounds = acdbAcisEdgeParamBounds(edgeNode)
+    const { degree, knots } = edge.curve.spline
+    const points = edge.curve.controlPoints
+    if (
+      !bounds ||
+      !Number.isFinite(bounds[0]) ||
+      !Number.isFinite(bounds[1]) ||
+      bounds[0] >= bounds[1] ||
+      bounds[0] < knots[degree]! ||
+      bounds[1] > knots[points.length]!
+    )
+      return null
+    const curve = new AcGeNurbsCurve(
+      degree,
+      [...knots],
+      points.map(point => ({ x: point[0], y: point[1], z: point[2] }))
+    )
+    const result: AcDbAcisVec3[] = []
+    for (let i = 0; i <= segments; i++) {
+      const point = curve.point(
+        bounds[0] + ((bounds[1] - bounds[0]) * i) / segments
+      )
+      const [x, y, z] = point
+      if (
+        x === undefined ||
+        y === undefined ||
+        z === undefined ||
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !Number.isFinite(z)
+      )
+        return null
+      result.push([x, y, z])
+    }
+    if (
+      samePoint(result[0]!, edge.start) &&
+      samePoint(result[result.length - 1]!, edge.end)
+    )
+      return result
+    if (
+      samePoint(result[0]!, edge.end) &&
+      samePoint(result[result.length - 1]!, edge.start)
+    )
+      return result.reverse()
+    return null
+  }
   if (edge.curve?.kind === 'ellipse') {
     const bounds = acdbAcisEdgeParamBounds(edgeNode)
     return acdbSampleAcisEllipseArc(
@@ -168,6 +222,24 @@ interface AcDbAcisBoundaryLoop {
     curveType: AcDbAcisEdge['curveType']
     points: readonly AcDbAcisVec3[]
   }[]
+}
+
+function splineBoundaryInPlane(
+  loop: AcDbAcisBoundaryLoop,
+  plane: AcDbAcisPlaneParams
+): boolean {
+  const splineEdges = loop.edges.filter(edge => edge.curveType === 'intcurve')
+  if (splineEdges.length === 0) return true
+  const normal = normalize(plane.normal)
+  return (
+    normal !== null &&
+    splineEdges.every(edge =>
+      edge.points.every(
+        point =>
+          Math.abs(dot(subtract(point, plane.origin), normal)) <= LOOP_TOLERANCE
+      )
+    )
+  )
 }
 
 function sampleBoundaryLoop(
@@ -583,6 +655,13 @@ function meshPlaneFace(
       )
       return null
     }
+    if (
+      !splineBoundaryInPlane(loops[0]!, plane) ||
+      !splineBoundaryInPlane(loops[1]!, plane)
+    ) {
+      diagnostics.push(`face#${face.nodeIndex}: spline boundary leaves plane`)
+      return null
+    }
 
     const firstProjected = projectToPlane(outer, plane)
     const secondProjected = projectToPlane(inner, plane)
@@ -672,6 +751,10 @@ function meshPlaneFace(
   )
   if (!loop) {
     diagnostics.push(`face#${face.nodeIndex}: invalid plane boundary loop`)
+    return null
+  }
+  if (!splineBoundaryInPlane(loop, plane)) {
+    diagnostics.push(`face#${face.nodeIndex}: spline boundary leaves plane`)
     return null
   }
 
