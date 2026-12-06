@@ -19,6 +19,7 @@ import {
   AcDbRotatedDimension,
   AcDbSolid,
   AcDbSpline,
+  AcDbSurface,
   AcDbTable,
   AcDbText,
   AcDbXline,
@@ -3092,6 +3093,69 @@ describe('AcDbNativeDxfConverter', () => {
     expect(String.fromCharCode(...region.sabBytes!.subarray(0, 4))).toBe('ACIS')
     expect(() => region.dxfOutFields(new AcDbDxfFiler())).toThrow(
       'Cannot write a SAB-only REGION to DXF; SAT text is required'
+    )
+  })
+
+  it('imports SURFACE ACDSDATA without silently exporting incomplete surface data', async () => {
+    const dxf = [
+      '0',
+      'SECTION',
+      '2',
+      'ENTITIES',
+      '0',
+      'SURFACE',
+      '5',
+      '7E9',
+      '100',
+      'AcDbEntity',
+      '8',
+      '0',
+      '100',
+      'AcDbModelerGeometry',
+      '70',
+      '2',
+      '100',
+      'AcDbSurface',
+      '71',
+      '6',
+      '72',
+      '6',
+      '0',
+      'ENDSEC',
+      '0',
+      'SECTION',
+      '2',
+      'ACDSDATA',
+      '0',
+      'ACDSRECORD',
+      '320',
+      '7E9',
+      '2',
+      'ASM_Data',
+      '310',
+      '414349532042696E61727946696C65',
+      '0',
+      'ENDSEC',
+      '0',
+      'EOF',
+      ''
+    ].join('\n')
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    await new AcDbNativeDxfConverter().read(
+      new TextEncoder().encode(dxf).buffer,
+      db
+    )
+    const surface = [...db.tables.blockTable.modelSpace.newIterator()].find(
+      entity => entity instanceof AcDbSurface
+    )
+    if (!(surface instanceof AcDbSurface)) throw new Error('Expected SURFACE')
+    expect(surface.version).toBe(2)
+    expect(String.fromCharCode(...surface.sabBytes!.subarray(0, 4))).toBe(
+      'ACIS'
+    )
+    expect(() => surface.dxfOutFields(new AcDbDxfFiler())).toThrow(
+      'Cannot write SURFACE to DXF'
     )
   })
 

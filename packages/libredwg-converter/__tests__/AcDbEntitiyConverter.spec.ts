@@ -22,6 +22,7 @@ import {
   AcDbShape,
   AcDbSubDMesh,
   AcDbSolid,
+  AcDbSurface,
   AcDbText,
   AcDbTrace,
   acdbHostApplicationServices
@@ -105,6 +106,25 @@ describe('libredwg AcDbEntityConverter', () => {
     expect(region.satCache).toBe(true)
     expect(region.guid).toBe('guid')
     expect(region.historyObjectSoftId).toBe('ABC')
+  })
+
+  it('converts SURFACE payloads into a distinct modeler entity', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const sabBytes = new Uint8Array([0x41, 0x00, 0x42])
+    const surface = new AcDbEntityConverter().convert({
+      type: 'SURFACE',
+      handle: 'SURFACE1',
+      layer: '0',
+      version: 2,
+      sabBytes
+    } as never)
+
+    expect(surface).toBeInstanceOf(AcDbSurface)
+    expect(surface).not.toBeInstanceOf(AcDb3dSolid)
+    if (!(surface instanceof AcDbSurface)) throw new Error('Expected SURFACE')
+    expect(surface.type).toBe('Surface')
+    expect(surface.dxfTypeName).toBe('SURFACE')
+    expect(surface.sabBytes).toEqual(sabBytes)
   })
 
   it('reports an incompatible parser for REGION payload pointers', () => {

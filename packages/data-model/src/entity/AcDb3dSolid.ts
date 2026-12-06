@@ -341,7 +341,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       groups: [
         this.getGeneralProperties(),
         {
-          groupName: this.dxfTypeName === 'REGION' ? 'geometry' : 'solid',
+          groupName: this.dxfTypeName === '3DSOLID' ? 'solid' : 'geometry',
           properties: [
             {
               name: 'version',
@@ -647,10 +647,13 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       if (code === 100) {
         filer.readItem()
         const marker = String(item.value)
-        if (
-          marker ===
-          (this.dxfTypeName === 'REGION' ? 'AcDbRegion' : 'AcDb3dSolid')
-        ) {
+        const entityMarker =
+          this.dxfTypeName === 'REGION'
+            ? 'AcDbRegion'
+            : this.dxfTypeName === 'SURFACE'
+              ? 'AcDbSurface'
+              : 'AcDb3dSolid'
+        if (marker === entityMarker) {
           continue
         }
         // Unknown subclass — push back and stop so callers can handle it.

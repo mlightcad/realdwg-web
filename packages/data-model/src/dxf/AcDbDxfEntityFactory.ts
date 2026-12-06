@@ -27,6 +27,7 @@ import { AcDbShape } from '../entity/AcDbShape.js'
 import { AcDbSolid } from '../entity/AcDbSolid.js'
 import { AcDbSpline } from '../entity/AcDbSpline.js'
 import { AcDbSubDMesh } from '../entity/AcDbSubDMesh.js'
+import { AcDbSurface } from '../entity/AcDbSurface.js'
 import { AcDbTable } from '../entity/AcDbTable.js'
 import { AcDbText } from '../entity/AcDbText.js'
 import { AcDbTrace } from '../entity/AcDbTrace.js'
@@ -120,6 +121,8 @@ export function acdbCreateEntityForDxfIn(typeName: string): AcDbEntity | null {
       return new AcDb3dSolid('')
     case 'REGION':
       return new AcDbRegion('')
+    case 'SURFACE':
+      return new AcDbSurface('')
     case 'MESH':
       return new AcDbSubDMesh([], [], 0)
     default:

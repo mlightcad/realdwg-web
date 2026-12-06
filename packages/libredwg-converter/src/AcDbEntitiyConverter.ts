@@ -62,6 +62,7 @@ import {
   AcDbSolid,
   AcDbSpline,
   AcDbSubDMesh,
+  AcDbSurface,
   AcDbTable,
   AcDbTableCell,
   AcDbText,
@@ -113,6 +114,7 @@ import type {
   DwgLWPolylineEntity,
   DwgMeshEntity,
   DwgMLineEntity,
+  DwgModelerGeometryEntity,
   DwgMTextEntity,
   DwgMultiLeaderEntity,
   DwgOle2FrameEntity,
@@ -125,9 +127,7 @@ import type {
   DwgProxyEntity,
   DwgRadialDiameterDimensionEntity,
   DwgRayEntity,
-  DwgRegionEntity,
   DwgShapeEntity,
-  DwgSolid3dEntity,
   DwgSolidEntity,
   DwgSplineEdge,
   DwgSplineEntity,
@@ -280,10 +280,12 @@ export class AcDbEntityConverter {
   private createEntity(entity: DwgEntity): AcDbEntity | null {
     if (entity.type == '3DFACE') {
       return this.convertFace(entity as Dwg3dFaceEntity)
-    } else if (entity.type == '3DSOLID' || entity.type == 'REGION') {
-      return this.convertModelerGeometry(
-        entity as DwgSolid3dEntity | DwgRegionEntity
-      )
+    } else if (
+      entity.type == '3DSOLID' ||
+      entity.type == 'REGION' ||
+      entity.type == 'SURFACE'
+    ) {
+      return this.convertModelerGeometry(entity as DwgModelerGeometryEntity)
     } else if (entity.type == 'ARC') {
       return this.convertArc(entity as DwgArcEntity)
     } else if (entity.type == 'ATTDEF') {
@@ -393,8 +395,8 @@ export class AcDbEntityConverter {
   }
 
   private convertModelerGeometry(
-    entity: DwgSolid3dEntity | DwgRegionEntity
-  ): AcDb3dSolid | AcDbRegion {
+    entity: DwgModelerGeometryEntity
+  ): AcDb3dSolid | AcDbRegion | AcDbSurface {
     if (entity.data != null && typeof entity.data !== 'string') {
       throw new Error(
         `${entity.type} data requires a libredwg-web version with ACIS payload support`
@@ -408,7 +410,9 @@ export class AcDbEntityConverter {
     const dbEntity =
       entity.type === 'REGION'
         ? new AcDbRegion(options)
-        : new AcDb3dSolid(options)
+        : entity.type === 'SURFACE'
+          ? new AcDbSurface(options)
+          : new AcDb3dSolid(options)
     dbEntity.satCache =
       entity.satCache == null ? undefined : entity.satCache !== 0
     dbEntity.guid = entity.guid
