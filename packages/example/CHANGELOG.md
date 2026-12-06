@@ -1,5 +1,14 @@
 # @mlightcad/realdwg-web-example
 
+## 0.16.16
+
+### Patch Changes
+
+- feat: adds AutoCAD-compatible ROLLOVERTIPS so hover tips follow the documented system variable, and fixes associative hatch tessellation by dropping incomplete edge scraps instead of inventing fill geometry that produced incorrect hatch islands
+- Updated dependencies
+  - @mlightcad/data-model@1.16.16
+  - @mlightcad/libredwg-converter@3.16.16
+
 ## 0.16.15
 
 ### Patch Changes
