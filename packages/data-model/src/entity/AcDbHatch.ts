@@ -1424,21 +1424,15 @@ export class AcDbHatch extends AcDbEntity {
   private buildLoopFromEdges(
     edges: ReadonlyArray<AcGeBoundaryEdgeType>
   ): AcGeLoop2dType | undefined {
-    const tolerances = [1e-6, 1e-5, 1e-4, 1e-3]
-    let best: AcGeLoop2d[] = []
-    for (const tolerance of tolerances) {
-      const loops = AcGeLoop2d.buildFromEdges(edges, tolerance).filter(
-        loop => loop.closed && loop.numberOfEdges > 0
+    const loops = AcGeLoop2d.assembleHatchBoundaryLoops(edges)
+    if (loops.length === 1) return loops[0]
+    // Multiple closed cycles from one source path: keep the largest by
+    // edge count so associative rebuild still returns a single loop.
+    if (loops.length > 1) {
+      return loops.reduce((best, loop) =>
+        loop.numberOfEdges > best.numberOfEdges ? loop : best
       )
-      if (loops.length > best.length) {
-        best = loops
-      }
-      if (loops.length === 1) {
-        return loops[0]
-      }
     }
-    if (best.length === 1) return best[0]
-    if (edges.length > 0) return new AcGeLoop2d([...edges])
     return undefined
   }
 
@@ -1454,22 +1448,52 @@ export class AcDbHatch extends AcDbEntity {
     this._areasFromLoopsCache = null
   }
 
+  /**
+   * True when a stored boundary loop can produce hatch fill.
+   *
+   * Open polylines and edge paths that do not form a closed cycle (including
+   * associative debris concatenated into one path) must not be filled —
+   * AutoCAD drops them, and concatenating scraps invents huge bogus regions.
+   */
+  private isFillableBoundaryLoop(loop: AcGeLoop2dType): boolean {
+    if (loop instanceof AcGePolyline2d) {
+      return loop.closed
+    }
+    if (loop instanceof AcGeLoop2d) {
+      return (
+        loop.numberOfEdges > 0 &&
+        AcGeLoop2d.edgesFormClosedCycle(loop.curves, 1.0)
+      )
+    }
+    return true
+  }
+
   private buildAreasFromLoops() {
     if (this._areasFromLoopsCache != null) {
       return this._areasFromLoopsCache
     }
 
-    const loops = this._geo.loops
+    const loops = this._geo.loops.filter(loop =>
+      this.isFillableBoundaryLoop(loop)
+    )
     if (loops.length === 0) {
       this._areasFromLoopsCache = []
       return this._areasFromLoopsCache
     }
     if (loops.length === 1) {
-      this._areasFromLoopsCache = [this._geo]
+      if (loops[0] === this._geo.loops[0] && this._geo.loops.length === 1) {
+        this._areasFromLoopsCache = [this._geo]
+      } else {
+        const single = new AcGeArea2d()
+        single.add(loops[0])
+        this._areasFromLoopsCache = [single]
+      }
       return this._areasFromLoopsCache
     }
 
-    const hierarchy = this._geo.buildHierarchy()
+    const fillable = new AcGeArea2d()
+    loops.forEach(loop => fillable.add(loop))
+    const hierarchy = fillable.buildHierarchy()
     const areas: AcGeArea2d[] = []
     // AutoCAD keeps every detected loop and applies the island style when
     // drawing (DXF code 75), so editing the style of an existing hatch
@@ -1498,7 +1522,7 @@ export class AcDbHatch extends AcDbEntity {
 
     hierarchy.children.forEach(child => visit(child, 0))
 
-    this._areasFromLoopsCache = areas.length > 0 ? areas : [this._geo]
+    this._areasFromLoopsCache = areas.length > 0 ? areas : [fillable]
     return this._areasFromLoopsCache
   }
 
@@ -2347,6 +2371,10 @@ export class AcDbHatch extends AcDbEntity {
     if (areas.length > 1) {
       return null
     }
+    // Non-fillable loops only: do not batch-draw raw `_geo` scraps.
+    if (areas.length === 0 && this._geo.loops.length > 0) {
+      return null
+    }
     return 'area' as const
   }
 
@@ -2521,6 +2549,12 @@ export class AcDbHatch extends AcDbEntity {
         ocsToWcs ? area.clone().transform(ocsToWcs) : area
       let drawable
       if (areas.length === 0) {
+        // Empty hatch (no loops): keep drawing an empty area so traits still
+        // apply. Stored non-fillable scraps must not fall back to raw `_geo`
+        // — that reintroduces the huge bogus fill this filter removes.
+        if (this._geo.loops.length > 0) {
+          return undefined
+        }
         drawable = renderer.area(renderArea(this._geo))
       } else if (areas.length === 1) {
         drawable = renderer.area(renderArea(areas[0]))
@@ -2574,11 +2608,12 @@ export class AcDbHatch extends AcDbEntity {
         context: { database: this.database }
       })
       const areas = this.buildAreasFromLoops()
+      if (areas.length === 0) return undefined
       const toWcs = (x: number, y: number) =>
         acgeTransformOcsPointToWcs({ x, y, z: this._elevation }, this._normal)
 
       const parts: AcDbEntity[] = []
-      for (const area of areas.length > 0 ? areas : [this._geo]) {
+      for (const area of areas) {
         const loops = area.tessellate(options)
         for (const [a, b] of acdbTessellateHatchPattern(
           loops,
@@ -3068,14 +3103,10 @@ export class AcDbHatch extends AcDbEntity {
           if (spline) geoEdges.push(spline)
         }
       }
-      // One hatch boundary path is one closed cycle. Prefer a single
-      // rebuilt loop; if greedy matching fragments the path (common with
-      // spline endpoint drift), keep the file edge order instead.
-      const loops = AcGeLoop2d.buildFromEdges(geoEdges)
-      if (loops.length === 1) {
-        this.add(loops[0])
-      } else if (geoEdges.length > 0) {
-        this.add(new AcGeLoop2d(geoEdges))
+      // One hatch boundary path is one closed cycle. Drop open associative
+      // debris instead of concatenating disconnected edges into one fill.
+      for (const loop of AcGeLoop2d.assembleHatchBoundaryLoops(geoEdges)) {
+        this.add(loop)
       }
       void built
       edges = []

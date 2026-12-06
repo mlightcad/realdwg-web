@@ -40,6 +40,86 @@ export class AcGeLoop2d extends AcGeCurve2d {
   }
 
   /**
+   * True when `edges` in their given order form a closed cycle: each edge's
+   * end meets the next edge's start within `tolerance`, and the last end
+   * meets the first start. A single self-closing edge (full circle) counts.
+   *
+   * Callers that tolerate mixed edge directions should rebuild with
+   * {@link buildFromEdges} first; this check does not reverse edges.
+   */
+  static edgesFormClosedCycle(
+    edges: ReadonlyArray<AcGeBoundaryEdgeType>,
+    tolerance = 1e-3
+  ): boolean {
+    if (edges.length === 0) return false
+    const toleranceSq = tolerance * tolerance
+    const isClose = (a: AcGePoint2d, b: AcGePoint2d) => {
+      const dx = a.x - b.x
+      const dy = a.y - b.y
+      return dx * dx + dy * dy <= toleranceSq
+    }
+    if (edges.length === 1) {
+      const edge = edges[0]
+      return isClose(
+        AcGeLoop2d.getEdgeStartPoint(edge),
+        AcGeLoop2d.getEdgeEndPoint(edge)
+      )
+    }
+    for (let i = 0; i < edges.length; i++) {
+      const end = AcGeLoop2d.getEdgeEndPoint(edges[i])
+      const nextStart = AcGeLoop2d.getEdgeStartPoint(
+        edges[(i + 1) % edges.length]
+      )
+      if (!isClose(end, nextStart)) return false
+    }
+    return true
+  }
+
+  /**
+   * Assemble one DWG/DXF hatch edge-boundary path into fillable loops.
+   *
+   * A hatch boundary path is supposed to be one closed cycle. Associative
+   * hatches sometimes store disconnected edge scraps in a single path;
+   * concatenating those invents a huge self-intersecting fill. Policy:
+   * 1. Try {@link buildFromEdges} at increasing tolerances; accept one closed
+   *    cycle that consumes every edge (covers spline endpoint drift).
+   * 2. Else if file order is already a nearly-closed chain, keep that order.
+   * 3. Else keep every closed cycle from the default rebuild; drop open scraps.
+   */
+  static assembleHatchBoundaryLoops(
+    edges: ReadonlyArray<AcGeBoundaryEdgeType>
+  ): AcGeLoop2d[] {
+    if (edges.length === 0) return []
+
+    const tolerances = [1e-3, 1e-2, 0.1, 0.5, 1.0]
+    for (const tolerance of tolerances) {
+      const built = AcGeLoop2d.buildFromEdges(edges, tolerance)
+      const closed = built.filter(
+        loop =>
+          loop.numberOfEdges > 0 &&
+          AcGeLoop2d.edgesFormClosedCycle(loop.curves, tolerance)
+      )
+      if (
+        closed.length === 1 &&
+        closed[0].numberOfEdges === edges.length
+      ) {
+        return closed
+      }
+    }
+
+    // Ordered edges with small joint gaps (logo / spline drift in file order).
+    if (AcGeLoop2d.edgesFormClosedCycle(edges, 1.0)) {
+      return [new AcGeLoop2d([...edges])]
+    }
+
+    return AcGeLoop2d.buildFromEdges(edges, 1e-3).filter(
+      loop =>
+        loop.numberOfEdges > 0 &&
+        AcGeLoop2d.edgesFormClosedCycle(loop.curves, 1e-3)
+    )
+  }
+
+  /**
    * Build loops from a list of boundary edges.
    *
    * This method greedily connects the nearest edge endpoints to form one or more
