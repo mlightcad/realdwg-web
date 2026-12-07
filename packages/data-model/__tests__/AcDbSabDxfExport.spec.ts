@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { AcGeMatrix3d } from '@mlightcad/geometry-engine'
 
-import { acdbHostApplicationServices } from '../src/base'
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import { AcDbBlockTableRecord, AcDbDatabase } from '../src/database'
 import { AcDbNativeDxfConverter } from '../src/dxf'
 import { AcDb3dSolid, AcDbRegion } from '../src/entity'
@@ -86,6 +86,19 @@ describe('SAB-only DXF export', () => {
       new AcDb3dSolid({ sabBytes: cube })
     )
     expect(() => db.dxfOut(undefined, 16, 'AC1024')).toThrow()
+  })
+
+  it('treats unset filer version as latest for SAB-only export', () => {
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    db.createDefaultData()
+    const solid = new AcDb3dSolid({ sabBytes: cube })
+    db.tables.blockTable.modelSpace.appendEntity(solid)
+    const filer = new AcDbDxfFiler({ database: db })
+    filer.acisDataRecords = []
+    expect(() => solid.dxfOutFields(filer)).not.toThrow()
+    expect(filer.acisDataRecords).toHaveLength(1)
+    expect(filer.acisDataRecords![0].bytes).toEqual(cube)
   })
 
   it.each([

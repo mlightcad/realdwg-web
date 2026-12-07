@@ -17,11 +17,13 @@ import {
   acdbDecryptAcisData,
   acdbExtractAcisGeometry,
   acdbFindAcisSabSignatureOffset,
+  acdbIsAcisSabDataEndMarker,
   acdbIsEncryptedAcisData,
   acdbTessellateAcisGeometry
 } from '../acis/index.js'
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import type { AcDbIdMapping } from '../base/AcDbIdMapping.js'
+import { AcDbDwgVersion } from '../database/AcDbDwgVersion.js'
 import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
@@ -583,7 +585,9 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       )
     }
     if (this._sabBytes && !this._acisData) {
-      if (!filer.acisDataRecords || (filer.version?.value ?? 0) < 31) {
+      // Match AcDbDxfFiler.capabilities: unset version means latest (AC1032).
+      const versionValue = (filer.version ?? AcDbDwgVersion.latest).value
+      if (!filer.acisDataRecords || versionValue < 31) {
         throw new Error(
           `Cannot write a SAB-only ${this.dxfTypeName} to DXF; SAT text is required`
         )
@@ -594,7 +598,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
         acdbFindAcisSabSignatureOffset(this._sabBytes) !== 0 ||
         !model?.bodies.length ||
         !lastNode ||
-        !['End-of-ACIS-data', 'End-of-ASM-data'].includes(lastNode.type)
+        !acdbIsAcisSabDataEndMarker(lastNode.type)
       ) {
         throw new Error(`Cannot write invalid SAB data for ${this.dxfTypeName}`)
       }
