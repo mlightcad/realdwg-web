@@ -3305,6 +3305,7 @@ export class AcDbDatabase extends AcDbObject {
       version: outVersion,
       outputFormat: options.format
     })
+    filer.acisDataRecords = []
 
     // Undo/redo restores entities and blocks from snapshots that may predate
     // their association reactors; re-attach them before writing.
@@ -3322,6 +3323,7 @@ export class AcDbDatabase extends AcDbObject {
     this.writeDxfBlocksSection(filer)
     this.writeDxfEntitiesSection(filer)
     this.writeDxfObjectsSection(filer, objectsPlan)
+    this.writeDxfAcdsDataSection(filer)
     this.writeDxfThumbnailImageSection(filer, options.saveThumbnailImage)
     filer.writeStart('EOF')
     // `$HANDSEED` is written early in HEADER; patch it now that every handle
@@ -4801,6 +4803,88 @@ export class AcDbDatabase extends AcDbObject {
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const chunk = bytes.subarray(offset, offset + chunkSize)
       filer.writeString(310, acdbBytesToHexString(chunk))
+    }
+    filer.endSection()
+  }
+
+  private writeDxfAcdsDataSection(filer: AcDbDxfFiler) {
+    const records = filer.acisDataRecords
+    if (!records?.length) return
+    filer.startSection('ACDSDATA')
+    filer.writeInt16(70, 2)
+    filer.writeInt16(71, 2)
+    const schema = (index: number, name: string) => {
+      filer.writeStart('ACDSSCHEMA')
+      filer.writeInt32(90, index)
+      filer.writeString(1, name)
+    }
+    const property = (name: string, type: number, flags: number) => {
+      filer.writeString(2, name)
+      filer.writeInt8(280, type)
+      filer.writeInt32(91, flags)
+    }
+    for (const [index, name, dataName] of [
+      [0, 'AcDb_Thumbnail_Schema', 'Thumbnail_Data'],
+      [1, 'AcDb3DSolid_ASM_Data', 'ASM_Data']
+    ] as const) {
+      schema(index, name)
+      property('AcDbDs::ID', 10, 8)
+      property(dataName, 15, 0)
+      for (const [attributeIndex, attribute] of [
+        [2, 'AcDbDs::TreatedAsObjectData'],
+        [3, 'AcDbDs::Legacy']
+      ] as const) {
+        filer.writeString(101, 'ACDSRECORD')
+        filer.writeInt32(95, index)
+        filer.writeInt32(90, attributeIndex)
+        filer.writeString(2, attribute)
+        filer.writeInt8(280, 1)
+        filer.writeInt16(291, 1)
+      }
+      for (const [attributeIndex, attribute, type, valueCode] of [
+        [4, 'AcDs:Indexable', 1, 291],
+        [5, 'AcDbDs::HandleAttribute', 7, 282]
+      ] as const) {
+        filer.writeString(101, 'ACDSRECORD')
+        filer.writeString(1, 'AcDbDs::ID')
+        filer.writeInt32(90, attributeIndex)
+        filer.writeString(2, attribute)
+        filer.writeInt8(280, type)
+        filer.writeInt16(valueCode, 1)
+      }
+    }
+    for (const [index, name, attribute, type, flags] of [
+      [
+        2,
+        'AcDbDs::TreatedAsObjectDataSchema',
+        'AcDbDs::TreatedAsObjectData',
+        1,
+        0
+      ],
+      [3, 'AcDbDs::LegacySchema', 'AcDbDs::Legacy', 1, 0],
+      [4, 'AcDbDs::IndexedPropertySchema', 'AcDs:Indexable', 1, 0],
+      [5, 'AcDbDs::HandleAttributeSchema', 'AcDbDs::HandleAttribute', 7, 1]
+    ] as const) {
+      schema(index, name)
+      property(attribute, type, flags)
+      if (index === 5) filer.writeInt8(284, 1)
+    }
+    for (const { ownerId, bytes } of records) {
+      filer.writeStart('ACDSRECORD')
+      filer.writeInt32(90, 1)
+      filer.writeString(2, 'AcDbDs::ID')
+      filer.writeInt8(280, 10)
+      filer.writeHandle(320, ownerId)
+      filer.writeString(2, 'ASM_Data')
+      filer.writeInt8(280, 15)
+      filer.writeInt32(94, bytes.length)
+      for (let offset = 0; offset < bytes.length; offset += 127) {
+        const chunk = bytes.subarray(offset, offset + 127)
+        filer.writeGroup(
+          310,
+          filer.isBinaryDxf ? chunk : acdbBytesToHexString(chunk)
+        )
+      }
     }
     filer.endSection()
   }

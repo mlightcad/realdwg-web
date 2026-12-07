@@ -254,6 +254,9 @@ export class AcDbDxfFiler {
    */
   writtenObjectIds?: ReadonlySet<string>
 
+  /** @internal SAB records collected during a complete database DXF export. */
+  acisDataRecords?: Array<{ ownerId: string; bytes: Uint8Array }>
+
   /** True when `id` is (or may be) written; see {@link writtenObjectIds}. */
   isObjectIdWritten(id?: string) {
     if (!id) return false

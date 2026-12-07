@@ -16,11 +16,14 @@ import {
   acdbDecodeAcisModel,
   acdbDecryptAcisData,
   acdbExtractAcisGeometry,
+  acdbFindAcisSabSignatureOffset,
+  acdbIsAcisSabDataEndMarker,
   acdbIsEncryptedAcisData,
   acdbTessellateAcisGeometry
 } from '../acis/index.js'
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import type { AcDbIdMapping } from '../base/AcDbIdMapping.js'
+import { AcDbDwgVersion } from '../database/AcDbDwgVersion.js'
 import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
@@ -581,10 +584,41 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
         `Cannot write transformed ${this.dxfTypeName} to DXF; the ACIS payload has not been transformed`
       )
     }
-    if (this._sabBytes?.length && !this._acisData) {
-      throw new Error(
-        `Cannot write a SAB-only ${this.dxfTypeName} to DXF; SAT text is required`
+    if (this._sabBytes && !this._acisData) {
+      // Match AcDbDxfFiler.capabilities: unset version means latest (AC1032).
+      const versionValue = (filer.version ?? AcDbDwgVersion.latest).value
+      if (!filer.acisDataRecords || versionValue < 31) {
+        throw new Error(
+          `Cannot write a SAB-only ${this.dxfTypeName} to DXF; SAT text is required`
+        )
+      }
+      const model = acdbDecodeAcisModel(this._sabBytes)
+      const lastNode = model?.nodes[model.nodes.length - 1]
+      if (
+        acdbFindAcisSabSignatureOffset(this._sabBytes) !== 0 ||
+        !model?.bodies.length ||
+        !lastNode ||
+        !acdbIsAcisSabDataEndMarker(lastNode.type)
+      ) {
+        throw new Error(`Cannot write invalid SAB data for ${this.dxfTypeName}`)
+      }
+      filer.acisDataRecords.push({
+        ownerId: this.objectId,
+        bytes: this._sabBytes
+      })
+      super.dxfOutFields(filer)
+      filer.writeSubclassMarker('AcDbModelerGeometry')
+      if (this._version != null) filer.writeInt16(70, this._version)
+      filer.writeInt16(290, this._satCache ? 1 : 0)
+      filer.writeString(
+        2,
+        this._guid ?? '{00000000-0000-0000-0000-000000000000}'
       )
+      if (this.dxfTypeName === '3DSOLID') {
+        filer.writeSubclassMarker('AcDb3dSolid')
+      }
+      filer.writeObjectId(350, this._historyObjectSoftId)
+      return this
     }
     if (
       [...this._acisData].some(

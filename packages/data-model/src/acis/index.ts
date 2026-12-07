@@ -11,7 +11,11 @@ export {
   acdbJoinAcisPayloadLines,
   acdbNormalizeAcisData
 } from './AcDbAcisDecrypt.js'
-export { acdbParseAcisSab, AcDbAcisSabTag } from './AcDbAcisSab.js'
+export {
+  acdbIsAcisSabDataEndMarker,
+  acdbParseAcisSab,
+  AcDbAcisSabTag
+} from './AcDbAcisSab.js'
 export type {
   AcDbAcisSabData,
   AcDbAcisSabHeader,
