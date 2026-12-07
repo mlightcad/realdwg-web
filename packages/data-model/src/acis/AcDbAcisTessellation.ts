@@ -13,7 +13,8 @@ import type {
 import {
   acdbAcisEdgeParamBounds,
   acdbExtractAcisGeometry,
-  acdbSampleAcisEllipseArc
+  acdbSampleAcisEllipseArc,
+  acdbSampleAcisIntcurveSpline
 } from './AcDbAcisGeometry.js'
 import { AcDbAcisSabTag } from './AcDbAcisSab.js'
 
@@ -87,6 +88,33 @@ function sampleEdge(
   edgeNode: AcDbAcisNode,
   segments: number
 ): AcDbAcisVec3[] | null {
+  if (
+    edge.curve?.kind === 'intcurve' &&
+    edge.curve.spline &&
+    edge.start &&
+    edge.end
+  ) {
+    const bounds = acdbAcisEdgeParamBounds(edgeNode)
+    if (!bounds) return null
+    const result = acdbSampleAcisIntcurveSpline(
+      edge.curve,
+      bounds[0],
+      bounds[1],
+      segments
+    )
+    if (!result) return null
+    if (
+      samePoint(result[0]!, edge.start) &&
+      samePoint(result[result.length - 1]!, edge.end)
+    )
+      return result
+    if (
+      samePoint(result[0]!, edge.end) &&
+      samePoint(result[result.length - 1]!, edge.start)
+    )
+      return result.reverse()
+    return null
+  }
   if (edge.curve?.kind === 'ellipse') {
     const bounds = acdbAcisEdgeParamBounds(edgeNode)
     return acdbSampleAcisEllipseArc(
@@ -168,6 +196,24 @@ interface AcDbAcisBoundaryLoop {
     curveType: AcDbAcisEdge['curveType']
     points: readonly AcDbAcisVec3[]
   }[]
+}
+
+function splineBoundaryInPlane(
+  loop: AcDbAcisBoundaryLoop,
+  plane: AcDbAcisPlaneParams
+): boolean {
+  const splineEdges = loop.edges.filter(edge => edge.curveType === 'intcurve')
+  if (splineEdges.length === 0) return true
+  const normal = normalize(plane.normal)
+  return (
+    normal !== null &&
+    splineEdges.every(edge =>
+      edge.points.every(
+        point =>
+          Math.abs(dot(subtract(point, plane.origin), normal)) <= LOOP_TOLERANCE
+      )
+    )
+  )
 }
 
 function sampleBoundaryLoop(
@@ -583,6 +629,13 @@ function meshPlaneFace(
       )
       return null
     }
+    if (
+      !splineBoundaryInPlane(loops[0]!, plane) ||
+      !splineBoundaryInPlane(loops[1]!, plane)
+    ) {
+      diagnostics.push(`face#${face.nodeIndex}: spline boundary leaves plane`)
+      return null
+    }
 
     const firstProjected = projectToPlane(outer, plane)
     const secondProjected = projectToPlane(inner, plane)
@@ -672,6 +725,10 @@ function meshPlaneFace(
   )
   if (!loop) {
     diagnostics.push(`face#${face.nodeIndex}: invalid plane boundary loop`)
+    return null
+  }
+  if (!splineBoundaryInPlane(loop, plane)) {
+    diagnostics.push(`face#${face.nodeIndex}: spline boundary leaves plane`)
     return null
   }
 

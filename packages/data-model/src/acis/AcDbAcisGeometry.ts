@@ -15,6 +15,8 @@
 //     and empirically cross-checked vs corpus records + an annotated .sat. There
 //     is no automated runtime oracle (ezdxf has no Ellipse/Cone/Torus types).
 
+import { AcGeNurbsCurve } from '@mlightcad/geometry-engine'
+
 import type { AcDbAcisModel, AcDbAcisNode } from './AcDbAcisEntities.js'
 import type { AcDbAcisSabToken, AcDbAcisSabVector } from './AcDbAcisSab.js'
 import { AcDbAcisSabTag } from './AcDbAcisSab.js'
@@ -63,12 +65,18 @@ export interface AcDbAcisEllipseCurveParams {
  * B-spline control polygon extracted from the record's subtype block — a usable
  * polyline approximation of the curve (the first/last control point coincide with
  * the edge's start/end vertices). Empty when the subtype is a `nullbs` placeholder
- * or the control polygon could not be read. Full NURBS evaluation is out of scope.
+ * or the control polygon could not be read. Supported non-rational open splines
+ * also retain the degree and knots for curve evaluation.
  */
 export interface AcDbAcisIntCurveParams {
   readonly kind: 'intcurve';
   /** B-spline control polygon used as a polyline wireframe approximation. */
   readonly controlPoints: readonly AcDbAcisVec3[];
+  /** Validated non-rational B-spline parameters, when available. */
+  readonly spline?: {
+    readonly degree: number;
+    readonly knots: readonly number[];
+  };
 }
 
 /** Discriminated union of parsed ACIS curve parameters. */
@@ -316,9 +324,53 @@ function curveParams(curve: AcDbAcisNode): AcDbAcisCurveParams {
       return { kind: 'ellipse', center, normal, majorAxis, ratio };
     }
   } else if (curve.type === 'intcurve-curve') {
-    return { kind: 'intcurve', controlPoints: intcurveControlPoints(curve.record.tokens) };
+    const controlPoints = intcurveControlPoints(curve.record.tokens);
+    const spline = intcurveSpline(curve.record.tokens, controlPoints);
+    return spline ? { kind: 'intcurve', controlPoints, spline } : { kind: 'intcurve', controlPoints };
   }
   return { kind: 'unknown' };
+}
+
+function intcurveSpline(
+  tokens: readonly AcDbAcisSabToken[],
+  controlPoints: readonly AcDbAcisVec3[],
+): AcDbAcisIntCurveParams['spline'] {
+  const index = tokens.findIndex(t => t.tag === AcDbAcisSabTag.EntityType && t.value === 'nubs');
+  if (index < 3 || tokens[index - 3]?.tag !== AcDbAcisSabTag.EntityType ||
+      tokens[index - 3]?.value !== 'exact_int_cur' ||
+      tokens[index - 2]?.tag !== AcDbAcisSabTag.Int ||
+      tokens[index - 1]?.tag !== AcDbAcisSabTag.Enum) return undefined;
+  const degreeToken = tokens[index + 1];
+  const formToken = tokens[index + 2];
+  const countToken = tokens[index + 3];
+  if (degreeToken?.tag !== AcDbAcisSabTag.Int || formToken?.tag !== AcDbAcisSabTag.Enum ||
+      formToken.value !== 0 || countToken?.tag !== AcDbAcisSabTag.Int) return undefined;
+  const degree = degreeToken.value;
+  const count = countToken.value;
+  if (typeof degree !== 'number' || !Number.isInteger(degree) || degree < 1 || degree > 10 ||
+      typeof count !== 'number' || !Number.isInteger(count) || count < 2 || count > controlPoints.length + degree + 1) return undefined;
+  const knots: number[] = [];
+  let previous = -Infinity;
+  for (let k = 0; k < count; k++) {
+    const value = tokens[index + 4 + k * 2];
+    const multiplicity = tokens[index + 5 + k * 2];
+    if (value?.tag !== AcDbAcisSabTag.Double || typeof value.value !== 'number' ||
+        !Number.isFinite(value.value) || value.value <= previous ||
+        multiplicity?.tag !== AcDbAcisSabTag.Int || typeof multiplicity.value !== 'number' ||
+        !Number.isInteger(multiplicity.value) || multiplicity.value < 1 || multiplicity.value > degree + 1) return undefined;
+    previous = value.value;
+    for (let n = 0; n < multiplicity.value; n++) knots.push(value.value);
+  }
+  // Some SAB curves omit one copy of each endpoint knot.
+  if (knots.length === controlPoints.length + degree - 1 &&
+      knots[degree - 1] === knots[0] && knots[knots.length - degree] === knots[knots.length - 1]) {
+    knots.unshift(knots[0]!);
+    knots.push(knots[knots.length - 1]!);
+  }
+  if (controlPoints.length < degree + 1 || knots.length !== controlPoints.length + degree + 1 ||
+      controlPoints.some(point => point.some(value => !Number.isFinite(value))) ||
+      knots[degree]! >= knots[controlPoints.length]!) return undefined;
+  return { degree, knots };
 }
 
 /**
@@ -454,7 +506,7 @@ function transformCurveParams(
   }
   if (curve.kind === 'intcurve') {
     return {
-      kind: 'intcurve',
+      ...curve,
       controlPoints: curve.controlPoints.map(p =>
         acdbAcisTransformPoint(p, transform),
       ),
@@ -671,6 +723,80 @@ export function acdbSampleAcisEllipseArc(
         ),
       ),
     )
+  }
+  return out
+}
+
+/**
+ * Sample a supported non-rational intcurve spline over an edge parameter interval.
+ *
+ * ACIS reversed edges store `[t0, t1]` on `E(t) = C(-t)`, so intervals such as
+ * `[-b, -a]` are remapped onto the underlying NURBS domain before evaluation.
+ *
+ * @param params - Parsed intcurve parameters with validated spline data.
+ * @param t0 - Edge start parameter.
+ * @param t1 - Edge end parameter (`t0 < t1`).
+ * @param samples - Number of interior segments (≥1).
+ * @returns Sampled points including both endpoints, or `null` when unsupported.
+ */
+export function acdbSampleAcisIntcurveSpline(
+  params: AcDbAcisIntCurveParams,
+  t0: number,
+  t1: number,
+  samples: number,
+): AcDbAcisVec3[] | null {
+  const spline = params.spline
+  if (
+    spline === undefined ||
+    !Number.isFinite(t0) ||
+    !Number.isFinite(t1) ||
+    t0 >= t1
+  ) {
+    return null
+  }
+
+  const { degree, knots } = spline
+  const controlPoints = params.controlPoints
+  const lo = knots[degree]
+  const hi = knots[controlPoints.length]
+  if (
+    lo === undefined ||
+    hi === undefined ||
+    controlPoints.length < degree + 1
+  ) {
+    return null
+  }
+
+  // Forward edges evaluate C(t) on [t0, t1]. Reversed edges evaluate C(-t).
+  let mapParam: ((t: number) => number) | null = null
+  if (t0 >= lo && t1 <= hi) {
+    mapParam = t => t
+  } else if (-t1 >= lo && -t0 <= hi) {
+    mapParam = t => -t
+  }
+  if (mapParam === null) return null
+
+  const curve = new AcGeNurbsCurve(
+    degree,
+    [...knots],
+    controlPoints.map(point => ({ x: point[0], y: point[1], z: point[2] })),
+  )
+  const steps = Math.max(1, samples)
+  const out: AcDbAcisVec3[] = []
+  for (let i = 0; i <= steps; i++) {
+    const point = curve.point(mapParam(t0 + ((t1 - t0) * i) / steps))
+    const [x, y, z] = point
+    if (
+      x === undefined ||
+      y === undefined ||
+      z === undefined ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(z)
+    ) {
+      return null
+    }
+    out.push([x, y, z])
   }
   return out
 }

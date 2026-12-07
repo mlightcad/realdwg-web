@@ -280,7 +280,9 @@ function concavePlaneModel(
     [1, 1, 0],
     [1, 4, 0],
     [0, 4, 0]
-  ]
+  ],
+  firstCurveTokens?: readonly AcDbAcisSabToken[],
+  firstBounds?: readonly [number, number]
 ) {
   const records: AcDbAcisSabRecord[] = [record('body')]
   const planeIndex =
@@ -306,18 +308,24 @@ function concavePlaneModel(
     const nextPoint = points[(index + 1) % points.length]!
     const curveIndex =
       records.push(
-        record(index === 0 ? firstCurveType : 'straight-curve', [
-          vector(AcDbAcisSabTag.LocationVec, point),
-          vector(AcDbAcisSabTag.DirectionVec, [
-            nextPoint[0] - point[0],
-            nextPoint[1] - point[1],
-            nextPoint[2] - point[2]
-          ])
-        ])
+        record(
+          index === 0 ? firstCurveType : 'straight-curve',
+          index === 0 && firstCurveTokens
+            ? firstCurveTokens
+            : [
+                vector(AcDbAcisSabTag.LocationVec, point),
+                vector(AcDbAcisSabTag.DirectionVec, [
+                  nextPoint[0] - point[0],
+                  nextPoint[1] - point[1],
+                  nextPoint[2] - point[2]
+                ])
+              ]
+        )
       ) - 1
     return (
       records.push(
         record('edge', [
+          ...(index === 0 && firstBounds ? firstBounds.map(double) : []),
           pointer(vertexIndices[index]!),
           pointer(vertexIndices[(index + 1) % points.length]!),
           pointer(curveIndex)
@@ -346,7 +354,164 @@ function concavePlaneModel(
   return acdbBuildAcisModel({ header, records })
 }
 
+function quadraticSpline(): AcDbAcisSabToken[] {
+  return [
+    { tag: AcDbAcisSabTag.EntityType, value: 'exact_int_cur' },
+    { tag: AcDbAcisSabTag.Int, value: 20900 },
+    { tag: AcDbAcisSabTag.Enum, value: 0 },
+    { tag: AcDbAcisSabTag.EntityType, value: 'nubs' },
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    { tag: AcDbAcisSabTag.Enum, value: 0 },
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    double(0),
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    double(1),
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    ...[0, 0, 0, 2, -2, 0, 4, 0, 0].map(double),
+    { tag: AcDbAcisSabTag.SubtypeEnd, value: 1 }
+  ]
+}
+
 describe('ACIS face tessellation', () => {
+  it('evaluates a trimmed spline edge instead of joining its control points', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [1, -0.75, 0],
+          [3, -0.75, 0],
+          [3, 4, 0],
+          [1, 4, 0]
+        ],
+        quadraticSpline(),
+        [0.25, 0.75]
+      ),
+      { segments: 8 }
+    )
+
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+    const points = mesh.triangles[0]!.positions
+    expect(
+      points.some(
+        point => Math.abs(point[0] - 2) < 1e-8 && Math.abs(point[1] + 1) < 1e-8
+      )
+    ).toBe(true)
+    expect(points.some(point => point[1] < -1.01)).toBe(false)
+  })
+
+  it('preserves fallback when spline trims or knots are invalid', () => {
+    const points = [
+      [1, -0.75, 0],
+      [3, -0.75, 0],
+      [3, 4, 0],
+      [1, 4, 0]
+    ] as const
+    const invalid = quadraticSpline()
+    invalid[9] = { tag: AcDbAcisSabTag.Int, value: 0 }
+    for (const [tokens, bounds] of [
+      [quadraticSpline(), undefined],
+      [quadraticSpline(), [-1, 1] as const],
+      [invalid, [0.25, 0.75] as const]
+    ] as const) {
+      const mesh = acdbTessellateAcisGeometry(
+        concavePlaneModel('intcurve-curve', points, tokens, bounds)
+      )
+      expect(mesh.triangles).toHaveLength(0)
+      expect(mesh.diagnostics).toContainEqual(
+        expect.stringContaining('invalid plane boundary loop')
+      )
+    }
+  })
+
+  it('orients a spline to the edge vertices before applying coedge sense', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [3, -0.75, 0],
+          [1, -0.75, 0],
+          [1, 4, 0],
+          [3, 4, 0]
+        ],
+        quadraticSpline(),
+        [0.25, 0.75]
+      ),
+      { segments: 8 }
+    )
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+  })
+
+  it('evaluates ACIS reversed-edge spline params via C(-t)', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [3, -0.75, 0],
+          [1, -0.75, 0],
+          [1, 4, 0],
+          [3, 4, 0]
+        ],
+        quadraticSpline(),
+        [-0.75, -0.25]
+      ),
+      { segments: 8 }
+    )
+
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+    const points = mesh.triangles[0]!.positions
+    expect(
+      points.some(
+        point => Math.abs(point[0] - 2) < 1e-8 && Math.abs(point[1] + 1) < 1e-8
+      )
+    ).toBe(true)
+  })
+
+  it('accepts a complete endpoint knot vector', () => {
+    const spline = quadraticSpline()
+    spline[8] = { tag: AcDbAcisSabTag.Int, value: 3 }
+    spline[10] = { tag: AcDbAcisSabTag.Int, value: 3 }
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [1, -0.75, 0],
+          [3, -0.75, 0],
+          [3, 4, 0],
+          [1, 4, 0]
+        ],
+        spline,
+        [0.25, 0.75]
+      ),
+      { segments: 8 }
+    )
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+  })
+
+  it('does not fill a spline boundary that leaves its face plane', () => {
+    const spline = quadraticSpline()
+    spline[16] = double(1)
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [0, 0, 0],
+          [4, 0, 0],
+          [4, 4, 0],
+          [0, 4, 0]
+        ],
+        spline,
+        [0, 1]
+      ),
+      { segments: 8 }
+    )
+    expect(mesh.triangles).toHaveLength(0)
+    expect(mesh.diagnostics.length).toBeGreaterThan(0)
+  })
+
   it('does not fill a face whose boundary curve is unsupported', () => {
     const mesh = acdbTessellateAcisGeometry(
       concavePlaneModel('unsupported-curve')
