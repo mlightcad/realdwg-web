@@ -749,7 +749,7 @@ export class AcDbEntityConverter {
             bulge: vertex.bulge
           })
         })
-        dbEntity.add(polyline)
+        dbEntity.add(polyline, flag)
       } else {
         const edgePath = path as DwgEdgeBoundaryPath<DwgBoundaryPathEdge>
         const edges: AcGeBoundaryEdgeType[] = []
@@ -812,7 +812,7 @@ export class AcDbEntityConverter {
         // (disconnected edge scraps in one path) must not be concatenated
         // into a single fillable loop — that invents huge bogus fills.
         for (const loop of AcGeLoop2d.assembleHatchBoundaryLoops(edges)) {
-          dbEntity.add(loop)
+          dbEntity.add(loop, flag)
         }
       }
     })
