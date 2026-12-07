@@ -263,6 +263,11 @@ export class AcDbHatch extends AcDbEntity {
    * Parallel to {@link _geo}.loops — one entry per path, possibly empty.
    */
   private _pathSourceIds: AcDbObjectId[][]
+  /**
+   * DXF group 92 boundary-path flags, parallel to {@link _geo}.loops.
+   * `undefined` means the loop was created in memory and has no stored flag.
+   */
+  private _loopFlags: Array<number | undefined>
   /** Optional background color for hatch patterns. */
   private _backgroundColor?: AcCmColor
   /** Whether the background color was assigned explicitly instead of coming from HPBACKGROUNDCOLOR. */
@@ -354,6 +359,7 @@ export class AcDbHatch extends AcDbEntity {
     this._associative = false
     this._associativeSet = false
     this._pathSourceIds = []
+    this._loopFlags = []
     this._backgroundColor = undefined
     this._backgroundColorSet = false
     this._patternDouble = false
@@ -620,7 +626,9 @@ export class AcDbHatch extends AcDbEntity {
   /**
    * Island style (DXF code 75). Applied when the hatch is drawn: `Normal`
    * fills by odd parity, `Outer` fills the outermost area only and `Ignore`
-   * fills through every island. Changing it re-evaluates the filled areas.
+   * fills through unmarked islands. Loops flagged External, Textbox or
+   * Outermost stay in the boundary and keep odd parity with each other.
+   * Changing the style re-evaluates the fill.
    */
   get hatchStyle() {
     return this._hatchStyle
@@ -1286,13 +1294,16 @@ export class AcDbHatch extends AcDbEntity {
   }
 
   /**
-   * Append one loop to loops of this area. If it is the first loop added, it is the outter loop.
+   * Append one loop to loops of this area. If it is the first loop added, it is the outer loop.
    * Otherwise, it is an inner loop.
    * @param loop Input the loop to append
+   * @param boundaryPathTypeFlag DXF group 92 bits for this path. Omit for
+   * loops created in memory (they are unmarked islands).
    */
-  add(loop: AcGeLoop2dType) {
+  add(loop: AcGeLoop2dType, boundaryPathTypeFlag?: number) {
     this._geo.add(loop)
     this._pathSourceIds.push([])
+    this._loopFlags.push(boundaryPathTypeFlag)
     this.invalidateAreasFromLoopsCache()
   }
 
@@ -1302,6 +1313,7 @@ export class AcDbHatch extends AcDbEntity {
   clearLoops() {
     this._geo.clear()
     this._pathSourceIds = []
+    this._loopFlags = []
     this.invalidateAreasFromLoopsCache()
     this.notifyAssociationIndex()
   }
@@ -1312,14 +1324,17 @@ export class AcDbHatch extends AcDbEntity {
    */
   setLoops(
     loops: ReadonlyArray<AcGeLoop2dType>,
-    pathSourceIds?: ReadonlyArray<ReadonlyArray<AcDbObjectId>>
+    pathSourceIds?: ReadonlyArray<ReadonlyArray<AcDbObjectId>>,
+    boundaryPathTypeFlags?: ReadonlyArray<number | undefined>
   ) {
     this._geo.clear()
     this._pathSourceIds = []
+    this._loopFlags = []
     loops.forEach((loop, index) => {
       this._geo.add(loop)
       const sources = pathSourceIds?.[index] ?? []
       this._pathSourceIds.push(sources.filter(id => !!id).map(id => String(id)))
+      this._loopFlags.push(boundaryPathTypeFlags?.[index])
     })
     this.invalidateAreasFromLoopsCache()
     this.notifyAssociationIndex()
@@ -1341,6 +1356,7 @@ export class AcDbHatch extends AcDbEntity {
 
     const rebuiltLoops: AcGeLoop2dType[] = []
     const rebuiltSources: AcDbObjectId[][] = []
+    const rebuiltFlags: Array<number | undefined> = []
 
     for (let i = 0; i < this._pathSourceIds.length; i++) {
       const sourceIds = this._pathSourceIds[i] ?? []
@@ -1350,6 +1366,7 @@ export class AcDbHatch extends AcDbEntity {
         if (existing) {
           rebuiltLoops.push(existing.clone())
           rebuiltSources.push([])
+          rebuiltFlags.push(this._loopFlags[i])
         }
         continue
       }
@@ -1370,6 +1387,7 @@ export class AcDbHatch extends AcDbEntity {
         if (existing) {
           rebuiltLoops.push(existing.clone())
           rebuiltSources.push([])
+          rebuiltFlags.push(this._loopFlags[i])
         }
         continue
       }
@@ -1380,20 +1398,24 @@ export class AcDbHatch extends AcDbEntity {
         if (existing) {
           rebuiltLoops.push(existing.clone())
           rebuiltSources.push(resolvedIds)
+          rebuiltFlags.push(this._loopFlags[i])
         }
         continue
       }
       rebuiltLoops.push(loop)
       rebuiltSources.push(resolvedIds)
+      rebuiltFlags.push(this._loopFlags[i])
     }
 
     if (rebuiltLoops.length === 0) return false
 
     this._geo.clear()
     this._pathSourceIds = []
+    this._loopFlags = []
     rebuiltLoops.forEach((loop, index) => {
       this._geo.add(loop)
       this._pathSourceIds.push(rebuiltSources[index] ?? [])
+      this._loopFlags.push(rebuiltFlags[index])
     })
     if (!this.hasAnyPathSourceIds()) {
       this._associative = false
@@ -1410,9 +1432,7 @@ export class AcDbHatch extends AcDbEntity {
   override translateClonedReferences(idMap: AcDbIdMapping): void {
     super.translateClonedReferences(idMap)
     this._pathSourceIds = this._pathSourceIds.map(sources =>
-      sources
-        .map(id => idMap.translateId(id) ?? '')
-        .filter(id => id.length > 0)
+      sources.map(id => idMap.translateId(id) ?? '').filter(id => id.length > 0)
     )
     if (!this.hasAnyPathSourceIds() && this._associative) {
       this._associative = false
@@ -1468,14 +1488,46 @@ export class AcDbHatch extends AcDbEntity {
     return true
   }
 
+  /**
+   * True when DXF group 92 marks the loop as a boundary contour.
+   *
+   * External (1), Textbox (8) and Outermost (16) are stored contours.
+   * Polyline (2) and Derived (4) do not, by themselves, stop Ignore style
+   * from treating the loop as an island.
+   */
+  private isExplicitBoundaryFlag(flag: number | undefined): boolean {
+    return typeof flag === 'number' && (flag & 0x19) !== 0
+  }
+
+  /**
+   * Group 92 written for one loop. Stored flags round-trip; in-memory loops
+   * keep the previous default (polyline bit, or External on the first
+   * edge path).
+   */
+  private boundaryPathTypeFlagForExport(
+    index: number,
+    loop: AcGeLoop2dType
+  ): number {
+    const stored = this._loopFlags[index]
+    if (loop instanceof AcGePolyline2d) {
+      return (stored ?? 0) | 2
+    }
+    if (stored != null) return stored
+    return index === 0 ? 1 : 0
+  }
+
   private buildAreasFromLoops() {
     if (this._areasFromLoopsCache != null) {
       return this._areasFromLoopsCache
     }
 
-    const loops = this._geo.loops.filter(loop =>
-      this.isFillableBoundaryLoop(loop)
-    )
+    const indexed = this._geo.loops
+      .map((loop, index) => ({
+        loop,
+        flag: this._loopFlags[index]
+      }))
+      .filter(entry => this.isFillableBoundaryLoop(entry.loop))
+    const loops = indexed.map(entry => entry.loop)
     if (loops.length === 0) {
       this._areasFromLoopsCache = []
       return this._areasFromLoopsCache
@@ -1496,27 +1548,33 @@ export class AcDbHatch extends AcDbEntity {
     const hierarchy = fillable.buildHierarchy()
     const areas: AcGeArea2d[] = []
     // AutoCAD keeps every detected loop and applies the island style when
-    // drawing (DXF code 75), so editing the style of an existing hatch
-    // changes its fill. Normal: odd parity. Outer: outermost area only (the
-    // first island tier are holes, deeper loops are skipped). Ignore: outer
-    // boundaries only, islands are filled through.
+    // drawing (DXF code 75). Normal: odd parity. Outer: outermost area only
+    // (the first island tier are holes, deeper loops are skipped). Ignore:
+    // unmarked islands are filled through. A loop whose group-92 flag has
+    // External, Textbox or Outermost set is a stored contour, not an island.
+    // Those contours keep odd parity with each other, so a counter stays open
+    // and a contour nested inside that counter is filled again. Dropping them
+    // paints solid glyph hatches shut.
     const style = this._hatchStyle
+    const keepAsBoundary = (index: number) =>
+      style !== AcDbHatchStyle.Ignore ||
+      this.isExplicitBoundaryFlag(indexed[index]?.flag)
 
     const visit = (node: AcGeIndexNode, depth: number) => {
       if (node.index >= 0 && depth % 2 === 0) {
         const area = new AcGeArea2d()
         area.add(loops[node.index])
-        if (style !== AcDbHatchStyle.Ignore) {
-          node.children.forEach(child => {
-            if (child.index >= 0) {
-              area.add(loops[child.index])
-            }
-          })
-        }
+        node.children.forEach(child => {
+          if (child.index < 0 || !keepAsBoundary(child.index)) return
+          area.add(loops[child.index])
+        })
         areas.push(area)
       }
-      if (style === AcDbHatchStyle.Normal) {
-        node.children.forEach(child => visit(child, depth + 1))
+      if (style === AcDbHatchStyle.Normal || style === AcDbHatchStyle.Ignore) {
+        node.children.forEach(child => {
+          if (child.index < 0 || !keepAsBoundary(child.index)) return
+          visit(child, depth + 1)
+        })
       }
     }
 
@@ -1910,16 +1968,13 @@ export class AcDbHatch extends AcDbEntity {
     this.invalidateAreasFromLoopsCache()
     return this
   }
+
   /**
    * Local stretch: move selected stretch points via grip editing.
    */
-  override subMoveStretchPointsAt(
-    indices: number[],
-    offset: AcGeVector3dLike
-  ) {
+  override subMoveStretchPointsAt(indices: number[], offset: AcGeVector3dLike) {
     return acdbMoveStretchPointsViaGrips(this, indices, offset)
   }
-
 
   /**
    * Collects editable grip points from hatch boundary loops.
@@ -2754,13 +2809,12 @@ export class AcDbHatch extends AcDbEntity {
     filer.writeInt16(71, this.getEffectiveAssociative() ? 1 : 0)
     filer.writeInt16(91, loops.length)
     loops.forEach((loop, index) => {
-      const isExternal = index === 0
       const pathSources = this._pathSourceIds[index] ?? []
 
       if (loop instanceof AcGePolyline2d) {
         const vertices = loop.vertices
         const hasBulge = vertices.some(vertex => (vertex.bulge ?? 0) !== 0)
-        const boundaryFlag = 2
+        const boundaryFlag = this.boundaryPathTypeFlagForExport(index, loop)
 
         filer.writeInt16(92, boundaryFlag)
         filer.writeInt16(72, hasBulge ? 1 : 0)
@@ -2777,7 +2831,7 @@ export class AcDbHatch extends AcDbEntity {
       }
 
       if (loop instanceof AcGeLoop2d) {
-        const boundaryFlag = isExternal ? 1 : 0
+        const boundaryFlag = this.boundaryPathTypeFlagForExport(index, loop)
         filer.writeInt16(92, boundaryFlag)
         filer.writeInt16(93, loop.numberOfEdges)
 
@@ -3030,7 +3084,7 @@ export class AcDbHatch extends AcDbEntity {
           bulge: vertex.bulge ?? 0
         })
       })
-      this.add(polyline)
+      this.add(polyline, boundaryFlag)
       pendingVertices = []
     }
 
@@ -3106,7 +3160,7 @@ export class AcDbHatch extends AcDbEntity {
       // One hatch boundary path is one closed cycle. Drop open associative
       // debris instead of concatenating disconnected edges into one fill.
       for (const loop of AcGeLoop2d.assembleHatchBoundaryLoops(geoEdges)) {
-        this.add(loop)
+        this.add(loop, boundaryFlag)
       }
       void built
       edges = []
