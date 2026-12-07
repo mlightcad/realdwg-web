@@ -1,5 +1,3 @@
-import { AcGeNurbsCurve } from '@mlightcad/geometry-engine'
-
 import type { AcDbAcisModel, AcDbAcisNode } from './AcDbAcisEntities.js'
 import type {
   AcDbAcisConeParams,
@@ -15,7 +13,8 @@ import type {
 import {
   acdbAcisEdgeParamBounds,
   acdbExtractAcisGeometry,
-  acdbSampleAcisEllipseArc
+  acdbSampleAcisEllipseArc,
+  acdbSampleAcisIntcurveSpline
 } from './AcDbAcisGeometry.js'
 import { AcDbAcisSabTag } from './AcDbAcisSab.js'
 
@@ -96,39 +95,14 @@ function sampleEdge(
     edge.end
   ) {
     const bounds = acdbAcisEdgeParamBounds(edgeNode)
-    const { degree, knots } = edge.curve.spline
-    const points = edge.curve.controlPoints
-    if (
-      !bounds ||
-      !Number.isFinite(bounds[0]) ||
-      !Number.isFinite(bounds[1]) ||
-      bounds[0] >= bounds[1] ||
-      bounds[0] < knots[degree]! ||
-      bounds[1] > knots[points.length]!
+    if (!bounds) return null
+    const result = acdbSampleAcisIntcurveSpline(
+      edge.curve,
+      bounds[0],
+      bounds[1],
+      segments
     )
-      return null
-    const curve = new AcGeNurbsCurve(
-      degree,
-      [...knots],
-      points.map(point => ({ x: point[0], y: point[1], z: point[2] }))
-    )
-    const result: AcDbAcisVec3[] = []
-    for (let i = 0; i <= segments; i++) {
-      const point = curve.point(
-        bounds[0] + ((bounds[1] - bounds[0]) * i) / segments
-      )
-      const [x, y, z] = point
-      if (
-        x === undefined ||
-        y === undefined ||
-        z === undefined ||
-        !Number.isFinite(x) ||
-        !Number.isFinite(y) ||
-        !Number.isFinite(z)
-      )
-        return null
-      result.push([x, y, z])
-    }
+    if (!result) return null
     if (
       samePoint(result[0]!, edge.start) &&
       samePoint(result[result.length - 1]!, edge.end)

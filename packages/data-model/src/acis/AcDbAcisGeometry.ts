@@ -15,6 +15,8 @@
 //     and empirically cross-checked vs corpus records + an annotated .sat. There
 //     is no automated runtime oracle (ezdxf has no Ellipse/Cone/Torus types).
 
+import { AcGeNurbsCurve } from '@mlightcad/geometry-engine'
+
 import type { AcDbAcisModel, AcDbAcisNode } from './AcDbAcisEntities.js'
 import type { AcDbAcisSabToken, AcDbAcisSabVector } from './AcDbAcisSab.js'
 import { AcDbAcisSabTag } from './AcDbAcisSab.js'
@@ -721,6 +723,80 @@ export function acdbSampleAcisEllipseArc(
         ),
       ),
     )
+  }
+  return out
+}
+
+/**
+ * Sample a supported non-rational intcurve spline over an edge parameter interval.
+ *
+ * ACIS reversed edges store `[t0, t1]` on `E(t) = C(-t)`, so intervals such as
+ * `[-b, -a]` are remapped onto the underlying NURBS domain before evaluation.
+ *
+ * @param params - Parsed intcurve parameters with validated spline data.
+ * @param t0 - Edge start parameter.
+ * @param t1 - Edge end parameter (`t0 < t1`).
+ * @param samples - Number of interior segments (≥1).
+ * @returns Sampled points including both endpoints, or `null` when unsupported.
+ */
+export function acdbSampleAcisIntcurveSpline(
+  params: AcDbAcisIntCurveParams,
+  t0: number,
+  t1: number,
+  samples: number,
+): AcDbAcisVec3[] | null {
+  const spline = params.spline
+  if (
+    spline === undefined ||
+    !Number.isFinite(t0) ||
+    !Number.isFinite(t1) ||
+    t0 >= t1
+  ) {
+    return null
+  }
+
+  const { degree, knots } = spline
+  const controlPoints = params.controlPoints
+  const lo = knots[degree]
+  const hi = knots[controlPoints.length]
+  if (
+    lo === undefined ||
+    hi === undefined ||
+    controlPoints.length < degree + 1
+  ) {
+    return null
+  }
+
+  // Forward edges evaluate C(t) on [t0, t1]. Reversed edges evaluate C(-t).
+  let mapParam: ((t: number) => number) | null = null
+  if (t0 >= lo && t1 <= hi) {
+    mapParam = t => t
+  } else if (-t1 >= lo && -t0 <= hi) {
+    mapParam = t => -t
+  }
+  if (mapParam === null) return null
+
+  const curve = new AcGeNurbsCurve(
+    degree,
+    [...knots],
+    controlPoints.map(point => ({ x: point[0], y: point[1], z: point[2] })),
+  )
+  const steps = Math.max(1, samples)
+  const out: AcDbAcisVec3[] = []
+  for (let i = 0; i <= steps; i++) {
+    const point = curve.point(mapParam(t0 + ((t1 - t0) * i) / steps))
+    const [x, y, z] = point
+    if (
+      x === undefined ||
+      y === undefined ||
+      z === undefined ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(z)
+    ) {
+      return null
+    }
+    out.push([x, y, z])
   }
   return out
 }

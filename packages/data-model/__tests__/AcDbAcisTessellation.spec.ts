@@ -443,6 +443,32 @@ describe('ACIS face tessellation', () => {
     expect(mesh.triangles).toHaveLength(1)
   })
 
+  it('evaluates ACIS reversed-edge spline params via C(-t)', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [3, -0.75, 0],
+          [1, -0.75, 0],
+          [1, 4, 0],
+          [3, 4, 0]
+        ],
+        quadraticSpline(),
+        [-0.75, -0.25]
+      ),
+      { segments: 8 }
+    )
+
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+    const points = mesh.triangles[0]!.positions
+    expect(
+      points.some(
+        point => Math.abs(point[0] - 2) < 1e-8 && Math.abs(point[1] + 1) < 1e-8
+      )
+    ).toBe(true)
+  })
+
   it('accepts a complete endpoint knot vector', () => {
     const spline = quadraticSpline()
     spline[8] = { tag: AcDbAcisSabTag.Int, value: 3 }

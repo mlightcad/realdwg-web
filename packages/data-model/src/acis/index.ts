@@ -32,6 +32,7 @@ export {
   acdbAcisParseSurfaceParams,
   acdbExtractAcisGeometry,
   acdbSampleAcisEllipseArc,
+  acdbSampleAcisIntcurveSpline,
   acdbSampleAcisSphereWireframe,
 } from './AcDbAcisGeometry.js'
 export { acdbTessellateAcisGeometry } from './AcDbAcisTessellation.js'
