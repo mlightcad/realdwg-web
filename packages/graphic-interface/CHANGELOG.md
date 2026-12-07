@@ -1,5 +1,14 @@
 # @mlightcad/graphic-interface
 
+## 3.16.17
+
+### Patch Changes
+
+- feat: exports SAB-only 3DSOLID and REGION modeler geometry to DXF R2013+, tessellates trimmed ACIS spline edges on planar faces, and keeps Ignore-style hatch contours open by storing DXF group 92 so External/Textbox/Outermost loops remain boundaries. Hatch spline tessellation seeds at unique knots with a shared point budget so logo letter corners stay square without per-span vertex blow-up
+- Updated dependencies
+  - @mlightcad/common@1.16.17
+  - @mlightcad/geometry-engine@3.16.17
+
 ## 3.16.16
 
 ### Patch Changes
