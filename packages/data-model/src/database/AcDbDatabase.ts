@@ -73,6 +73,7 @@ import { AcDbAssocManager } from '../object/assoc/AcDbAssocManager.js'
 import { AcDbGroup } from '../object/AcDbGroup.js'
 import { AcDbLayerFilter } from '../object/AcDbLayerFilter.js'
 import { AcDbLayerIndex } from '../object/AcDbLayerIndex.js'
+import { AcDbSpatialFilter } from '../object/AcDbSpatialFilter.js'
 import { AcDbMLeaderStyle } from '../object/AcDbMLeaderStyle.js'
 import { AcDbMlineStyle } from '../object/AcDbMlineStyle.js'
 import { AcDbVisualStyle } from '../object/AcDbVisualStyle.js'
@@ -578,6 +579,7 @@ export class AcDbDatabase extends AcDbObject {
     readonly imageDefinition: AcDbDictionary<AcDbRasterImageDef>
     readonly layerFilter: AcDbDictionary<AcDbLayerFilter>
     readonly layerIndex: AcDbDictionary<AcDbLayerIndex>
+    readonly spatialFilter: AcDbDictionary<AcDbSpatialFilter>
     readonly layout: AcDbLayoutDictionary
     readonly mleaderStyle: AcDbDictionary<AcDbMLeaderStyle>
     readonly mlineStyle: AcDbDictionary<AcDbMlineStyle>
@@ -774,6 +776,7 @@ export class AcDbDatabase extends AcDbObject {
       imageDefinition: new AcDbDictionary(this),
       layerFilter: new AcDbDictionary(this),
       layerIndex: new AcDbDictionary(this),
+      spatialFilter: new AcDbDictionary(this),
       layout: new AcDbLayoutDictionary(this),
       mleaderStyle: new AcDbDictionary(this),
       mlineStyle: new AcDbDictionary(this),
@@ -1019,6 +1022,7 @@ export class AcDbDatabase extends AcDbObject {
       this.objects.imageDefinition,
       this.objects.layerFilter,
       this.objects.layerIndex,
+      this.objects.spatialFilter,
       this.objects.layout,
       this.objects.mleaderStyle,
       this.objects.mlineStyle,
@@ -1419,6 +1423,7 @@ export class AcDbDatabase extends AcDbObject {
       this._objects.imageDefinition,
       this._objects.layerFilter,
       this._objects.layerIndex,
+      this._objects.spatialFilter,
       this._objects.layout,
       this._objects.mleaderStyle,
       this._objects.mlineStyle,
@@ -4425,6 +4430,9 @@ export class AcDbDatabase extends AcDbObject {
     for (const [, layerIndex] of this.objects.layerIndex.entries()) {
       visit(layerIndex)
     }
+    for (const [, spatialFilter] of this.objects.spatialFilter.entries()) {
+      visit(spatialFilter)
+    }
     // Preserved records owned by an entity or object rather than a
     // dictionary (e.g. IMAGEDEF_REACTOR, associative-framework records) —
     // kept while their owner exists. Repeated until stable so a record that
@@ -4920,6 +4928,7 @@ export class AcDbDatabase extends AcDbObject {
     this._objects.imageDefinition.removeAll()
     this._objects.layerFilter.removeAll()
     this._objects.layerIndex.removeAll()
+    this._objects.spatialFilter.removeAll()
     this._objects.mleaderStyle.removeAll()
     this._objects.mlineStyle.removeAll()
     this._objects.visualStyle.removeAll()

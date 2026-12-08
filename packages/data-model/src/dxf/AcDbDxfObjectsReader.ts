@@ -16,6 +16,7 @@ import { AcDbGroup } from '../object/AcDbGroup.js'
 import { AcDbHatchScaleContextData } from '../object/AcDbHatchScaleContextData.js'
 import { AcDbLayerFilter } from '../object/AcDbLayerFilter.js'
 import { AcDbLayerIndex } from '../object/AcDbLayerIndex.js'
+import { AcDbSpatialFilter } from '../object/AcDbSpatialFilter.js'
 import { AcDbLeaderObjectContextData } from '../object/AcDbLeaderObjectContextData.js'
 import { AcDbMLeaderObjectContextData } from '../object/AcDbMLeaderObjectContextData.js'
 import { AcDbMLeaderStyle } from '../object/AcDbMLeaderStyle.js'
@@ -141,6 +142,12 @@ export class AcDbDxfObjectsReader {
         const index = new AcDbLayerIndex()
         index.dxfIn(filer)
         this._db.objects.layerIndex.setAt(index.objectId, index)
+        break
+      }
+      case 'SPATIAL_FILTER': {
+        const filter = new AcDbSpatialFilter()
+        filter.dxfIn(filer)
+        this._db.objects.spatialFilter.setAt(filter.objectId, filter)
         break
       }
       case 'MLEADERSTYLE': {
@@ -571,6 +578,7 @@ export class AcDbDxfObjectsReader {
     for (const [, o] of this._db.objects.visualStyle.entries()) add(o)
     for (const [, o] of this._db.objects.layerFilter.entries()) add(o)
     for (const [, o] of this._db.objects.layerIndex.entries()) add(o)
+    for (const [, o] of this._db.objects.spatialFilter.entries()) add(o)
     for (const [, o] of this._db.objects.xrecord.entries()) add(o)
     for (const [, o] of this._db.objects.scale.entries()) add(o)
     for (const [, o] of this._db.objects.dictionaryVar.entries()) add(o)

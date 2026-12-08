@@ -804,6 +804,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     this.processImageDefs(model, db)
     this.processLayerFilters(model, db)
     this.processLayerIndexes(model, db)
+    this.processSpatialFilters(model, db)
     this.processLayerFilterTree(model, db)
     this.processMLeaderStyles(model, db)
     // Assoc objects must be resident before dictionaries are materialized so
@@ -1148,6 +1149,18 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     layerFilters.forEach(filter => {
       const dbFilter = objectConverter.convertLayerFilter(filter)
       layerFilterDict.setAt(dbFilter.objectId, dbFilter)
+    })
+  }
+
+  private processSpatialFilters(model: DwgDatabase, db: AcDbDatabase) {
+    const spatialFilters = model.objects.SPATIAL_FILTER
+    if (!spatialFilters?.length) return
+
+    const spatialFilterDict = db.objects.spatialFilter
+    const objectConverter = new AcDbObjectConverter()
+    spatialFilters.forEach(filter => {
+      const dbFilter = objectConverter.convertSpatialFilter(filter)
+      spatialFilterDict.setAt(dbFilter.objectId, dbFilter)
     })
   }
 

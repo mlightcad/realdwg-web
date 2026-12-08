@@ -124,7 +124,7 @@ const pairs = [
   ['SORTENTSTABLE', ['src/object/AcDbSortentsTable.ts', object], null],
   ['LAYER_FILTER', ['src/object/AcDbLayerFilter.ts', object], `${DXF_JSON}/objects/layer_filter/parser.ts`],
   ['LAYER_INDEX', ['src/object/AcDbLayerIndex.ts', index, object], `${DXF_JSON}/objects/layer_index/parser.ts`],
-  ['SPATIAL_FILTER', ['src/object/AcDbFilter.ts', object], `${DXF_JSON}/objects/spatial_filter/parser.ts`]
+  ['SPATIAL_FILTER', ['src/object/AcDbSpatialFilter.ts', object], `${DXF_JSON}/objects/spatial_filter/parser.ts`]
 ]
 
 const report = []
