@@ -16,7 +16,6 @@ import { AcDbGroup } from '../object/AcDbGroup.js'
 import { AcDbHatchScaleContextData } from '../object/AcDbHatchScaleContextData.js'
 import { AcDbLayerFilter } from '../object/AcDbLayerFilter.js'
 import { AcDbLayerIndex } from '../object/AcDbLayerIndex.js'
-import { AcDbSpatialFilter } from '../object/AcDbSpatialFilter.js'
 import { AcDbLeaderObjectContextData } from '../object/AcDbLeaderObjectContextData.js'
 import { AcDbMLeaderObjectContextData } from '../object/AcDbMLeaderObjectContextData.js'
 import { AcDbMLeaderStyle } from '../object/AcDbMLeaderStyle.js'
@@ -27,6 +26,7 @@ import type { AcDbObjectContextData } from '../object/AcDbObjectContextData.js'
 import { AcDbRasterImageDef } from '../object/AcDbRasterImageDef.js'
 import { AcDbScale } from '../object/AcDbScale.js'
 import { AcDbSortentsTable } from '../object/AcDbSortentsTable.js'
+import { AcDbSpatialFilter } from '../object/AcDbSpatialFilter.js'
 import { AcDbTextObjectContextData } from '../object/AcDbTextObjectContextData.js'
 import { AcDbUnknownObject } from '../object/AcDbUnknownObject.js'
 import { AcDbVisualStyle } from '../object/AcDbVisualStyle.js'
@@ -741,8 +741,7 @@ export class AcDbDxfObjectsReader {
           result.ownerObjectId = String(item.value)
           break
         case 100:
-          inDefaultSubclass =
-            String(item.value) === 'AcDbDictionaryWithDefault'
+          inDefaultSubclass = String(item.value) === 'AcDbDictionaryWithDefault'
           break
         case 280:
         case 281:

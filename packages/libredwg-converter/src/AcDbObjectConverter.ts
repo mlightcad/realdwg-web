@@ -7,9 +7,6 @@ import {
   AcDbHatchScaleContextData,
   AcDbLayerFilter,
   AcDbLayerIndex,
-  AcDbSpatialFilter,
-  AcGePoint2d,
-  matrixFrom4x3RowMajor,
   AcDbLeaderObjectContextData,
   AcDbMLeaderObjectContextData,
   AcDbMLeaderStyle,
@@ -18,10 +15,13 @@ import {
   AcDbObject,
   AcDbResultBuffer,
   AcDbScale,
+  AcDbSpatialFilter,
   AcDbTextObjectContextData,
   AcDbXrecord,
+  AcGePoint2d,
   AcGePoint3d,
-  AcGeVector3d
+  AcGeVector3d,
+  matrixFrom4x3RowMajor
 } from '@mlightcad/data-model'
 import {
   DwgCommonObject,
