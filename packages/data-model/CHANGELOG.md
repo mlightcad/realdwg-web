@@ -1,5 +1,16 @@
 # @mlightcad/data-model
 
+## 1.16.18
+
+### Patch Changes
+
+- feat: adds AcDbSpatialFilter for AutoCAD XCLIP on block references, with DXF round-trip, INSERT clip userdata helpers, and LibreDWG conversion so clipped inserts can honor spatial filter boundaries at draw time
+- Updated dependencies
+  - @mlightcad/common@1.16.18
+  - @mlightcad/emf-converter@1.16.18
+  - @mlightcad/geometry-engine@3.16.18
+  - @mlightcad/graphic-interface@3.16.18
+
 ## 1.16.17
 
 ### Patch Changes

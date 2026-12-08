@@ -1,5 +1,11 @@
 # @mlightcad/emf-converter
 
+## 1.16.18
+
+### Patch Changes
+
+- feat: adds AcDbSpatialFilter for AutoCAD XCLIP on block references, with DXF round-trip, INSERT clip userdata helpers, and LibreDWG conversion so clipped inserts can honor spatial filter boundaries at draw time
+
 ## 1.16.17
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @mlightcad/realdwg-web-example
 
+## 0.16.18
+
+### Patch Changes
+
+- feat: adds AcDbSpatialFilter for AutoCAD XCLIP on block references, with DXF round-trip, INSERT clip userdata helpers, and LibreDWG conversion so clipped inserts can honor spatial filter boundaries at draw time
+- Updated dependencies
+  - @mlightcad/data-model@1.16.18
+  - @mlightcad/libredwg-converter@3.16.18
+
 ## 0.16.17
 
 ### Patch Changes
