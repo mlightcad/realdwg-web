@@ -1,5 +1,13 @@
 # @mlightcad/geometry-engine
 
+## 3.16.19
+
+### Patch Changes
+
+- feat: switches OLE metafile rasterization to the upstream emf-converter/lite path so embedded EMF/OLE content renders through the shared lite converter instead of a local approach, with worker and Vite wiring updated for the new dependency
+- Updated dependencies
+  - @mlightcad/common@1.16.19
+
 ## 3.16.18
 
 ### Patch Changes
