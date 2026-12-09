@@ -271,6 +271,60 @@ function conePatchModel(axisLength = 1, topRadius = 1) {
   return acdbBuildAcisModel({ header, records })
 }
 
+function rotationalSplinePatchModel(topRadius = 1, subtype = 'straight') {
+  const model = conePatchModel(1, topRadius)
+  const records = model.nodes.map(node => node.record)
+  records[1] = record('spline-surface', [
+    { tag: AcDbAcisSabTag.SubtypeStart, value: 1 },
+    { tag: AcDbAcisSabTag.EntityType, value: 'rot_spl_sur' },
+    { tag: AcDbAcisSabTag.Int, value: 20900 },
+    { tag: AcDbAcisSabTag.EntityType, value: subtype },
+    vector(AcDbAcisSabTag.LocationVec, [1, 0, 0]),
+    vector(AcDbAcisSabTag.DirectionVec, [0, 0, 1]),
+    boolean(false),
+    boolean(false),
+    vector(AcDbAcisSabTag.LocationVec, [0, 0, 0]),
+    vector(AcDbAcisSabTag.DirectionVec, [0, 0, 1]),
+    { tag: AcDbAcisSabTag.SubtypeEnd, value: 1 }
+  ])
+  return acdbBuildAcisModel({ header, records })
+}
+
+function rotationalSplineFullTurnModel() {
+  const model = rotationalSplinePatchModel()
+  const records = model.nodes.map(node => node.record)
+  const face = model.nodesOfType('face')[0]!
+  const loop = face.refs.find(ref => ref?.type === 'loop')!
+  const first = loop.refs.find(ref => ref?.type === 'coedge')!
+  const second = first.refs.find(ref => ref?.type === 'coedge')!
+  const third = second.refs.find(ref => ref?.type === 'coedge')!
+  const fourth = third.refs.find(ref => ref?.type === 'coedge')!
+  for (const coedge of [first, third]) {
+    const edge = coedge.refs.find(ref => ref?.type === 'edge')!
+    records[edge.index] = {
+      ...edge.record,
+      tokens: edge.record.tokens.map(token =>
+        token.tag === AcDbAcisSabTag.Double && token.value === Math.PI / 2
+          ? double(Math.PI * 2)
+          : token
+      )
+    }
+  }
+  const oldSeam = second.refs.find(ref => ref?.type === 'edge')!
+  const seam = fourth.refs.find(ref => ref?.type === 'edge')!
+  records[second.index] = {
+    ...second.record,
+    tokens: second.record.tokens.map(token =>
+      token.tag === AcDbAcisSabTag.Pointer && token.value === oldSeam.index
+        ? pointer(seam.index)
+        : token.tag === AcDbAcisSabTag.BoolTrue
+          ? boolean(false)
+          : token
+    )
+  }
+  return acdbBuildAcisModel({ header, records })
+}
+
 function concavePlaneModel(
   firstCurveType = 'straight-curve',
   points: readonly (readonly [number, number, number])[] = [
@@ -592,6 +646,45 @@ describe('ACIS face tessellation', () => {
     expect(mesh.diagnostics).toEqual([])
     expect(mesh.triangles).toHaveLength(1)
     expect(mesh.triangles[0]!.triangles).toHaveLength(48)
+  })
+
+  it('tessellates a straight-generator rotational spline within its trim', () => {
+    const mesh = acdbTessellateAcisGeometry(rotationalSplinePatchModel(), {
+      segments: 24
+    })
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+    const face = mesh.triangles[0]!
+    expect(face.triangles).toHaveLength(48)
+    for (const [x, y, z] of face.positions) {
+      expect(Math.hypot(x, y)).toBeCloseTo(1)
+      expect(z).toBeGreaterThanOrEqual(0)
+      expect(z).toBeLessThanOrEqual(2)
+      expect(x).toBeGreaterThanOrEqual(-1e-8)
+      expect(y).toBeGreaterThanOrEqual(-1e-8)
+    }
+  })
+
+  it('keeps fallback for a mismatched trim or unsupported rotational generator', () => {
+    for (const model of [
+      rotationalSplinePatchModel(2),
+      rotationalSplinePatchModel(1, 'ellipse')
+    ]) {
+      const mesh = acdbTessellateAcisGeometry(model)
+      expect(mesh.triangles).toHaveLength(0)
+      expect(mesh.diagnostics.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('handles a full revolution with the same seam edge used twice', () => {
+    const mesh = acdbTessellateAcisGeometry(rotationalSplineFullTurnModel(), {
+      segments: 32
+    })
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles[0]!.triangles).toHaveLength(64)
+    for (const [x, y] of mesh.triangles[0]!.positions) {
+      expect(Math.hypot(x, y)).toBeCloseTo(1)
+    }
   })
 
   it('orients conical faces outward even with a scaled axis', () => {
