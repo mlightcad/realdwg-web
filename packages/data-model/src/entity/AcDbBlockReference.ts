@@ -32,6 +32,10 @@ import {
 import { AcDbObjectIterator } from '../misc/AcDbObjectIterator.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { AcDbRenderingCache } from '../misc/AcDbRenderingCache.js'
+import {
+  ACDB_SPATIAL_CLIP_USERDATA,
+  acdbBuildSpatialClipUserData
+} from '../misc/AcDbSpatialFilterUtil.js'
 import { AcDbBlkRefObjectContextData } from '../object/AcDbBlkRefObjectContextData.js'
 import { AcDbDynBlockReference } from '../object/AcDbDynBlockReference.js'
 import { AcDbAssocArrayActionBody } from '../object/assoc/AcDbAssocArrayActionBody.js'
@@ -999,17 +1003,20 @@ export class AcDbBlockReference extends AcDbEntity {
       })
       const matrices = this.getInstanceBlockTransforms()
       if (matrices.length === 1) {
-        return this.attachAnnotationScaleDrawInfo(
-          AcDbRenderingCache.instance.draw(
-            renderer,
-            blockTableRecord,
-            this.resolvedColor,
-            attribs,
-            true,
-            matrices[0],
-            this._normal
+        return this.attachSpatialClip(
+          this.attachAnnotationScaleDrawInfo(
+            AcDbRenderingCache.instance.draw(
+              renderer,
+              blockTableRecord,
+              this.resolvedColor,
+              attribs,
+              true,
+              matrices[0],
+              this._normal
+            ),
+            presentation.annotationScale
           ),
-          presentation.annotationScale
+          renderer
         )
       }
       // MINSERT: one cached block instance per array cell. Attributes belong
@@ -1027,14 +1034,53 @@ export class AcDbBlockReference extends AcDbEntity {
         )
         if (drawn) instances.push(drawn)
       })
-      return this.attachAnnotationScaleDrawInfo(
-        renderer.group(instances),
-        presentation.annotationScale
+      return this.attachSpatialClip(
+        this.attachAnnotationScaleDrawInfo(
+          renderer.group(instances),
+          presentation.annotationScale
+        ),
+        renderer
       )
     } else {
       const block = renderer.group([])
       return block
     }
+  }
+
+  /**
+   * Attaches XCLIP spatial-filter user data (and optional clip-frame geometry)
+   * so the renderer can clip the INSERT to the filter boundary.
+   */
+  private attachSpatialClip(
+    drawable: AcGiEntity | undefined,
+    renderer: AcGiRenderer
+  ) {
+    if (!drawable) return drawable
+    const clip = acdbBuildSpatialClipUserData(this)
+    if (!clip) return drawable
+
+    const userData = (drawable.userData ??= {}) as {
+      [ACDB_SPATIAL_CLIP_USERDATA]?: ReturnType<
+        typeof acdbBuildSpatialClipUserData
+      >
+    }
+    userData[ACDB_SPATIAL_CLIP_USERDATA] = clip
+
+    if (clip.displayBoundary && clip.points.length >= 3) {
+      // Frame geometry is authored in block-local space (same as clip.points)
+      // so the INSERT applyMatrix / matrixWorld places it with the content.
+      const frame = [...clip.points]
+      const first = frame[0]
+      const last = frame[frame.length - 1]
+      if (first.x !== last.x || first.y !== last.y || first.z !== last.z) {
+        frame.push({ ...first })
+      }
+      const frameEntity = renderer.lines(frame)
+      if (frameEntity) {
+        drawable.addChild(frameEntity)
+      }
+    }
+    return drawable
   }
 
   /**

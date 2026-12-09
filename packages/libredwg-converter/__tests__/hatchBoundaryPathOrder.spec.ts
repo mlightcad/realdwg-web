@@ -6,16 +6,12 @@ import {
 } from '@mlightcad/data-model'
 
 /**
- * Mirrors convertHatch's loop-assembly policy: one DWG boundary path must
- * become one loop. When buildFromEdges fragments a nearly-closed path
- * (spline endpoint drift), keep the file edge order.
+ * Mirrors convertHatch's loop-assembly policy via
+ * {@link AcGeLoop2d.assembleHatchBoundaryLoops}.
  */
 function addPathFromEdges(hatch: AcDbHatch, edges: AcGeLine2d[]) {
-  const loops = AcGeLoop2d.buildFromEdges(edges)
-  if (loops.length === 1) {
-    hatch.add(loops[0])
-  } else if (edges.length > 0) {
-    hatch.add(new AcGeLoop2d(edges))
+  for (const loop of AcGeLoop2d.assembleHatchBoundaryLoops(edges)) {
+    hatch.add(loop)
   }
 }
 
@@ -83,5 +79,65 @@ describe('hatch boundary path order (spline endpoint drift)', () => {
       .loops
     expect(loops).toHaveLength(1)
     expect(loops[0].numberOfEdges).toBe(4)
+  })
+
+  it('drops disconnected associative edge scraps instead of one huge fill', () => {
+    // Same topology as hatch 213189 path 5 in 城央尚品…t3.dwg: six short
+    // segments scattered across ~10k units, stored as one boundary path.
+    const edges = [
+      new AcGeLine2d(
+        { x: 302584.555762, y: 125742.919969 },
+        { x: 302584.555762, y: 125542.919969 }
+      ),
+      new AcGeLine2d(
+        { x: 303184.555762, y: 125942.919969 },
+        { x: 302984.555762, y: 125942.919969 }
+      ),
+      new AcGeLine2d(
+        { x: 303584.555762, y: 124342.919969 },
+        { x: 303584.555762, y: 124542.919969 }
+      ),
+      new AcGeLine2d(
+        { x: 315184.555761, y: 124542.919969 },
+        { x: 315184.555761, y: 124342.919969 }
+      ),
+      new AcGeLine2d(
+        { x: 315584.555762, y: 131342.919968 },
+        { x: 315784.555762, y: 131342.919968 }
+      ),
+      new AcGeLine2d(
+        { x: 314984.555762, y: 132342.919967 },
+        { x: 314784.555762, y: 132342.919967 }
+      )
+    ]
+
+    // Old policy (concatenate all edges) invents ~59e6 of bogus fill area.
+    const concatenated = new AcGeLoop2d(edges)
+    const concatPts = concatenated.getPoints(2)
+    let concatArea = 0
+    for (let i = 0; i < concatPts.length; i++) {
+      const p = concatPts[i]
+      const q = concatPts[(i + 1) % concatPts.length]
+      concatArea += p.x * q.y - q.x * p.y
+    }
+    expect(Math.abs(concatArea) / 2).toBeGreaterThan(1e7)
+
+    const hatch = new AcDbHatch()
+    hatch.isSolidFill = true
+    // Valid column boundary (path 0) plus the debris path.
+    addPathFromEdges(hatch, [
+      new AcGeLine2d({ x: 0, y: 0 }, { x: 1000, y: 0 }),
+      new AcGeLine2d({ x: 1000, y: 0 }, { x: 1000, y: 1600 }),
+      new AcGeLine2d({ x: 1000, y: 1600 }, { x: 0, y: 1600 }),
+      new AcGeLine2d({ x: 0, y: 1600 }, { x: 0, y: 0 })
+    ])
+    addPathFromEdges(hatch, edges)
+
+    const loops = (hatch as unknown as { _geo: { loops: AcGeLoop2d[] } })._geo
+      .loops
+    // Debris produces no closed cycle; only the real column loop remains.
+    expect(loops).toHaveLength(1)
+    expect(loops[0].numberOfEdges).toBe(4)
+    expect(hatch.area).toBeCloseTo(1_600_000, 0)
   })
 })

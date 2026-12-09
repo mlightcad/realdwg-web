@@ -1,5 +1,3 @@
-import { AcGeNurbsCurve } from '@mlightcad/geometry-engine'
-
 import type { AcDbAcisModel, AcDbAcisNode } from './AcDbAcisEntities.js'
 import type {
   AcDbAcisConeParams,
@@ -15,7 +13,8 @@ import type {
 import {
   acdbAcisEdgeParamBounds,
   acdbExtractAcisGeometry,
-  acdbSampleAcisEllipseArc
+  acdbSampleAcisEllipseArc,
+  acdbSampleAcisIntcurveSpline
 } from './AcDbAcisGeometry.js'
 import { AcDbAcisSabTag } from './AcDbAcisSab.js'
 import {
@@ -28,6 +27,10 @@ type AcDbAcisVec2 = readonly [number, number]
 type AcDbAcisTriangle = readonly [number, number, number]
 
 const LOOP_TOLERANCE = 1e-6
+const BOOLEAN_TAGS = new Set<number>([
+  AcDbAcisSabTag.BoolTrue,
+  AcDbAcisSabTag.BoolFalse
+])
 
 function refOfType(node: AcDbAcisNode, suffix: string): AcDbAcisNode | null {
   return (
@@ -101,39 +104,14 @@ function sampleEdge(
     edge.end
   ) {
     const bounds = acdbAcisEdgeParamBounds(edgeNode)
-    const { degree, knots } = edge.curve.spline
-    const points = edge.curve.controlPoints
-    if (
-      !bounds ||
-      !Number.isFinite(bounds[0]) ||
-      !Number.isFinite(bounds[1]) ||
-      bounds[0] >= bounds[1] ||
-      bounds[0] < knots[degree]! ||
-      bounds[1] > knots[points.length]!
+    if (!bounds) return null
+    const result = acdbSampleAcisIntcurveSpline(
+      edge.curve,
+      bounds[0],
+      bounds[1],
+      segments
     )
-      return null
-    const curve = new AcGeNurbsCurve(
-      degree,
-      [...knots],
-      points.map(point => ({ x: point[0], y: point[1], z: point[2] }))
-    )
-    const result: AcDbAcisVec3[] = []
-    for (let i = 0; i <= segments; i++) {
-      const point = curve.point(
-        bounds[0] + ((bounds[1] - bounds[0]) * i) / segments
-      )
-      const [x, y, z] = point
-      if (
-        x === undefined ||
-        y === undefined ||
-        z === undefined ||
-        !Number.isFinite(x) ||
-        !Number.isFinite(y) ||
-        !Number.isFinite(z)
-      )
-        return null
-      result.push([x, y, z])
-    }
+    if (!result) return null
     if (
       samePoint(result[0]!, edge.start) &&
       samePoint(result[result.length - 1]!, edge.end)
@@ -289,6 +267,7 @@ function sampleBoundaryLoop(
         edgeData.points[edgeData.points.length - 1]!
       )
     ) {
+      // Some kernels encode edge orientation separately from coedge sense.
       edgeData.points.reverse()
     }
 
@@ -917,18 +896,15 @@ function rotationalGenerator(node: AcDbAcisNode): {
       token.tag === AcDbAcisSabTag.EntityType && token.value === 'rot_spl_sur'
   )
   if (
-    i < 0 ||
+    i < 1 ||
+    tokens[i - 1]?.tag !== AcDbAcisSabTag.SubtypeStart ||
     tokens[i + 1]?.tag !== AcDbAcisSabTag.Int ||
     tokens[i + 2]?.tag !== AcDbAcisSabTag.EntityType ||
     tokens[i + 2]?.value !== 'straight' ||
     tokens[i + 3]?.tag !== AcDbAcisSabTag.LocationVec ||
     tokens[i + 4]?.tag !== AcDbAcisSabTag.DirectionVec ||
-    !new Set<number>([AcDbAcisSabTag.BoolTrue, AcDbAcisSabTag.BoolFalse]).has(
-      tokens[i + 5]?.tag ?? -1
-    ) ||
-    !new Set<number>([AcDbAcisSabTag.BoolTrue, AcDbAcisSabTag.BoolFalse]).has(
-      tokens[i + 6]?.tag ?? -1
-    ) ||
+    !BOOLEAN_TAGS.has(tokens[i + 5]?.tag ?? -1) ||
+    !BOOLEAN_TAGS.has(tokens[i + 6]?.tag ?? -1) ||
     tokens[i + 7]?.tag !== AcDbAcisSabTag.LocationVec ||
     tokens[i + 8]?.tag !== AcDbAcisSabTag.DirectionVec
   )
@@ -1106,12 +1082,13 @@ function meshRotationalSplineFace(
 }
 
 /**
- * Tessellates the supported analytic faces in a decoded SAB/ASM model.
+ * Tessellates supported faces in a decoded SAB/ASM model.
  *
  * Planar faces support a concave outer loop and, where possible, one inner
  * loop. Cone and cylinder faces support matching boundary loops or compatible
- * arc-and-seam patches. Unsupported boundaries and surfaces are reported in
- * `diagnostics` so callers can retain the original wireframe.
+ * arc-and-seam patches. Straight-generator rotational splines support validated
+ * arc-and-seam patches without a body transform. Unsupported boundaries and
+ * surfaces are reported in `diagnostics` so callers retain the wireframe.
  *
  * @param model - Resolved ACIS model graph.
  * @param options - Tessellation quality settings.

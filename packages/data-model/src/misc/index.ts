@@ -261,3 +261,15 @@ export type {
   AcDbDynBlockRepresentationSource,
   AcDbImportDynBlockMetadataOptions
 } from './AcDbImportDynBlockMetadata.js'
+export {
+  ACDB_SPATIAL_CLIP_USERDATA,
+  acdbBuildSpatialClipUserData,
+  acdbGetBlockReferenceSpatialFilter,
+  acdbRemoveBlockReferenceSpatialFilter,
+  acdbSetBlockReferenceSpatialFilter,
+  acdbSetBlockReferenceSpatialFilterEnabled
+} from './AcDbSpatialFilterUtil.js'
+export type {
+  AcDbSetSpatialFilterOptions,
+  AcDbSpatialClipUserData
+} from './AcDbSpatialFilterUtil.js'

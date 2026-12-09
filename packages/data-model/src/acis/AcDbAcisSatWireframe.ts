@@ -11,7 +11,8 @@ import {
 import {
   type AcDbAcisAffineTransform,
   acdbAcisIdentityTransform,
-  acdbAcisTransformSegments,
+  acdbAcisTransformIsIdentity,
+  acdbAcisTransformPoint,
   acdbAcisTransformsEqual,
 } from './AcDbAcisTransform.js'
 
@@ -20,21 +21,34 @@ const DEFAULT_ELLIPSE_SAMPLES = 16
 /**
  * Reads numeric tokens from one SAT record, skipping pointers and sentinel tokens.
  *
+ * When {@link skipLeadingIndex} is true, only a leading ACIS sequence number
+ * (`-N` as the first token, e.g. `-3 straight-curve …`) is dropped. Older
+ * logic skipped the first integer anywhere in the record, which ate the `0`
+ * Z component of unindexed ASM records such as
+ * `straight-curve $-1 43623.9 156566.9 0 -1 0 0` and left the wireframe empty
+ * — extents then fell back to untransformed `point` coordinates and REGION
+ * inserts appeared millions of units away.
+ *
  * @param record - One SAT entity record line.
- * @param skipLeadingIndex - When true, skip the leading record index token.
+ * @param skipLeadingIndex - When true, skip a leading `-N` sequence number.
  */
-function readSatNumericTokens(record: string, skipLeadingIndex = true): number[] {
-  const parts = record.split(/\s+/)
+function readSatNumericTokens(
+  record: string,
+  skipLeadingIndex = true
+): number[] {
+  const parts = record.split(/\s+/).filter(part => part.length > 0)
+  let start = 0
+  if (skipLeadingIndex && parts.length > 0 && /^-\d+$/.test(parts[0]!)) {
+    start = 1
+  }
   const values: number[] = []
-  let skippedIndex = !skipLeadingIndex
-  for (const part of parts) {
-    if (!skippedIndex && /^-?\d+$/.test(part)) {
-      skippedIndex = true
-      continue
-    }
+  for (let i = start; i < parts.length; i++) {
+    const part = parts[i]!
     if (part.startsWith('$') || part === 'I' || part === 'F' || part === '#') {
       continue
     }
+    // Accept ACIS floats that may start with `.` or `+` (e.g. `.5`, `+1e-3`).
+    // Entity-type / flag words become NaN via parseFloat and are skipped.
     const value = Number.parseFloat(part)
     if (Number.isFinite(value)) {
       values.push(value)
@@ -108,7 +122,9 @@ function parseSatTransform(record: string): AcDbAcisAffineTransform | null {
  *
  * @param satText - Plain SAT/ASM text payload.
  */
-function satModelSpaceTransform(satText: string): AcDbAcisAffineTransform {
+export function acdbAcisSatModelSpaceTransform(
+  satText: string
+): AcDbAcisAffineTransform {
   const identity = acdbAcisIdentityTransform()
   const byIndex = indexSatRecords(splitSatRecords(satText))
   const bodyTransforms: AcDbAcisAffineTransform[] = []
@@ -223,8 +239,19 @@ export function acdbAcisWireframeSegmentsFromSatText(satText: string): Float32Ar
   if (segments.length === 0) {
     return new Float32Array(0)
   }
-  return acdbAcisTransformSegments(
-    new Float32Array(segments),
-    satModelSpaceTransform(satText),
-  )
+  // Transform in f64 before packing so large body-space coords (common in ASM
+  // REGION payloads) keep precision through the body-to-model transform.
+  const transform = acdbAcisSatModelSpaceTransform(satText)
+  if (!acdbAcisTransformIsIdentity(transform)) {
+    for (let i = 0; i + 2 < segments.length; i += 3) {
+      const mapped = acdbAcisTransformPoint(
+        [segments[i]!, segments[i + 1]!, segments[i + 2]!],
+        transform,
+      )
+      segments[i] = mapped[0]
+      segments[i + 1] = mapped[1]
+      segments[i + 2] = mapped[2]
+    }
+  }
+  return new Float32Array(segments)
 }

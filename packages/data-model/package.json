@@ -1,6 +1,6 @@
 {
   "name": "@mlightcad/data-model",
-  "version": "1.16.15",
+  "version": "1.16.19",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -48,9 +48,9 @@
   },
   "dependencies": {
     "@mlightcad/common": "workspace:^",
-    "@mlightcad/emf-converter": "workspace:^",
     "@mlightcad/geometry-engine": "workspace:^",
     "@mlightcad/graphic-interface": "workspace:^",
+    "emf-converter": "^5.0.14",
     "uid": "^2.0.2"
   }
 }

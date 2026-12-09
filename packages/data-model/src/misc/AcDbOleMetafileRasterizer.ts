@@ -1,19 +1,19 @@
 /**
  * Rasterizes Windows metafile blobs extracted from OLE frames (WMF / EMF)
- * into browser-decodable PNG images via `@mlightcad/emf-converter`.
+ * into browser-decodable PNG images via upstream `emf-converter/lite`.
  *
  * AutoCAD Excel OLE previews are typically stored as CF_ENHMETAFILE / WMF
  * presentation streams. Browsers cannot decode those formats natively, so
  * viewers must convert them to PNG (or similar) before texturing.
  *
- * The converter is a static import so the data-model CJS/Vite bundle inlines
- * the (small) `@mlightcad/emf-converter` implementation.
+ * The lite entry is loaded with a dynamic `import()` on first OLE rasterize
+ * so drawings without metafile frames do not pay for the converter in the
+ * initial data-model bundle. The CJS build marks `emf-converter` external.
  */
 
-import {
-  convertEmfToDataUrl,
-  convertWmfToDataUrl
-} from '@mlightcad/emf-converter'
+// Ambient module for Jest classic resolution; NodeNext builds use package exports.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="./emf-converter-lite.d.ts" />
 
 import {
   ACDB_OLE_METAFILE_EMF_MIME,
@@ -22,6 +22,36 @@ import {
   acdbLooksLikeEmf,
   acdbLooksLikeWmf
 } from './AcDbOleMetafileDetect.js'
+
+type AcDbConvertMetafileToDataUrl = (
+  input: ArrayBuffer | ArrayBufferView | Blob,
+  options?: {
+    maxWidth?: number
+    maxHeight?: number
+    dpiScale?: number
+    maxCanvasDimension?: number
+    fontFamilyMap?: Record<string, string>
+  }
+) => Promise<string | null>
+
+/** Cached dynamic import of `emf-converter/lite` (cleared on load failure). */
+let acdbConvertMetafileToDataUrlPromise:
+  | Promise<AcDbConvertMetafileToDataUrl>
+  | undefined
+
+function acdbLoadConvertMetafileToDataUrl(): Promise<AcDbConvertMetafileToDataUrl> {
+  if (!acdbConvertMetafileToDataUrlPromise) {
+    acdbConvertMetafileToDataUrlPromise = import('emf-converter/lite')
+      .then(mod => mod.convertMetafileToDataUrl)
+      .catch(error => {
+        // Allow a later OLE frame to retry if the first load failed
+        // (transient network, missing package during HMR, etc.).
+        acdbConvertMetafileToDataUrlPromise = undefined
+        throw error
+      })
+  }
+  return acdbConvertMetafileToDataUrlPromise
+}
 
 /**
  * Default Windows face-name → CSS font-family map for OLE metafile text.
@@ -74,10 +104,21 @@ export async function acdbRasterizeOleMetafile(
     return undefined
   }
 
+  // Prefer the Blob MIME when present; otherwise sniff magic. Lite's
+  // convertMetafileToDataUrl auto-detects, but we still skip obviously
+  // non-metafile bytes before paying for canvas setup.
   const mime =
     input instanceof Blob && acdbIsOleMetafileMimeType(input.type)
       ? input.type
       : undefined
+  const looksMetafile =
+    mime === ACDB_OLE_METAFILE_EMF_MIME ||
+    mime === ACDB_OLE_METAFILE_WMF_MIME ||
+    acdbLooksLikeEmf(bytes) ||
+    acdbLooksLikeWmf(bytes)
+  if (!looksMetafile) {
+    return undefined
+  }
 
   const convertOptions = {
     maxWidth: options.maxWidth,
@@ -93,32 +134,21 @@ export async function acdbRasterizeOleMetafile(
     }
   }
 
-  // Fresh ArrayBuffer — converter requires ArrayBuffer (not SharedArrayBuffer).
+  // Fresh ArrayBuffer — converter accepts views, but OLE extractors often
+  // hand a slice of a large DWG buffer; copy to avoid retaining the parent.
   const buffer = bytes.buffer.slice(
     bytes.byteOffset,
     bytes.byteOffset + bytes.byteLength
   ) as ArrayBuffer
 
-  const tryEmfFirst =
-    mime === ACDB_OLE_METAFILE_EMF_MIME ||
-    (mime == null && acdbLooksLikeEmf(bytes) && !acdbLooksLikeWmf(bytes))
-
-  let dataUrl: string | null = null
-
-  if (tryEmfFirst) {
-    dataUrl = await convertEmfToDataUrl(buffer, convertOptions)
-    if (!dataUrl && acdbLooksLikeWmf(bytes)) {
-      dataUrl = await convertWmfToDataUrl(buffer, convertOptions)
-    }
-  } else {
-    if (mime === ACDB_OLE_METAFILE_WMF_MIME || acdbLooksLikeWmf(bytes)) {
-      dataUrl = await convertWmfToDataUrl(buffer, convertOptions)
-    }
-    if (!dataUrl && acdbLooksLikeEmf(bytes)) {
-      dataUrl = await convertEmfToDataUrl(buffer, convertOptions)
-    }
+  let dataUrl: string | null
+  try {
+    const convertMetafileToDataUrl = await acdbLoadConvertMetafileToDataUrl()
+    dataUrl = await convertMetafileToDataUrl(buffer, convertOptions)
+  } catch {
+    // Missing/failed lite load or converter throw — treat as "cannot rasterize".
+    return undefined
   }
-
   if (!dataUrl) {
     return undefined
   }

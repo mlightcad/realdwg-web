@@ -17,8 +17,9 @@ export interface AcGeTessellateOptions {
   /** Minimum number of segments. Defaults depend on the curve type. */
   minSegments?: number
   /**
-   * Maximum number of segments (circular arcs) or curve evaluations
-   * (parametric refine). Defaults to `circleSides`.
+   * Maximum number of segments (circular arcs) or output sample points
+   * (parametric refine). Defaults to `circleSides`. Multi-span splines may
+   * raise this when it still equals the derived `circleSides` default.
    */
   maxSegments?: number
 }

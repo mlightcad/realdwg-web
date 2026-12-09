@@ -15,10 +15,13 @@ import {
   AcDbObject,
   AcDbResultBuffer,
   AcDbScale,
+  AcDbSpatialFilter,
   AcDbTextObjectContextData,
   AcDbXrecord,
+  AcGePoint2d,
   AcGePoint3d,
-  AcGeVector3d
+  AcGeVector3d,
+  matrixFrom4x3RowMajor
 } from '@mlightcad/data-model'
 import {
   DwgCommonObject,
@@ -26,6 +29,7 @@ import {
   DwgLayerFilterObject,
   DwgLayerIndexObject,
   DwgMLeaderStyleObject,
+  DwgSpatialFilterObject,
   DwgXRecordObject
 } from '@mlightcad/libredwg-web'
 
@@ -253,6 +257,48 @@ export class AcDbObjectConverter {
     const dbObject = new AcDbLayerFilter()
     if (filter.layerNames?.length) {
       dbObject.layerNames = filter.layerNames
+    }
+    this.processCommonAttrs(filter, dbObject)
+    return dbObject
+  }
+
+  /**
+   * Converts a DWG SPATIAL_FILTER object to an AcDbSpatialFilter.
+   */
+  convertSpatialFilter(filter: DwgSpatialFilterObject) {
+    const dbObject = new AcDbSpatialFilter()
+    const vertices = filter.vertices ?? []
+    if (vertices.length) {
+      dbObject.boundaryVertices = vertices.map(
+        pt => new AcGePoint2d(pt.x, pt.y)
+      )
+    }
+    if (filter.extrusionDirection) {
+      dbObject.clipBoundaryNormal = new AcGePoint3d(
+        filter.extrusionDirection.x,
+        filter.extrusionDirection.y,
+        filter.extrusionDirection.z ?? 0
+      )
+    }
+    if (filter.origin) {
+      dbObject.clipBoundaryOrigin = new AcGePoint3d(
+        filter.origin.x,
+        filter.origin.y,
+        filter.origin.z ?? 0
+      )
+    }
+    dbObject.clipBoundaryDisplayEnabled = !!filter.clipBoundaryVisible
+    dbObject.frontClippingEnabled = !!filter.frontClippingPlaneFlag
+    dbObject.frontClippingDistance = filter.frontClippingPlaneDistance ?? 0
+    dbObject.backClippingEnabled = !!filter.backClippingPlaneFlag
+    dbObject.backClippingDistance = filter.backClippingPlaneDistance ?? 0
+    if (filter.invertBlockMatrix?.length >= 12) {
+      dbObject.originalInverseBlockXform = matrixFrom4x3RowMajor(
+        filter.invertBlockMatrix
+      )
+    }
+    if (filter.matrix?.length >= 12) {
+      dbObject.clipSpaceTransform = matrixFrom4x3RowMajor(filter.matrix)
     }
     this.processCommonAttrs(filter, dbObject)
     return dbObject

@@ -20,6 +20,10 @@ const config: Config = {
     "^@mlightcad/graphic-interface$": "<rootDir>/packages/graphic-interface/src/index.ts",
     "^@mlightcad/data-model$": "<rootDir>/packages/data-model/src/index.ts",
     "^@mlightcad/libredwg-converter$": "<rootDir>/packages/libredwg-converter/src/index.ts",
+    // pnpm does not hoist emf-converter to the repo root; map the lite export
+    // used by data-model OLE rasterization so Jest can resolve it at runtime.
+    "^emf-converter/lite$":
+      "<rootDir>/packages/data-model/node_modules/emf-converter/dist/lite.js",
   },
   transform: {
     "^.+\\.(ts|tsx)$": "ts-jest",

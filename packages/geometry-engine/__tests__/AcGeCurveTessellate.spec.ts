@@ -170,6 +170,43 @@ describe('AcGeCurveTessellate', () => {
       })
       expect(points.length).toBeLessThanOrEqual(12)
     })
+
+    it('keeps multiplicity-degree knot corners instead of chamfering them', () => {
+      // Closed rectangular outline as four cubic Bezier spans joined at
+      // multiplicity-3 knots — the same pattern hatch logo letters use.
+      const spline = new AcGeSpline3d(
+        [
+          { x: 0, y: 0, z: 0 },
+          { x: 1, y: 0, z: 0 },
+          { x: 2, y: 0, z: 0 },
+          { x: 3, y: 0, z: 0 },
+          { x: 3, y: 1, z: 0 },
+          { x: 3, y: 2, z: 0 },
+          { x: 3, y: 3, z: 0 },
+          { x: 2, y: 3, z: 0 },
+          { x: 1, y: 3, z: 0 },
+          { x: 0, y: 3, z: 0 },
+          { x: 0, y: 2, z: 0 },
+          { x: 0, y: 1, z: 0 },
+          { x: 0, y: 0, z: 0 }
+        ],
+        [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4],
+        undefined,
+        3
+      )
+      const points = spline.tessellate({
+        circleSides: 50,
+        maxSegments: 50
+      })
+      const near = (x: number, y: number) =>
+        points.some(p => Math.hypot(p.x - x, p.y - y) < 0.05)
+      expect(near(0, 0)).toBe(true)
+      expect(near(3, 0)).toBe(true)
+      expect(near(3, 3)).toBe(true)
+      expect(near(0, 3)).toBe(true)
+      // Knot seeds (5) + one shared draft refinement budget (50), not per-span.
+      expect(points.length).toBeLessThanOrEqual(55)
+    })
   })
 
   describe('polyline tessellate', () => {

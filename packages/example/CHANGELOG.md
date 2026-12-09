@@ -1,5 +1,41 @@
 # @mlightcad/realdwg-web-example
 
+## 0.16.19
+
+### Patch Changes
+
+- feat: switches OLE metafile rasterization to the upstream emf-converter/lite path so embedded EMF/OLE content renders through the shared lite converter instead of a local approach, with worker and Vite wiring updated for the new dependency
+- Updated dependencies
+  - @mlightcad/data-model@1.16.19
+  - @mlightcad/libredwg-converter@3.16.19
+
+## 0.16.18
+
+### Patch Changes
+
+- feat: adds AcDbSpatialFilter for AutoCAD XCLIP on block references, with DXF round-trip, INSERT clip userdata helpers, and LibreDWG conversion so clipped inserts can honor spatial filter boundaries at draw time
+- Updated dependencies
+  - @mlightcad/data-model@1.16.18
+  - @mlightcad/libredwg-converter@3.16.18
+
+## 0.16.17
+
+### Patch Changes
+
+- feat: exports SAB-only 3DSOLID and REGION modeler geometry to DXF R2013+, tessellates trimmed ACIS spline edges on planar faces, and keeps Ignore-style hatch contours open by storing DXF group 92 so External/Textbox/Outermost loops remain boundaries. Hatch spline tessellation seeds at unique knots with a shared point budget so logo letter corners stay square without per-span vertex blow-up
+- Updated dependencies
+  - @mlightcad/data-model@1.16.17
+  - @mlightcad/libredwg-converter@3.16.17
+
+## 0.16.16
+
+### Patch Changes
+
+- feat: adds AutoCAD-compatible ROLLOVERTIPS so hover tips follow the documented system variable, and fixes associative hatch tessellation by dropping incomplete edge scraps instead of inventing fill geometry that produced incorrect hatch islands
+- Updated dependencies
+  - @mlightcad/data-model@1.16.16
+  - @mlightcad/libredwg-converter@3.16.16
+
 ## 0.16.15
 
 ### Patch Changes

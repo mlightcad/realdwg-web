@@ -318,15 +318,9 @@ describe('AcDbHatch', () => {
       db.tables.blockTable.modelSpace.appendEntity(unnamed)
       unnamed.dxfIn(
         AcDbDxfFiler.fromString(
-          [
-            '100',
-            'AcDbEntity',
-            '8',
-            '0',
-            '100',
-            'AcDbHatch',
-            ...solid
-          ].join('\n') + '\n',
+          ['100', 'AcDbEntity', '8', '0', '100', 'AcDbHatch', ...solid].join(
+            '\n'
+          ) + '\n',
           { database: db }
         )
       )
@@ -653,6 +647,21 @@ describe('AcDbHatch', () => {
         .solidFill
     ).toBe(false)
 
+    // Open / non-closed edge loops must not fall back to raw `_geo` fill.
+    const scrapHatch = new AcDbHatch()
+    scrapHatch.isSolidFill = true
+    scrapHatch.add(
+      new AcGeLoop2d([
+        new AcGeLine2d({ x: 0, y: 0 }, { x: 0, y: 200 }),
+        new AcGeLine2d({ x: 10000, y: 8000 }, { x: 10200, y: 8000 }),
+        new AcGeLine2d({ x: 5000, y: 100 }, { x: 5000, y: 300 })
+      ])
+    )
+    const scrapRenderer = makeRenderer()
+    expect(scrapHatch.subWorldDraw(scrapRenderer as never)).toBeUndefined()
+    expect(scrapRenderer.area).not.toHaveBeenCalled()
+    expect(scrapHatch.area).toBe(0)
+
     const singleHatch = new AcDbHatch()
     singleHatch.patternName = HATCH_PATTERN_SOLID
     singleHatch.definitionLines.push({
@@ -817,9 +826,7 @@ describe('AcDbHatch', () => {
       area: jest.fn((area: unknown) => ({ kind: 'area', area })),
       group: jest.fn((entities: unknown[]) => ({ kind: 'group', entities }))
     }
-    const multiDraw = hatch.subWorldDraw(
-      multiRenderer as never
-    ) as unknown as {
+    const multiDraw = hatch.subWorldDraw(multiRenderer as never) as unknown as {
       kind: string
       entities: unknown[]
     }
@@ -1066,15 +1073,7 @@ describe('AcDbHatch', () => {
     // Genuine partial ellipse must stay untouched.
     hatch.add(
       new AcGeLoop2d([
-        new AcGeEllipseArc2d(
-          { x: 35, y: 5 },
-          4,
-          2,
-          0,
-          Math.PI / 2,
-          false,
-          0
-        )
+        new AcGeEllipseArc2d({ x: 35, y: 5 }, 4, 2, 0, Math.PI / 2, false, 0)
       ])
     )
 
@@ -1295,6 +1294,71 @@ describe('AcDbHatch', () => {
     // Switching back after a draw must not reuse the cached Ignore areas.
     hatch.hatchStyle = AcDbHatchStyle.Normal
     expect(hatch.area).toBeCloseTo(600, 8)
+  })
+
+  it('keeps External counters under Ignore hatch style', () => {
+    // Solid glyph hatches (title-block logos) store every contour, including
+    // counters, with DXF 92 bit 0 (External) and style Ignore. Those contours
+    // are boundaries, not islands, so the counters stay open. Unmarked inner
+    // loops are still filled through — see the island-style test above.
+    const db = createWorkingDb()
+    const hatch = new AcDbHatch()
+    hatch.isSolidFill = true
+    hatch.hatchStyle = AcDbHatchStyle.Ignore
+    hatch.add(createRectLoop(0, 0, 30, 30), 1)
+    hatch.add(createRectLoop(4, 4, 8, 8), 1)
+    hatch.add(createRectLoop(18, 6, 6, 10), 1)
+    db.tables.blockTable.modelSpace.appendEntity(hatch)
+    expect(hatch.area).toBeCloseTo(776, 8)
+
+    const renderer = {
+      subEntityTraits: {} as Record<string, unknown>,
+      area: jest.fn((area: unknown) => ({ kind: 'area', area })),
+      group: jest.fn((entities: unknown[]) => ({ kind: 'group', entities }))
+    }
+    hatch.subWorldDraw(renderer as never)
+    expect(renderer.area).toHaveBeenCalledTimes(1)
+    expect(
+      (renderer.area.mock.calls[0][0] as { loops: unknown[] }).loops
+    ).toHaveLength(3)
+
+    const outFiler = new AcDbDxfFiler()
+    hatch.dxfOutFields(outFiler)
+    const body = outFiler.toString()
+    // Polyline bit (2) plus External (1), once per contour.
+    expect(body.match(/\n92\n3\n/g)).toHaveLength(3)
+
+    const roundTrip = new AcDbHatch()
+    db.tables.blockTable.modelSpace.appendEntity(roundTrip)
+    const dxf = ['0', 'HATCH', '5', '2C', body, '0', 'ENDSEC'].join('\n')
+    const inFiler = AcDbDxfFiler.fromString(dxf, { database: db })
+    expect(inFiler.readItem()?.value).toBe('HATCH')
+    roundTrip.dxfIn(inFiler)
+    expect(roundTrip.hatchStyle).toBe(AcDbHatchStyle.Ignore)
+    expect(roundTrip.area).toBeCloseTo(776, 8)
+    expect(roundTrip.clone().area).toBeCloseTo(776, 8)
+  })
+
+  it('fills a contour nested inside an External counter under Ignore', () => {
+    // 30×30 outer, 20×20 counter, 10×10 contour inside the counter
+    // (areas 900/400/100). All three are stored External boundaries, so
+    // Ignore keeps odd parity among them instead of painting the inner
+    // contour shut.
+    const hatch = new AcDbHatch()
+    hatch.isSolidFill = true
+    hatch.hatchStyle = AcDbHatchStyle.Ignore
+    hatch.add(createRectLoop(0, 0, 30, 30), 1)
+    hatch.add(createRectLoop(5, 5, 20, 20), 1)
+    hatch.add(createRectLoop(10, 10, 10, 10), 1)
+    expect(hatch.area).toBeCloseTo(600, 8)
+  })
+
+  it('fills through an unmarked island under Ignore when the outer loop is External', () => {
+    const hatch = new AcDbHatch()
+    hatch.hatchStyle = AcDbHatchStyle.Ignore
+    hatch.add(createRectLoop(0, 0, 30, 30), 1)
+    hatch.add(createRectLoop(5, 5, 20, 20))
+    expect(hatch.area).toBeCloseTo(900, 8)
   })
 
   it('returns boundary grip points for non-associative hatches', () => {
@@ -1784,9 +1848,7 @@ describe('AcDbHatch', () => {
       expect(hatch.definitionLines[0].angle).toBeCloseTo(Math.PI / 4)
       expect(hatch.definitionLines[0].offset.x).toBeCloseTo(-1.122532015133644)
       expect(hatch.definitionLines[0].offset.y).toBeCloseTo(1.122532015133644)
-      expect(perpendicularSpacing(hatch.definitionLines[0])).toBeCloseTo(
-        1.5875
-      )
+      expect(perpendicularSpacing(hatch.definitionLines[0])).toBeCloseTo(1.5875)
 
       // Explicit DXF lines already carry rotation and scale, and stay put
       // when drawn.
@@ -1861,9 +1923,9 @@ describe('AcDbHatch', () => {
       hatch.backgroundColor = color
 
       const values = [...hatch.iterateXData(HATCH_BACKGROUND_COLOR_APP)]
-      expect(values.some(v => v.code === AcDbDxfCode.ExtendedDataInteger32)).toBe(
-        true
-      )
+      expect(
+        values.some(v => v.code === AcDbDxfCode.ExtendedDataInteger32)
+      ).toBe(true)
       const encoded = values.find(
         v => v.code === AcDbDxfCode.ExtendedDataInteger32
       )?.value
@@ -1883,4 +1945,3 @@ describe('AcDbHatch', () => {
     })
   })
 })
-

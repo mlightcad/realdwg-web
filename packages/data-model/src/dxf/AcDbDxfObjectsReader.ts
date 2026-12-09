@@ -26,6 +26,7 @@ import type { AcDbObjectContextData } from '../object/AcDbObjectContextData.js'
 import { AcDbRasterImageDef } from '../object/AcDbRasterImageDef.js'
 import { AcDbScale } from '../object/AcDbScale.js'
 import { AcDbSortentsTable } from '../object/AcDbSortentsTable.js'
+import { AcDbSpatialFilter } from '../object/AcDbSpatialFilter.js'
 import { AcDbTextObjectContextData } from '../object/AcDbTextObjectContextData.js'
 import { AcDbUnknownObject } from '../object/AcDbUnknownObject.js'
 import { AcDbVisualStyle } from '../object/AcDbVisualStyle.js'
@@ -141,6 +142,12 @@ export class AcDbDxfObjectsReader {
         const index = new AcDbLayerIndex()
         index.dxfIn(filer)
         this._db.objects.layerIndex.setAt(index.objectId, index)
+        break
+      }
+      case 'SPATIAL_FILTER': {
+        const filter = new AcDbSpatialFilter()
+        filter.dxfIn(filer)
+        this._db.objects.spatialFilter.setAt(filter.objectId, filter)
         break
       }
       case 'MLEADERSTYLE': {
@@ -571,6 +578,7 @@ export class AcDbDxfObjectsReader {
     for (const [, o] of this._db.objects.visualStyle.entries()) add(o)
     for (const [, o] of this._db.objects.layerFilter.entries()) add(o)
     for (const [, o] of this._db.objects.layerIndex.entries()) add(o)
+    for (const [, o] of this._db.objects.spatialFilter.entries()) add(o)
     for (const [, o] of this._db.objects.xrecord.entries()) add(o)
     for (const [, o] of this._db.objects.scale.entries()) add(o)
     for (const [, o] of this._db.objects.dictionaryVar.entries()) add(o)
@@ -733,8 +741,7 @@ export class AcDbDxfObjectsReader {
           result.ownerObjectId = String(item.value)
           break
         case 100:
-          inDefaultSubclass =
-            String(item.value) === 'AcDbDictionaryWithDefault'
+          inDefaultSubclass = String(item.value) === 'AcDbDictionaryWithDefault'
           break
         case 280:
         case 281:
