@@ -5,6 +5,11 @@ const DATA_END_MARKERS = new Set([
   'End-of-ACIS-History-data',
 ]);
 
+/** True when `type` is a SAB stream terminator record. */
+export function acdbIsAcisSabDataEndMarker(type: string): boolean {
+  return DATA_END_MARKERS.has(type);
+}
+
 /**
  * SAB tag bytes (ezdxf `Tags`).
  * Each tag identifies the type of the next value in a SAB record stream.

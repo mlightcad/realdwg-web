@@ -546,9 +546,10 @@ export class AcGeSpline3d extends AcGeCurve3d {
   /**
    * Sample this spline to a polyline whose chord height is bounded by `options`.
    *
-   * Starts from a coarse parameter grid and inserts midpoints only where the
-   * chord-height test fails. Total NURBS evaluations never exceed
-   * `maxSegments` (default 100).
+   * Seeds the initial parameter grid with unique knots so C0 joins (common in
+   * hatch logo outlines) are not chamfered, then inserts midpoints where the
+   * chord-height test fails. Multi-span splines raise the default point budget
+   * so each Bezier span can still refine toward `circleSides` quality.
    *
    * @param options - Chord-height tessellation options
    */
@@ -561,11 +562,29 @@ export class AcGeSpline3d extends AcGeCurve3d {
     }
     const startParam = knots[degree]
     const endParam = knots[knots.length - degree - 1]
+    const seedParams = uniqueKnotParamsInSpan(knots, startParam, endParam)
+    const spanCount = Math.max(1, seedParams.length - 1)
     const n = resolved.circleSides
     const length = Math.abs(this.length)
     const deviation =
       resolved.deviation ??
       Math.max(FLOAT_TOL, length <= FLOAT_TOL ? FLOAT_TOL : length / (2 * n * n))
+    // Display options usually set maxSegments === circleSides. That single-circle
+    // budget can miss arcs on multi-span logo/font hatches once knots are seeded.
+    // Add one shared refinement budget on top of the knot seeds — not per-span *
+    // circleSides, which blows up vertex counts on dense outlines.
+    // Explicit smaller caps (maxSegments !== circleSides) stay hard aside from
+    // always keeping every unique knot.
+    const usingDerivedCap =
+      options?.maxSegments == null ||
+      options.maxSegments === resolved.circleSides
+    const refinementBudget =
+      usingDerivedCap && spanCount > 1 ? resolved.maxSegments : 0
+    const maxSegments = Math.max(
+      seedParams.length,
+      resolved.maxSegments,
+      Math.min(seedParams.length + refinementBudget, resolved.maxSegments * 2)
+    )
     return AcGeCurve3d.tessellateParametricCurve(
       startParam,
       endParam,
@@ -573,7 +592,8 @@ export class AcGeSpline3d extends AcGeCurve3d {
       {
         deviation,
         minSegments: resolved.minSegments ?? (this.closed ? 8 : 2),
-        maxSegments: resolved.maxSegments
+        maxSegments,
+        seedParams
       }
     )
   }
@@ -922,4 +942,26 @@ export class AcGeSpline3d extends AcGeCurve3d {
 
     return null
   }
+}
+
+/**
+ * Unique knot values inside the NURBS domain `[startParam, endParam]`.
+ * Multiplicity-degree knots mark C0 joins that hatch logo outlines rely on.
+ */
+function uniqueKnotParamsInSpan(
+  knots: ReadonlyArray<number>,
+  startParam: number,
+  endParam: number
+): number[] {
+  const lo = Math.min(startParam, endParam)
+  const hi = Math.max(startParam, endParam)
+  const unique: number[] = []
+  for (let i = 0; i < knots.length; i++) {
+    const k = knots[i]
+    if (k < lo - FLOAT_TOL || k > hi + FLOAT_TOL) continue
+    if (unique.length === 0 || Math.abs(k - unique[unique.length - 1]) > FLOAT_TOL) {
+      unique.push(k)
+    }
+  }
+  return unique
 }

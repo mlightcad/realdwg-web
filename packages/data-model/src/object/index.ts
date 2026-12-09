@@ -30,6 +30,12 @@ export type {
 } from './AcDbIndex.js'
 export { AcDbLayerFilter } from './AcDbLayerFilter.js'
 export { AcDbLayerIndex } from './AcDbLayerIndex.js'
+export {
+  ACAD_FILTER_DICT,
+  ACAD_SPATIAL_FILTER_KEY,
+  AcDbSpatialFilter,
+  matrixFrom4x3RowMajor
+} from './AcDbSpatialFilter.js'
 export type { AcDbLayerIndexEntry } from './AcDbLayerIndex.js'
 export { AcDbMLeaderStyle } from './AcDbMLeaderStyle.js'
 export { AcDbMlineStyle } from './AcDbMlineStyle.js'

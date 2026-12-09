@@ -7,6 +7,7 @@ import {
   type AcDbAcisVec3,
   acdbExtractAcisGeometry,
   acdbSampleAcisEllipseArc,
+  acdbSampleAcisIntcurveSpline,
   acdbSampleAcisSphereWireframe,
 } from './AcDbAcisGeometry.js'
 import {
@@ -97,12 +98,26 @@ export function acdbAcisWireframeSegmentsFromGeometry(
       continue
     }
 
-    if (
-      edge.curve?.kind === 'intcurve' &&
-      edge.curve.controlPoints.length > 0
-    ) {
-      pushPolyline(segments, edge.curve.controlPoints)
-      continue
+    if (edge.curve?.kind === 'intcurve') {
+      const bounds =
+        edgeNode !== undefined ? acdbAcisEdgeParamBounds(edgeNode) : null
+      const sampled =
+        bounds !== null
+          ? acdbSampleAcisIntcurveSpline(
+              edge.curve,
+              bounds[0],
+              bounds[1],
+              DEFAULT_ELLIPSE_SAMPLES,
+            )
+          : null
+      if (sampled && sampled.length > 1) {
+        pushPolyline(segments, sampled)
+        continue
+      }
+      if (edge.curve.controlPoints.length > 0) {
+        pushPolyline(segments, edge.curve.controlPoints)
+        continue
+      }
     }
 
     if (edge.start && edge.end) {

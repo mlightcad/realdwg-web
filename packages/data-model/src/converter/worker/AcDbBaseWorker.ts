@@ -75,7 +75,7 @@ export interface AcDbWorkerResponse<TOutput = unknown> {
 
 interface AcDbWorkerMessagePort {
   onmessage: ((event: MessageEvent<AcDbWorkerMessage<unknown>>) => void) | null
-  postMessage(message: unknown): void
+  postMessage(message: unknown, transfer?: Transferable[]): void
 }
 
 /**
@@ -124,7 +124,11 @@ export abstract class AcDbBaseWorker<TInput = unknown, TOutput = unknown> {
   }
 
   /**
-   * Send response back to main thread
+   * Send response back to the main thread.
+   *
+   * When {@link collectTransferables} returns ArrayBuffers that appear in
+   * `data`, they are moved (not copied) across the worker boundary — critical
+   * for DWG results that embed large OLE / ACIS byte arrays.
    */
   private sendResponse(
     id: string,
@@ -142,7 +146,15 @@ export abstract class AcDbBaseWorker<TInput = unknown, TOutput = unknown> {
     }
 
     try {
-      acdbWorkerMessagePort().postMessage(response)
+      const transfer =
+        success && data !== undefined
+          ? this.dedupeTransferables(this.collectTransferables(data))
+          : []
+      if (transfer.length > 0) {
+        acdbWorkerMessagePort().postMessage(response, transfer)
+      } else {
+        acdbWorkerMessagePort().postMessage(response)
+      }
     } catch (postError) {
       const message =
         postError instanceof Error ? postError.message : String(postError)
@@ -153,6 +165,33 @@ export abstract class AcDbBaseWorker<TInput = unknown, TOutput = unknown> {
         errorCode: this.classifyPostMessageError(message)
       })
     }
+  }
+
+  /**
+   * Optional hook: return ArrayBuffers owned by `result` that should be
+   * transferred (zero-copy) to the main thread.
+   *
+   * Default returns none — structuredClone copies the whole payload. Override
+   * in parsers that embed large binary blobs (OLE, SAB, thumbnails).
+   */
+  protected collectTransferables(_result: TOutput): Transferable[] {
+    return []
+  }
+
+  private dedupeTransferables(items: Transferable[]): Transferable[] {
+    if (items.length <= 1) {
+      return items
+    }
+    const seen = new Set<Transferable>()
+    const out: Transferable[] = []
+    for (const item of items) {
+      if (seen.has(item)) continue
+      // Skip already-detached buffers (byteLength 0 after a prior transfer).
+      if (item instanceof ArrayBuffer && item.byteLength === 0) continue
+      seen.add(item)
+      out.push(item)
+    }
+    return out
   }
 
   /**

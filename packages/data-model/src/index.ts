@@ -488,6 +488,12 @@ export {
   acdbIsAnonymousUserBlockName,
   acdbImportDynBlockMetadata,
   acdbNormalizeExtensionDictionaryId,
+  ACDB_SPATIAL_CLIP_USERDATA,
+  acdbBuildSpatialClipUserData,
+  acdbGetBlockReferenceSpatialFilter,
+  acdbRemoveBlockReferenceSpatialFilter,
+  acdbSetBlockReferenceSpatialFilter,
+  acdbSetBlockReferenceSpatialFilterEnabled,
   ACDB_ANNOTATIVE_XDATA_APP,
   ACDB_VIEWPORT_ANNOTATION_SCALE_XREC,
   acdbAnnotativeModelHeight,
@@ -540,7 +546,9 @@ export type {
   AcDbPatPreviewOptions,
   AcDbDynBlockDictionarySource,
   AcDbDynBlockRepresentationSource,
-  AcDbImportDynBlockMetadataOptions
+  AcDbImportDynBlockMetadataOptions,
+  AcDbSetSpatialFilterOptions,
+  AcDbSpatialClipUserData
 } from './misc/index.js'
 export {
   AcDbDictionary,
@@ -552,6 +560,10 @@ export {
   AcDbIndex,
   AcDbLayerFilter,
   AcDbLayerIndex,
+  AcDbSpatialFilter,
+  ACAD_FILTER_DICT,
+  ACAD_SPATIAL_FILTER_KEY,
+  matrixFrom4x3RowMajor,
   AcDbGroup,
   AcDbLayout,
   AcDbLayoutDictionary,

@@ -362,6 +362,10 @@ describe('AcDbSysVarManager', () => {
     expect(manager.getDescriptor(AcDbSystemVariables.STATUSBAR)?.isDbVar).toBe(
       false
     )
+    expect(manager.getDefaultValue(AcDbSystemVariables.ROLLOVERTIPS)).toBe(1)
+    expect(
+      manager.getDescriptor(AcDbSystemVariables.ROLLOVERTIPS)?.isDbVar
+    ).toBe(false)
     expect(manager.getDefaultValue(AcDbSystemVariables.SELECTIONEFFECT)).toBe(1)
     expect(
       manager.getDescriptor(AcDbSystemVariables.SELECTIONEFFECT)?.isDbVar
@@ -599,6 +603,34 @@ describe('AcDbSysVarManager', () => {
     )
 
     manager.setVar(AcDbSystemVariables.STATUSBAR, oldStatusBar, db)
+  })
+
+  it('registers ROLLOVERTIPS with AutoCAD defaults and ranges', () => {
+    const db = new AcDbDatabase()
+    const manager = AcDbSysVarManager.instance()
+    const oldRolloverTips = manager.getVar(
+      AcDbSystemVariables.ROLLOVERTIPS,
+      db
+    ) as number
+
+    expect(manager.getVar(AcDbSystemVariables.ROLLOVERTIPS, db)).toBe(1)
+    expect(
+      manager.getDescriptor(AcDbSystemVariables.ROLLOVERTIPS)?.isDbVar
+    ).toBe(false)
+
+    manager.setVar(AcDbSystemVariables.ROLLOVERTIPS, 0, db)
+    expect(manager.getVar(AcDbSystemVariables.ROLLOVERTIPS, db)).toBe(0)
+    manager.setVar(AcDbSystemVariables.ROLLOVERTIPS, 1, db)
+    expect(manager.getVar(AcDbSystemVariables.ROLLOVERTIPS, db)).toBe(1)
+
+    expect(() =>
+      manager.setVar(AcDbSystemVariables.ROLLOVERTIPS, 2, db)
+    ).toThrow('Invalid ROLLOVERTIPS value! Valid range is 0 to 1.')
+    expect(() =>
+      manager.setVar(AcDbSystemVariables.ROLLOVERTIPS, -1, db)
+    ).toThrow('Invalid ROLLOVERTIPS value! Valid range is 0 to 1.')
+
+    manager.setVar(AcDbSystemVariables.ROLLOVERTIPS, oldRolloverTips, db)
   })
 
   it('registers SELECTIONEFFECT and SELECTIONEFFECTCOLOR with AutoCAD defaults and ranges', () => {

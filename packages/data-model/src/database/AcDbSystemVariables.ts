@@ -394,6 +394,14 @@ export const AcDbSystemVariables = {
    */
   RIBBONSTATE: 'RIBBONSTATE',
   /**
+   * Controls the display of rollover tooltips when the cursor hovers over an
+   * object (`ROLLOVERTIPS`). `0` = off, `1` = on (AutoCAD default). Saved in
+   * the registry.
+   *
+   * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-22E75D39-E601-41BD-935C-B359345DC47E
+   */
+  ROLLOVERTIPS: 'ROLLOVERTIPS',
+  /**
    * Visual effect used when objects are selected (`SELECTIONEFFECT`).
    * `0` = dashed lines; `1` = glowing highlight when hardware acceleration
    * is on (AutoCAD default). Saved in the registry.

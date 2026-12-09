@@ -11,7 +11,11 @@ export {
   acdbJoinAcisPayloadLines,
   acdbNormalizeAcisData
 } from './AcDbAcisDecrypt.js'
-export { acdbParseAcisSab, AcDbAcisSabTag } from './AcDbAcisSab.js'
+export {
+  acdbIsAcisSabDataEndMarker,
+  acdbParseAcisSab,
+  AcDbAcisSabTag
+} from './AcDbAcisSab.js'
 export type {
   AcDbAcisSabData,
   AcDbAcisSabHeader,
@@ -32,6 +36,7 @@ export {
   acdbAcisParseSurfaceParams,
   acdbExtractAcisGeometry,
   acdbSampleAcisEllipseArc,
+  acdbSampleAcisIntcurveSpline,
   acdbSampleAcisSphereWireframe,
 } from './AcDbAcisGeometry.js'
 export { acdbTessellateAcisGeometry } from './AcDbAcisTessellation.js'
@@ -63,7 +68,10 @@ export {
   acdbAcisWireframeSegmentsFromGeometry,
   acdbAcisWireframeSegmentsFromSab,
 } from './AcDbAcisWireframe.js'
-export { acdbAcisWireframeSegmentsFromSatText } from './AcDbAcisSatWireframe.js'
+export {
+  acdbAcisSatModelSpaceTransform,
+  acdbAcisWireframeSegmentsFromSatText
+} from './AcDbAcisSatWireframe.js'
 export {
   acdbAcisBuildNodeTransforms,
   acdbAcisIdentityTransform,
