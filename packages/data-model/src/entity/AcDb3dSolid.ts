@@ -8,6 +8,10 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
+import {
+  acdbAcisApplyRigidTransformToSab,
+  AcDbAcisSabTransformError
+} from '../acis/AcDbAcisSabTransformWriter.js'
 import type { AcDbAcisMesh, AcDbAcisVec3 } from '../acis/index.js'
 import {
   acdbAcisSatModelSpaceTransform,
@@ -196,8 +200,8 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
   private _wireframe: Float32Array = new Float32Array(0)
   /** Complete supported SAB face tessellation, when available. */
   private _mesh?: AcDbAcisMesh
-  /** Whether rendered geometry no longer matches the original SAT payload. */
-  private _hasUnserializedTransform = false
+  /** Motion applied to cached geometry but not yet composed into its payload. */
+  private _pendingTransform?: AcGeMatrix3d
 
   /**
    * Creates modeler geometry from raw ACIS data.
@@ -302,7 +306,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
    * Rebuilds geometry caches from SAB bytes (preferred) or SAT text.
    */
   private rebuildGeometryCaches() {
-    this._hasUnserializedTransform = false
+    this._pendingTransform = undefined
     let wireframe = new Float32Array(0)
     let mesh: AcDbAcisMesh | undefined
     if (this._sabBytes && this._sabBytes.length > 0) {
@@ -460,14 +464,17 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
   /**
    * Transforms the extracted mesh, wireframe and point cloud by the specified matrix.
    *
-   * {@link acisData} itself is left untouched since it isn't fully parsed.
+   * SAB-only rigid motions are composed into the body transform during DXF
+   * export; transformed SAT text remains explicitly unsupported.
    *
    * @param matrix - 4×4 transformation matrix.
    * @returns This instance (for chaining).
    */
   transformBy(matrix: AcGeMatrix3d) {
     if (!matrix.equals(AcGeMatrix3d.IDENTITY)) {
-      this._hasUnserializedTransform = true
+      this._pendingTransform = matrix
+        .clone()
+        .multiply(this._pendingTransform ?? AcGeMatrix3d.IDENTITY)
     }
     this._points.forEach(point => point.applyMatrix4(matrix))
     if (this._wireframe.length > 0) {
@@ -597,12 +604,29 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
    * @returns The instance (for chaining).
    */
   override dxfOutFields(filer: AcDbDxfFiler) {
-    if (this._hasUnserializedTransform) {
-      throw new Error(
-        `Cannot write transformed ${this.dxfTypeName} to DXF; the ACIS payload has not been transformed`
-      )
+    let sabBytes = this._sabBytes
+    if (this._pendingTransform) {
+      if (this._sabBytes && !this._acisData) {
+        try {
+          sabBytes = acdbAcisApplyRigidTransformToSab(
+            this._sabBytes,
+            this._pendingTransform
+          )
+        } catch (error) {
+          if (error instanceof AcDbAcisSabTransformError) {
+            throw new Error(
+              `Cannot write transformed ${this.dxfTypeName} to DXF; ${error.message}`
+            )
+          }
+          throw error
+        }
+      } else {
+        throw new Error(
+          `Cannot write transformed ${this.dxfTypeName} to DXF; the SAT payload has not been transformed`
+        )
+      }
     }
-    if (this._sabBytes && !this._acisData) {
+    if (sabBytes && !this._acisData) {
       // Match AcDbDxfFiler.capabilities: unset version means latest (AC1032).
       const versionValue = (filer.version ?? AcDbDwgVersion.latest).value
       if (!filer.acisDataRecords || versionValue < 31) {
@@ -610,10 +634,10 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
           `Cannot write a SAB-only ${this.dxfTypeName} to DXF; SAT text is required`
         )
       }
-      const model = acdbDecodeAcisModel(this._sabBytes)
+      const model = acdbDecodeAcisModel(sabBytes)
       const lastNode = model?.nodes[model.nodes.length - 1]
       if (
-        acdbFindAcisSabSignatureOffset(this._sabBytes) !== 0 ||
+        acdbFindAcisSabSignatureOffset(sabBytes) !== 0 ||
         !model?.bodies.length ||
         !lastNode ||
         !acdbIsAcisSabDataEndMarker(lastNode.type)
@@ -622,7 +646,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       }
       filer.acisDataRecords.push({
         ownerId: this.objectId,
-        bytes: this._sabBytes
+        bytes: sabBytes
       })
       super.dxfOutFields(filer)
       filer.writeSubclassMarker('AcDbModelerGeometry')

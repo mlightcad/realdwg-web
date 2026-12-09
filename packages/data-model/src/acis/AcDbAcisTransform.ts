@@ -30,14 +30,14 @@ const IDENTITY: AcDbAcisAffineTransform = {
   yAxis: [0, 1, 0],
   zAxis: [0, 0, 1],
   translation: [0, 0, 0],
-  scale: 1,
+  scale: 1
 }
 
 const NEAR_EPS = 1e-12
 
 const VEC_TAGS = new Set<number>([
   AcDbAcisSabTag.LocationVec,
-  AcDbAcisSabTag.DirectionVec,
+  AcDbAcisSabTag.DirectionVec
 ])
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= NEAR_EPS
@@ -60,7 +60,7 @@ export function acdbAcisIdentityTransform(): AcDbAcisAffineTransform {
  */
 export function acdbAcisTransformsEqual(
   a: AcDbAcisAffineTransform,
-  b: AcDbAcisAffineTransform,
+  b: AcDbAcisAffineTransform
 ): boolean {
   return (
     near(a.scale, b.scale) &&
@@ -74,14 +74,14 @@ export function acdbAcisTransformsEqual(
 /**
  * Parses an ACIS `transform` node into an affine transform.
  *
- * SAB layout (after entity-type / pointers): three axis direction vectors,
- * one translation vector, then a scale double. Returns `null` when the record
- * does not carry four vectors.
+ * SAB stores transforms as either typed vectors plus a scale double or a
+ * literal matrix string. Literal matrix axes already include scaling, so its
+ * trailing kernel scale hint is not applied a second time.
  *
  * @param node - Resolved `transform` entity node.
  */
 export function acdbAcisParseTransform(
-  node: AcDbAcisNode,
+  node: AcDbAcisNode
 ): AcDbAcisAffineTransform | null {
   const vectors: AcDbAcisSabVector[] = []
   let scale: number | undefined
@@ -98,13 +98,32 @@ export function acdbAcisParseTransform(
       scale = token.value as number
     }
   }
-  if (vectors.length < 4) return null
+
+  if (vectors.length >= 4) {
+    return {
+      xAxis: vectors[0]!,
+      yAxis: vectors[1]!,
+      zAxis: vectors[2]!,
+      translation: vectors[3]!,
+      scale: scale ?? 1
+    }
+  }
+
+  const literal = node.record.tokens.find(
+    token => token.tag === AcDbAcisSabTag.LiteralStr
+  )
+  if (typeof literal?.value !== 'string') return null
+  const values = literal.value.trim().split(/\s+/).slice(0, 13).map(Number)
+  if (values.length < 13 || values.some(value => !Number.isFinite(value))) {
+    return null
+  }
+  // Literal transform matrices already include scale in their axis vectors.
   return {
-    xAxis: vectors[0]!,
-    yAxis: vectors[1]!,
-    zAxis: vectors[2]!,
-    translation: vectors[3]!,
-    scale: scale ?? 1,
+    xAxis: [values[0]!, values[1]!, values[2]!],
+    yAxis: [values[3]!, values[4]!, values[5]!],
+    zAxis: [values[6]!, values[7]!, values[8]!],
+    translation: [values[9]!, values[10]!, values[11]!],
+    scale: 1
   }
 }
 
@@ -115,7 +134,7 @@ export function acdbAcisParseTransform(
  * @param body - Resolved `body` entity node.
  */
 export function acdbAcisTransformFromBody(
-  body: AcDbAcisNode,
+  body: AcDbAcisNode
 ): AcDbAcisAffineTransform {
   const transformNode = body.refs.find(ref => ref?.type === 'transform')
   if (transformNode == null) return IDENTITY
@@ -128,7 +147,7 @@ export function acdbAcisTransformFromBody(
  * @param transform - Affine transform to test.
  */
 export function acdbAcisTransformIsIdentity(
-  transform: AcDbAcisAffineTransform,
+  transform: AcDbAcisAffineTransform
 ): boolean {
   return acdbAcisTransformsEqual(transform, IDENTITY)
 }
@@ -141,7 +160,7 @@ export function acdbAcisTransformIsIdentity(
  */
 export function acdbAcisTransformPoint(
   point: AcDbAcisSabVector,
-  transform: AcDbAcisAffineTransform,
+  transform: AcDbAcisAffineTransform
 ): AcDbAcisSabVector {
   const s = transform.scale
   const [px, py, pz] = point
@@ -149,7 +168,7 @@ export function acdbAcisTransformPoint(
   return [
     s * (x[0] * px + y[0] * py + z[0] * pz) + t[0],
     s * (x[1] * px + y[1] * py + z[1] * pz) + t[1],
-    s * (x[2] * px + y[2] * py + z[2] * pz) + t[2],
+    s * (x[2] * px + y[2] * py + z[2] * pz) + t[2]
   ]
 }
 
@@ -161,7 +180,7 @@ export function acdbAcisTransformPoint(
  */
 export function acdbAcisTransformDirection(
   direction: AcDbAcisSabVector,
-  transform: AcDbAcisAffineTransform,
+  transform: AcDbAcisAffineTransform
 ): AcDbAcisSabVector {
   const s = transform.scale
   const [dx, dy, dz] = direction
@@ -169,7 +188,7 @@ export function acdbAcisTransformDirection(
   return [
     s * (x[0] * dx + y[0] * dy + z[0] * dz),
     s * (x[1] * dx + y[1] * dy + z[1] * dz),
-    s * (x[2] * dx + y[2] * dy + z[2] * dz),
+    s * (x[2] * dx + y[2] * dy + z[2] * dz)
   ]
 }
 
@@ -182,14 +201,14 @@ export function acdbAcisTransformDirection(
  * @param model - Resolved ACIS model graph.
  */
 export function acdbAcisBuildNodeTransforms(
-  model: AcDbAcisModel,
+  model: AcDbAcisModel
 ): ReadonlyMap<number, AcDbAcisAffineTransform> {
   const map = new Map<number, AcDbAcisAffineTransform>()
 
   const visit = (
     node: AcDbAcisNode | null | undefined,
     transform: AcDbAcisAffineTransform,
-    seen: Set<number>,
+    seen: Set<number>
   ): void => {
     if (node == null || seen.has(node.index)) return
     if (node.type.includes('attrib')) return
@@ -218,7 +237,7 @@ export function acdbAcisBuildNodeTransforms(
  * @param model - Resolved ACIS model graph.
  */
 export function acdbAcisModelSpaceTransform(
-  model: AcDbAcisModel,
+  model: AcDbAcisModel
 ): AcDbAcisAffineTransform {
   if (model.bodies.length === 0) return IDENTITY
   const transforms = model.bodies.map(acdbAcisTransformFromBody)
@@ -240,7 +259,7 @@ export function acdbAcisModelSpaceTransform(
  */
 export function acdbAcisTransformSegments(
   segments: Float32Array,
-  transform: AcDbAcisAffineTransform,
+  transform: AcDbAcisAffineTransform
 ): Float32Array {
   if (acdbAcisTransformIsIdentity(transform) || segments.length < 3) {
     return segments
@@ -249,7 +268,7 @@ export function acdbAcisTransformSegments(
   for (let i = 0; i + 2 < segments.length; i += 3) {
     const [x, y, z] = acdbAcisTransformPoint(
       [segments[i]!, segments[i + 1]!, segments[i + 2]!],
-      transform,
+      transform
     )
     out[i] = x
     out[i + 1] = y
