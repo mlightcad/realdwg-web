@@ -228,4 +228,50 @@ End-of-ACIS-data
     expect(out[4]).toBeCloseTo(6, 5)
     expect(out[5]).toBeCloseTo(7, 5)
   })
+
+  it('parses unindexed ASM straight-curves whose Z is integer 0', () => {
+    // AutoCAD ASM REGION payloads omit `-N` sequence numbers. The Z=0 token
+    // must not be mistaken for a leading index (that left wireframe empty and
+    // extents fell back to untransformed point records millions of units away).
+    const sat = `
+body $-1 $1 $-1 $2 #
+lump $-1 $-1 $3 $0 #
+transform $-1 0 -1 0 1 0 0 0 0 1 10 20 0 1 rotate no_reflect no_shear #
+shell $-1 $-1 $-1 $4 $-1 $1 #
+face $-1 $-1 $5 $3 $-1 $6 forward double out #
+loop $-1 $-1 $7 $4 #
+plane-surface $-1 0 0 0 0 0 1 1 0 0 forward_v I I I I #
+straight-curve $-1 3 4 0 1 0 0 I I #
+point $-1 3 4 0 #
+End-of-ACIS-data
+`
+    const out = acdbAcisWireframeSegmentsFromSatText(sat)
+    expect(out.length).toBe(6)
+    // xAxis=(0,-1,0), yAxis=(1,0,0), zAxis=(0,0,1), T=(10,20,0)
+    // (3,4,0) → 3*(0,-1,0)+4*(1,0,0)+T = (14,17,0)
+    // (4,4,0) → (14,16,0)
+    expect(out[0]).toBeCloseTo(14, 5)
+    expect(out[1]).toBeCloseTo(17, 5)
+    expect(out[2]).toBeCloseTo(0, 5)
+    expect(out[3]).toBeCloseTo(14, 5)
+    expect(out[4]).toBeCloseTo(16, 5)
+    expect(out[5]).toBeCloseTo(0, 5)
+  })
+
+  it('parses leading-dot and plus-signed float tokens', () => {
+    const sat = `
+body $-1 $-1 $-1 $1 #
+transform $-1 1 0 0 0 1 0 0 0 1 0 0 0 1 no_rotate no_reflect no_shear #
+straight-curve $-1 .5 +1.5 0 1 0 0 #
+End-of-ACIS-data
+`
+    const out = acdbAcisWireframeSegmentsFromSatText(sat)
+    expect(out.length).toBe(6)
+    expect(out[0]).toBeCloseTo(0.5, 5)
+    expect(out[1]).toBeCloseTo(1.5, 5)
+    expect(out[2]).toBeCloseTo(0, 5)
+    expect(out[3]).toBeCloseTo(1.5, 5)
+    expect(out[4]).toBeCloseTo(1.5, 5)
+    expect(out[5]).toBeCloseTo(0, 5)
+  })
 })

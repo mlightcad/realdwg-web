@@ -10,6 +10,9 @@ import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import type { AcDbAcisMesh, AcDbAcisVec3 } from '../acis/index.js'
 import {
+  acdbAcisSatModelSpaceTransform,
+  acdbAcisTransformIsIdentity,
+  acdbAcisTransformPoint,
   acdbAcisWireframeSegmentsFromGeometry,
   acdbAcisWireframeSegmentsFromSab,
   acdbAcisWireframeSegmentsFromSatText,
@@ -100,23 +103,38 @@ function extractAcisPointCloud(acisData: string): AcGePoint3d[] {
     }
   }
 
-  if (points.length > 0) {
-    return points
+  if (points.length === 0) {
+    for (const record of splitAcisRecords(acisData)) {
+      if (!record.startsWith('point ')) {
+        continue
+      }
+      const values = readNumericTokens(record)
+      if (values.length >= 3) {
+        const x = values[values.length - 3]!
+        const y = values[values.length - 2]!
+        const z = values[values.length - 1]!
+        points.push(new AcGePoint3d(x, y, z))
+      }
+    }
   }
 
-  for (const record of splitAcisRecords(acisData)) {
-    if (!record.startsWith('point ')) {
-      continue
-    }
-    const values = readNumericTokens(record)
-    if (values.length >= 3) {
-      const x = values[values.length - 3]!
-      const y = values[values.length - 2]!
-      const z = values[values.length - 1]!
-      points.push(new AcGePoint3d(x, y, z))
-    }
+  // Point records are body-local; apply the shared body transform so REGION /
+  // 3DSOLID extents match sibling 2D entities when the SAT wireframe path
+  // produced no segments.
+  if (points.length === 0 || !acisData) {
+    return points
   }
-  return points
+  const transform = acdbAcisSatModelSpaceTransform(acisData)
+  if (acdbAcisTransformIsIdentity(transform)) {
+    return points
+  }
+  return points.map(point => {
+    const mapped = acdbAcisTransformPoint(
+      [point.x, point.y, point.z],
+      transform
+    )
+    return new AcGePoint3d(mapped[0], mapped[1], mapped[2])
+  })
 }
 
 /** Collects unique segment endpoints from a wireframe buffer (`[x,y,z,...]`). */
