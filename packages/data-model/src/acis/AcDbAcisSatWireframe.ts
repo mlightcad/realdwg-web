@@ -37,13 +37,27 @@ function readSatNumericTokens(
   skipLeadingIndex = true
 ): number[] {
   const parts = record.split(/\s+/).filter(part => part.length > 0)
+  const recordTypeIndex = parts.findIndex(part =>
+    /^(?:transform|straight-curve|ellipse-curve)$/.test(part)
+  )
   let start = 0
-  if (skipLeadingIndex && parts.length > 0 && /^-\d+$/.test(parts[0]!)) {
+  if (skipLeadingIndex && recordTypeIndex === 1 && /^-\d+$/.test(parts[0]!)) {
     start = 1
   }
+  // Version-700 records may put an entity id between the first two pointers.
+  const entityIdIndex =
+    recordTypeIndex >= 0 &&
+    parts[recordTypeIndex + 1]?.startsWith('$') &&
+    /^-?\d+$/.test(parts[recordTypeIndex + 2] ?? '') &&
+    parts[recordTypeIndex + 3]?.startsWith('$')
+      ? recordTypeIndex + 2
+      : -1
   const values: number[] = []
   for (let i = start; i < parts.length; i++) {
     const part = parts[i]!
+    if (i === entityIdIndex) {
+      continue
+    }
     if (part.startsWith('$') || part === 'I' || part === 'F' || part === '#') {
       continue
     }

@@ -211,6 +211,26 @@ describe('AcDbAcisTransform', () => {
 })
 
 describe('acdbAcisWireframeSegmentsFromSatText transform', () => {
+  it('skips the entity id in numbered version-700 curve records', () => {
+    const sat = `
+700 0 1 0
+-0 body $-1 -1 $-1 $-1 $-1 $-1 #
+-25 straight-curve $-1 -1 $-1 10 20 30 1 2 3 I I #
+`
+    const out = acdbAcisWireframeSegmentsFromSatText(sat)
+    expect(out).toEqual(new Float32Array([10, 20, 30, 11, 22, 33]))
+  })
+
+  it('skips the entity id in unnumbered version-700 curve records', () => {
+    const sat = `
+700 0 1 0
+body $-1 -1 $-1 $-1 $-1 $-1 #
+straight-curve $-1 -1 $-1 10 20 30 1 2 3 I I #
+`
+    const out = acdbAcisWireframeSegmentsFromSatText(sat)
+    expect(out).toEqual(new Float32Array([10, 20, 30, 11, 22, 33]))
+  })
+
   it('applies a body transform to straight-curve segments', () => {
     const sat = `
 -0 body $1 $-1 $-1 $2 #
