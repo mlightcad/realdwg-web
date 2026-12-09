@@ -11,6 +11,8 @@
  * initial data-model bundle. The CJS build marks `emf-converter` external.
  */
 
+// Ambient module for Jest classic resolution; NodeNext builds use package exports.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./emf-converter-lite.d.ts" />
 
 import {
