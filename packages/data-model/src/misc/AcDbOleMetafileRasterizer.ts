@@ -11,6 +11,8 @@
  * initial data-model bundle. The CJS build marks `emf-converter` external.
  */
 
+/// <reference path="./emf-converter-lite.d.ts" />
+
 import {
   ACDB_OLE_METAFILE_EMF_MIME,
   ACDB_OLE_METAFILE_WMF_MIME,
