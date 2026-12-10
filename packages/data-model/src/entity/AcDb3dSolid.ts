@@ -362,7 +362,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       groups: [
         this.getGeneralProperties(),
         {
-          groupName: this.dxfTypeName === 'REGION' ? 'geometry' : 'solid',
+          groupName: this.dxfTypeName === '3DSOLID' ? 'solid' : 'geometry',
           properties: [
             {
               name: 'version',
@@ -652,8 +652,9 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       )
     }
     super.dxfOutFields(filer)
+    // REGION/SURFACE share AcDbModelerGeometry; only 3DSOLID uses AcDb3dSolid.
     filer.writeSubclassMarker(
-      this.dxfTypeName === 'REGION' ? 'AcDbModelerGeometry' : 'AcDb3dSolid'
+      this.dxfTypeName === '3DSOLID' ? 'AcDb3dSolid' : 'AcDbModelerGeometry'
     )
     if (this._version != null) {
       filer.writeInt16(70, this._version)
@@ -699,10 +700,13 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       if (code === 100) {
         filer.readItem()
         const marker = String(item.value)
-        if (
-          marker ===
-          (this.dxfTypeName === 'REGION' ? 'AcDbRegion' : 'AcDb3dSolid')
-        ) {
+        const entityMarker =
+          this.dxfTypeName === 'REGION'
+            ? 'AcDbRegion'
+            : this.dxfTypeName === 'SURFACE'
+              ? 'AcDbSurface'
+              : 'AcDb3dSolid'
+        if (marker === entityMarker) {
           continue
         }
         // Unknown subclass — push back and stop so callers can handle it.
@@ -733,6 +737,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
           this._satCache = n !== 0
           break
         default:
+          this.applyModelerEntityDxfGroup(code, n)
           break
       }
     }
@@ -746,6 +751,21 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       : data
     this.setAcisData(satText, version)
     return this
+  }
+
+  /**
+   * Handles entity-specific DXF groups after the shared modeler payload
+   * (for example SURFACE U/V isoline densities).
+   *
+   * @param _code - DXF group code.
+   * @param _value - Numeric group value.
+   * @returns True when the group was consumed by the subclass.
+   */
+  protected applyModelerEntityDxfGroup(
+    _code: number,
+    _value: number
+  ): boolean {
+    return false
   }
 }
 
