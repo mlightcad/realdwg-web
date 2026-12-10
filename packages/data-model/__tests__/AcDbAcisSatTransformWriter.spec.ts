@@ -409,7 +409,7 @@ describe('DXF export of transformed SAT solids', () => {
     expect(entity.geometricExtents.max).toMatchObject(extents.max)
   })
 
-  it('still rejects scaling, mirroring and binary-only payloads', () => {
+  it('still rejects scaling, mirroring and invalid binary payloads', () => {
     const scaled = new AcDb3dSolid(SAT_AUTOCAD, 400)
     makeDatabase(scaled)
     scaled.transformBy(new AcGeMatrix3d().makeScale(2, 2, 2))
@@ -421,7 +421,7 @@ describe('DXF export of transformed SAT solids', () => {
     makeDatabase(binary)
     binary.transformBy(new AcGeMatrix3d().makeTranslation(1, 0, 0))
     expect(() => binary.dxfOutFields(new AcDbDxfFiler())).toThrow(
-      'Cannot write transformed 3DSOLID to DXF; the binary ACIS payload has not been transformed'
+      'Cannot write transformed 3DSOLID to DXF; SAB: not a SAB stream (missing signature)'
     )
   })
 

@@ -8,6 +8,10 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
+import {
+  acdbAcisApplyRigidTransformToSab,
+  AcDbAcisSabTransformError
+} from '../acis/AcDbAcisSabTransformWriter.js'
 import type { AcDbAcisMesh, AcDbAcisVec3 } from '../acis/index.js'
 import {
   acdbAcisApplyRigidTransformToSat,
@@ -465,10 +469,10 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
   /**
    * Transforms the extracted mesh, wireframe and point cloud by the specified matrix.
    *
-   * {@link acisData} itself is left untouched since it isn't fully parsed. A
-   * pure rotation and translation of SAT data is composed into the body
-   * transform when the entity is written to DXF; other transformations make
-   * the DXF export fail rather than write the original geometry.
+   * The ACIS payload itself is left untouched until DXF export. Rigid
+   * rotations and translations are composed into SAB or SAT body transforms
+   * when the entity is written; other transformations make the DXF export
+   * fail rather than write the original geometry.
    *
    * @param matrix - 4×4 transformation matrix.
    * @returns This instance (for chaining).
@@ -631,11 +635,29 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
    * @returns The instance (for chaining).
    */
   override dxfOutFields(filer: AcDbDxfFiler) {
+    let sabBytes = this._sabBytes
     let acisData = this._acisData
     if (this._pendingTransform) {
-      acisData = this.transformedSatForDxf(this._pendingTransform)
+      if (this._sabBytes && !this._acisData) {
+        try {
+          sabBytes = acdbAcisApplyRigidTransformToSab(
+            this._sabBytes,
+            this._pendingTransform
+          )
+        } catch (error) {
+          const detail =
+            error instanceof AcDbAcisSabTransformError || error instanceof Error
+              ? error.message
+              : 'the SAB payload could not be transformed'
+          throw new Error(
+            `Cannot write transformed ${this.dxfTypeName} to DXF; ${detail}`
+          )
+        }
+      } else {
+        acisData = this.transformedSatForDxf(this._pendingTransform)
+      }
     }
-    if (this._sabBytes && !this._acisData) {
+    if (sabBytes && !this._acisData) {
       // Match AcDbDxfFiler.capabilities: unset version means latest (AC1032).
       const versionValue = (filer.version ?? AcDbDwgVersion.latest).value
       if (!filer.acisDataRecords || versionValue < 31) {
@@ -643,10 +665,10 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
           `Cannot write a SAB-only ${this.dxfTypeName} to DXF; SAT text is required`
         )
       }
-      const model = acdbDecodeAcisModel(this._sabBytes)
+      const model = acdbDecodeAcisModel(sabBytes)
       const lastNode = model?.nodes[model.nodes.length - 1]
       if (
-        acdbFindAcisSabSignatureOffset(this._sabBytes) !== 0 ||
+        acdbFindAcisSabSignatureOffset(sabBytes) !== 0 ||
         !model?.bodies.length ||
         !lastNode ||
         !acdbIsAcisSabDataEndMarker(lastNode.type)
@@ -655,7 +677,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       }
       filer.acisDataRecords.push({
         ownerId: this.objectId,
-        bytes: this._sabBytes
+        bytes: sabBytes
       })
       super.dxfOutFields(filer)
       filer.writeSubclassMarker('AcDbModelerGeometry')

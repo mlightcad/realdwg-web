@@ -4,12 +4,13 @@ import { acdbAcisWireframeSegmentsFromSatText } from '../src/acis/AcDbAcisSatWir
 import {
   acdbAcisBuildNodeTransforms,
   acdbAcisModelSpaceTransform,
+  acdbAcisParseTransform,
   acdbAcisTransformDirection,
   acdbAcisTransformIsIdentity,
   acdbAcisTransformPoint,
   acdbAcisTransformSegments,
   acdbAcisTransformsEqual,
-  type AcDbAcisAffineTransform,
+  type AcDbAcisAffineTransform
 } from '../src/acis/AcDbAcisTransform'
 
 const translationOnly: AcDbAcisAffineTransform = {
@@ -17,12 +18,12 @@ const translationOnly: AcDbAcisAffineTransform = {
   yAxis: [0, 1, 0],
   zAxis: [0, 0, 1],
   translation: [-6438.553441499935, -965.402812514523, 0],
-  scale: 1,
+  scale: 1
 }
 
 function transformNode(
   index: number,
-  transform: AcDbAcisAffineTransform,
+  transform: AcDbAcisAffineTransform
 ): AcDbAcisNode {
   return {
     index,
@@ -34,23 +35,23 @@ function transformNode(
         { tag: AcDbAcisSabTag.DirectionVec, value: transform.yAxis },
         { tag: AcDbAcisSabTag.DirectionVec, value: transform.zAxis },
         { tag: AcDbAcisSabTag.LocationVec, value: transform.translation },
-        { tag: AcDbAcisSabTag.Double, value: transform.scale },
-      ],
+        { tag: AcDbAcisSabTag.Double, value: transform.scale }
+      ]
     },
-    refs: [],
+    refs: []
   }
 }
 
 function mockNode(
   index: number,
   type: string,
-  refs: Array<AcDbAcisNode | null> = [],
+  refs: Array<AcDbAcisNode | null> = []
 ): AcDbAcisNode {
   return {
     index,
     type,
     record: { type, tokens: [] },
-    refs,
+    refs
   }
 }
 
@@ -74,17 +75,41 @@ function mockModel(bodies: AcDbAcisNode[]): AcDbAcisModel {
       creationDate: '',
       unitsInMm: 1,
       resTol: 1e-6,
-      norTol: 1e-10,
+      norTol: 1e-10
     },
     nodes,
     bodies,
     typeCounts: new Map(),
     nodesOfType: () => [],
-    pointLocations: () => [],
+    pointLocations: () => []
   }
 }
 
 describe('AcDbAcisTransform', () => {
+  it('parses matrix values from literal-string transform records', () => {
+    const node: AcDbAcisNode = {
+      index: 0,
+      type: 'transform',
+      record: {
+        type: 'transform',
+        tokens: [
+          { tag: AcDbAcisSabTag.EntityType, value: 'transform' },
+          { tag: AcDbAcisSabTag.Pointer, value: -1 },
+          { tag: AcDbAcisSabTag.Int, value: -1 },
+          {
+            tag: AcDbAcisSabTag.LiteralStr,
+            value: '2 0 0 0 2 0 0 0 2 1 2 3 2 no_rotate no_reflect no_shear '
+          }
+        ]
+      },
+      refs: []
+    }
+
+    const transform = acdbAcisParseTransform(node)
+    expect(transform).not.toBeNull()
+    expect(acdbAcisTransformPoint([1, 0, 0], transform!)).toEqual([3, 2, 3])
+  })
+
   it('detects identity transforms', () => {
     expect(
       acdbAcisTransformIsIdentity({
@@ -92,8 +117,8 @@ describe('AcDbAcisTransform', () => {
         yAxis: [0, 1, 0],
         zAxis: [0, 0, 1],
         translation: [0, 0, 0],
-        scale: 1,
-      }),
+        scale: 1
+      })
     ).toBe(true)
     expect(acdbAcisTransformIsIdentity(translationOnly)).toBe(false)
   })
@@ -104,11 +129,11 @@ describe('AcDbAcisTransform', () => {
       yAxis: [0, 1, 0],
       zAxis: [0, 0, 1],
       translation: [1, 2, 3],
-      scale: 1,
+      scale: 1
     }
     const b: AcDbAcisAffineTransform = {
       ...a,
-      translation: [1 + 1e-13, 2, 3],
+      translation: [1 + 1e-13, 2, 3]
     }
     expect(acdbAcisTransformsEqual(a, b)).toBe(true)
   })
@@ -118,23 +143,29 @@ describe('AcDbAcisTransform', () => {
     // (6437–6438, 962–968) plus the body transform lands on the same local
     // frame as the block's LWPOLYLINE / LINE geometry.
     expect(
-      acdbAcisTransformPoint([6437.353441499935, 962.277812514523, 14.2], translationOnly),
+      acdbAcisTransformPoint(
+        [6437.353441499935, 962.277812514523, 14.2],
+        translationOnly
+      )
     ).toEqual([-1.199999999999818, -3.125, 14.2])
     expect(
-      acdbAcisTransformPoint([6438.553441499935, 968.527812514523, 14.5], translationOnly),
+      acdbAcisTransformPoint(
+        [6438.553441499935, 968.527812514523, 14.5],
+        translationOnly
+      )
     ).toEqual([0, 3.125, 14.5])
   })
 
   it('transforms directions without applying translation', () => {
     expect(acdbAcisTransformDirection([1, 0, 0], translationOnly)).toEqual([
-      1, 0, 0,
+      1, 0, 0
     ])
   })
 
   it('transforms wireframe segment endpoints', () => {
     const segments = new Float32Array([
       6437.353441499935, 962.277812514523, 14.2, 6438.553441499935,
-      968.527812514523, 14.5,
+      968.527812514523, 14.5
     ])
     const out = acdbAcisTransformSegments(segments, translationOnly)
     // Float32Array storage rounds intermediates; check model-space placement.
@@ -152,15 +183,17 @@ describe('AcDbAcisTransform', () => {
       yAxis: [0, 1, 0],
       zAxis: [0, 0, 1],
       translation: [10, 20, 30],
-      scale: 1,
+      scale: 1
     }
     const nearShared: AcDbAcisAffineTransform = {
       ...shared,
-      translation: [10 + 1e-13, 20, 30],
+      translation: [10 + 1e-13, 20, 30]
     }
     const bodyA = mockNode(0, 'body', [transformNode(1, shared)])
     const bodyB = mockNode(2, 'body', [transformNode(3, nearShared)])
-    const modelTransform = acdbAcisModelSpaceTransform(mockModel([bodyA, bodyB]))
+    const modelTransform = acdbAcisModelSpaceTransform(
+      mockModel([bodyA, bodyB])
+    )
     expect(modelTransform.translation[0]).toBeCloseTo(10, 12)
     expect(modelTransform.translation[1]).toBe(20)
     expect(modelTransform.translation[2]).toBe(30)
@@ -172,16 +205,18 @@ describe('AcDbAcisTransform', () => {
       yAxis: [0, 1, 0],
       zAxis: [0, 0, 1],
       translation: [1, 0, 0],
-      scale: 1,
+      scale: 1
     }
     const b: AcDbAcisAffineTransform = {
       ...a,
-      translation: [2, 0, 0],
+      translation: [2, 0, 0]
     }
     const bodyA = mockNode(0, 'body', [transformNode(1, a)])
     const bodyB = mockNode(2, 'body', [transformNode(3, b)])
     expect(
-      acdbAcisTransformIsIdentity(acdbAcisModelSpaceTransform(mockModel([bodyA, bodyB]))),
+      acdbAcisTransformIsIdentity(
+        acdbAcisModelSpaceTransform(mockModel([bodyA, bodyB]))
+      )
     ).toBe(true)
   })
 
@@ -191,11 +226,11 @@ describe('AcDbAcisTransform', () => {
       yAxis: [0, 1, 0],
       zAxis: [0, 0, 1],
       translation: [100, 0, 0],
-      scale: 1,
+      scale: 1
     }
     const tB: AcDbAcisAffineTransform = {
       ...tA,
-      translation: [0, 200, 0],
+      translation: [0, 200, 0]
     }
     const faceA = mockNode(2, 'face')
     const faceB = mockNode(5, 'face')
