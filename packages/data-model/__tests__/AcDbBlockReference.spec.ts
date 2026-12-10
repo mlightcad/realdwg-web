@@ -9,7 +9,12 @@ import {
   AcDbLine,
   AcDbPoint
 } from '../src/entity'
-import { AcDbOsnapMode, AcDbRenderingCache } from '../src/misc'
+import {
+  ACDB_SPATIAL_CLIP_USERDATA,
+  AcDbOsnapMode,
+  AcDbRenderingCache,
+  acdbSetBlockReferenceSpatialFilter
+} from '../src/misc'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 const createDb = () => {
@@ -619,6 +624,73 @@ describe('AcDbBlockReference', () => {
     const empty = missing.subWorldDraw(renderer as never)
     expect(renderer.group).toHaveBeenCalledWith([])
     expect(empty).toEqual({ children: [] })
+  })
+
+  it('draws XCLIP displayBoundary frames via standalone primitives', () => {
+    const db = createDb()
+    createNamedBlock(db, 'CLIPPED_BLOCK')
+
+    const blockRef = new AcDbBlockReference('CLIPPED_BLOCK')
+    db.tables.blockTable.modelSpace.appendEntity(blockRef)
+    acdbSetBlockReferenceSpatialFilter(blockRef, {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 10, y: 10 }
+      ],
+      enabled: true
+    })
+
+    const frameEntity = { applyMatrix: jest.fn() }
+    const coalescedStandIn = { kind: 'coalesced-line' }
+    const addChild = jest.fn()
+    const beginStandalonePrimitives = jest.fn()
+    const endStandalonePrimitives = jest.fn()
+    const lines = jest
+      .fn()
+      .mockReturnValueOnce(frameEntity)
+      .mockReturnValueOnce(coalescedStandIn)
+    const drawable = {
+      userData: {},
+      addChild
+    }
+
+    const drawSpy = jest
+      .spyOn(AcDbRenderingCache.instance, 'draw')
+      .mockReturnValue(drawable as never)
+
+    const renderer = {
+      group: jest.fn((children: unknown[]) => ({ children })),
+      lines,
+      beginStandalonePrimitives,
+      endStandalonePrimitives
+    }
+
+    try {
+      const drawn = blockRef.subWorldDraw(renderer as never)
+      expect(drawn).toBe(drawable)
+      expect(drawable.userData).toMatchObject({
+        [ACDB_SPATIAL_CLIP_USERDATA]: expect.objectContaining({
+          displayBoundary: true
+        })
+      })
+      expect(beginStandalonePrimitives).toHaveBeenCalledTimes(1)
+      expect(endStandalonePrimitives).toHaveBeenCalledTimes(1)
+      expect(lines).toHaveBeenCalledTimes(1)
+      expect(addChild).toHaveBeenCalledWith(frameEntity)
+
+      // Coalesced stand-ins lack applyMatrix and must not be addChild'd.
+      addChild.mockClear()
+      beginStandalonePrimitives.mockClear()
+      endStandalonePrimitives.mockClear()
+      lines.mockClear()
+      drawable.userData = {}
+      blockRef.subWorldDraw(renderer as never)
+      expect(beginStandalonePrimitives).toHaveBeenCalledTimes(1)
+      expect(endStandalonePrimitives).toHaveBeenCalledTimes(1)
+      expect(addChild).not.toHaveBeenCalled()
+    } finally {
+      drawSpy.mockRestore()
+    }
   })
 
   it('writes INSERT fields and ATTRIB/SEQEND records in DXF output', () => {

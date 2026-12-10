@@ -1075,8 +1075,23 @@ export class AcDbBlockReference extends AcDbEntity {
       if (first.x !== last.x || first.y !== last.y || first.z !== last.z) {
         frame.push({ ...first })
       }
-      const frameEntity = renderer.lines(frame)
-      if (frameEntity) {
+      // Nested INSERTs are often drawn while an outer block-template line
+      // coalesce is active. Coalesced line refs are not Object3D children —
+      // ask the renderer for a standalone drawable when it supports that.
+      renderer.beginStandalonePrimitives?.()
+      let frameEntity: ReturnType<AcGiRenderer['lines']> | undefined
+      try {
+        frameEntity = renderer.lines(frame)
+      } finally {
+        renderer.endStandalonePrimitives?.()
+      }
+      // Coalesced block-line stand-ins are not AcGiEntity drawables (no
+      // applyMatrix) and cannot be addChild'd. Do not require THREE's
+      // isObject3D — PDF and other AcGi backends are not Object3D.
+      if (
+        frameEntity &&
+        typeof (frameEntity as AcGiEntity).applyMatrix === 'function'
+      ) {
         drawable.addChild(frameEntity)
       }
     }

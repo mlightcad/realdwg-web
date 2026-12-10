@@ -175,4 +175,19 @@ export interface AcGiRenderer<T extends AcGiEntity = AcGiEntity> {
    * @param Input font mapping to set
    */
   setFontMapping(mapping: AcGiFontMapping): void
+
+  /**
+   * Forces nested {@link lines} / line draws to return real {@link AcGiEntity}
+   * instances even while an optional block-template line-coalesce scope is
+   * active.
+   *
+   * Used for geometry that must be `addChild`'d onto an INSERT (for example
+   * XCLIP display-boundary frames). Renderers without coalesce may omit this.
+   */
+  beginStandalonePrimitives?(): void
+
+  /**
+   * Ends one {@link beginStandalonePrimitives} scope.
+   */
+  endStandalonePrimitives?(): void
 }
