@@ -91,7 +91,18 @@ describe('acdbAcisApplyRigidTransformToSab', () => {
       bytes,
       new AcGeMatrix3d().makeRotationZ(Math.PI / 2)
     )
-    const model = acdbBuildAcisModel(acdbParseAcisSab(moved))
+    const parsed = acdbParseAcisSab(moved)
+    const literal = parsed.records
+      .find(record => record.type === 'transform')
+      ?.tokens.find(token => token.tag === AcDbAcisSabTag.LiteralStr)
+    expect(typeof literal?.value).toBe('string')
+    const fields = String(literal?.value)
+      .trim()
+      .split(/\s+/)
+    expect(fields).toContain('rotate')
+    expect(fields).not.toContain('no_rotate')
+
+    const model = acdbBuildAcisModel(parsed)
     const transform = acdbAcisTransformFromBody(model.bodies[0]!)
 
     const point = acdbAcisTransformPoint([0, 0, 0], transform)
@@ -110,6 +121,53 @@ describe('acdbAcisApplyRigidTransformToSab', () => {
 
     expect(model.nodesOfType('transform')).toHaveLength(1)
     expect(acdbAcisTransformPoint([0, 0, 0], transform)).toEqual([3, 4, 5])
+  })
+
+  it('flips typed transform no_rotate to rotate when composing a rotation', () => {
+    const sab: AcDbAcisSabData = {
+      header,
+      records: [
+        bodyRecord(1),
+        {
+          type: 'transform',
+          tokens: [
+            { tag: AcDbAcisSabTag.EntityType, value: 'transform' },
+            { tag: AcDbAcisSabTag.Pointer, value: -1 },
+            { tag: AcDbAcisSabTag.Int, value: -1 },
+            { tag: AcDbAcisSabTag.DirectionVec, value: [1, 0, 0] },
+            { tag: AcDbAcisSabTag.DirectionVec, value: [0, 1, 0] },
+            { tag: AcDbAcisSabTag.DirectionVec, value: [0, 0, 1] },
+            { tag: AcDbAcisSabTag.LocationVec, value: [0, 0, 0] },
+            { tag: AcDbAcisSabTag.Double, value: 1 },
+            { tag: AcDbAcisSabTag.BoolFalse, value: false },
+            { tag: AcDbAcisSabTag.BoolFalse, value: false },
+            { tag: AcDbAcisSabTag.BoolFalse, value: false }
+          ]
+        },
+        endRecord()
+      ]
+    }
+    const moved = acdbAcisApplyRigidTransformToSab(
+      acdbSerializeAcisSab(sab),
+      new AcGeMatrix3d().makeRotationZ(Math.PI / 2)
+    )
+    const transform = acdbParseAcisSab(moved).records[1]!
+    const rotateFlag = transform.tokens.find(
+      token =>
+        token.tag === AcDbAcisSabTag.BoolTrue ||
+        token.tag === AcDbAcisSabTag.BoolFalse
+    )
+
+    expect(rotateFlag?.tag).toBe(AcDbAcisSabTag.BoolTrue)
+    expect(rotateFlag?.value).toBe(true)
+    const model = acdbBuildAcisModel(acdbParseAcisSab(moved))
+    const point = acdbAcisTransformPoint(
+      [1, 0, 0],
+      acdbAcisTransformFromBody(model.bodies[0]!)
+    )
+    expect(point[0]).toBeCloseTo(0)
+    expect(point[1]).toBeCloseTo(1)
+    expect(point[2]).toBeCloseTo(0)
   })
 
   it('rejects non-rigid transformations', () => {

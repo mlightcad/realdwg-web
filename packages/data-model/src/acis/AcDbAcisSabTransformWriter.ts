@@ -106,8 +106,28 @@ function hasRotation(axes: RigidMotion['axes']): boolean {
     [0, 0, 1]
   ]
   return axes.some((axis, i) =>
-    axis.some((value, j) => value !== identity[i]![j])
+    axis.some(
+      (value, j) => Math.abs(value - (identity[i]![j] ?? 0)) > RIGID_TOLERANCE
+    )
   )
+}
+
+/** Sets the leading rotate/no_rotate bool tag when a typed transform has one. */
+function setTypedRotateFlag(
+  tokens: AcDbAcisSabToken[],
+  rotate: boolean
+): void {
+  if (!rotate) return
+  const index = tokens.findIndex(
+    token =>
+      token.tag === AcDbAcisSabTag.BoolTrue ||
+      token.tag === AcDbAcisSabTag.BoolFalse
+  )
+  if (index < 0) return
+  tokens[index] = {
+    tag: AcDbAcisSabTag.BoolTrue,
+    value: true
+  }
 }
 
 function formatNumber(value: number): string {
@@ -155,9 +175,15 @@ function composeLiteralTransform(
   if (values.length < 13 || values.some(value => !Number.isFinite(value))) {
     throw new AcDbAcisSabTransformError('the literal transform is malformed')
   }
-  const next = transformedValues(values, motion).map(formatNumber)
+  const nextValues = transformedValues(values, motion)
+  const next = nextValues.map(formatNumber)
   const flags = fields.slice(13)
-  if (hasRotation(motion.axes)) {
+  const composedAxes: RigidMotion['axes'] = [
+    [nextValues[0]!, nextValues[1]!, nextValues[2]!],
+    [nextValues[3]!, nextValues[4]!, nextValues[5]!],
+    [nextValues[6]!, nextValues[7]!, nextValues[8]!]
+  ]
+  if (hasRotation(composedAxes)) {
     const rotationFlag = flags.findIndex(
       flag => flag === 'rotate' || flag === 'no_rotate'
     )
@@ -186,6 +212,7 @@ function composeTypedTransform(
   }
 
   const tokens = record.tokens.slice()
+  const composedAxes: AcDbAcisSabVector[] = []
   for (let i = 0; i < 3; i++) {
     const index = vectorIndexes[i]!
     const value = tokens[index]!.value
@@ -194,9 +221,11 @@ function composeTypedTransform(
         'the body transform record is malformed'
       )
     }
+    const nextAxis = rotate(motion.axes, value)
+    composedAxes.push(nextAxis)
     tokens[index] = {
       ...tokens[index]!,
-      value: rotate(motion.axes, value)
+      value: nextAxis
     }
   }
   const translationIndex = vectorIndexes[3]!
@@ -215,6 +244,11 @@ function composeTypedTransform(
       moved[2] + motion.translation[2]
     ]
   }
+  setTypedRotateFlag(tokens, hasRotation([
+    composedAxes[0]!,
+    composedAxes[1]!,
+    composedAxes[2]!
+  ]))
   return { ...record, tokens }
 }
 
