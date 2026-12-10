@@ -1078,16 +1078,12 @@ export class AcDbBlockReference extends AcDbEntity {
       // Nested INSERTs are often drawn while an outer block-template line
       // coalesce is active. Coalesced line refs are not Object3D children —
       // ask the renderer for a standalone drawable when it supports that.
-      const coalesceHooks = renderer as {
-        beginStandalonePrimitives?: () => void
-        endStandalonePrimitives?: () => void
-      }
-      coalesceHooks.beginStandalonePrimitives?.()
+      renderer.beginStandalonePrimitives?.()
       let frameEntity: ReturnType<AcGiRenderer['lines']> | undefined
       try {
         frameEntity = renderer.lines(frame)
       } finally {
-        coalesceHooks.endStandalonePrimitives?.()
+        renderer.endStandalonePrimitives?.()
       }
       // Coalesced block-line stand-ins are not AcGiEntity drawables (no
       // applyMatrix) and cannot be addChild'd. Do not require THREE's
