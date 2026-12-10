@@ -271,6 +271,121 @@ function conePatchModel(axisLength = 1, topRadius = 1) {
   return acdbBuildAcisModel({ header, records })
 }
 
+function rotationalSplinePatchModel(
+  topRadius = 1,
+  subtype = 'straight',
+  options: {
+    direction?: readonly [number, number, number]
+    profileBounds?: readonly [number | null, number | null]
+  } = {}
+) {
+  const direction = options.direction ?? ([0, 0, 1] as const)
+  const profileBounds = options.profileBounds ?? ([null, null] as const)
+  const model = conePatchModel(1, topRadius)
+  const records = model.nodes.map(node => node.record)
+  const profileEndpoints = profileBounds.flatMap(bound =>
+    bound === null ? [boolean(false)] : [boolean(true), double(bound)]
+  )
+  records[1] = record('spline-surface', [
+    { tag: AcDbAcisSabTag.SubtypeStart, value: 1 },
+    { tag: AcDbAcisSabTag.EntityType, value: 'rot_spl_sur' },
+    { tag: AcDbAcisSabTag.Int, value: 20900 },
+    { tag: AcDbAcisSabTag.EntityType, value: subtype },
+    vector(AcDbAcisSabTag.LocationVec, [1, 0, 0]),
+    vector(AcDbAcisSabTag.DirectionVec, direction),
+    ...profileEndpoints,
+    vector(AcDbAcisSabTag.LocationVec, [0, 0, 0]),
+    vector(AcDbAcisSabTag.DirectionVec, [0, 0, 1]),
+    { tag: AcDbAcisSabTag.SubtypeEnd, value: 1 }
+  ])
+  return acdbBuildAcisModel({ header, records })
+}
+
+function rotationalSplineFullTurnModel() {
+  const model = rotationalSplinePatchModel()
+  const records = model.nodes.map(node => node.record)
+  const face = model.nodesOfType('face')[0]!
+  const loop = face.refs.find(ref => ref?.type === 'loop')!
+  const first = loop.refs.find(ref => ref?.type === 'coedge')!
+  const second = first.refs.find(ref => ref?.type === 'coedge')!
+  const third = second.refs.find(ref => ref?.type === 'coedge')!
+  const fourth = third.refs.find(ref => ref?.type === 'coedge')!
+  for (const coedge of [first, third]) {
+    const edge = coedge.refs.find(ref => ref?.type === 'edge')!
+    records[edge.index] = {
+      ...edge.record,
+      tokens: edge.record.tokens.map(token =>
+        token.tag === AcDbAcisSabTag.Double && token.value === Math.PI / 2
+          ? double(Math.PI * 2)
+          : token
+      )
+    }
+  }
+  const oldSeam = second.refs.find(ref => ref?.type === 'edge')!
+  const seam = fourth.refs.find(ref => ref?.type === 'edge')!
+  records[second.index] = {
+    ...second.record,
+    tokens: second.record.tokens.map(token =>
+      token.tag === AcDbAcisSabTag.Pointer && token.value === oldSeam.index
+        ? pointer(seam.index)
+        : token.tag === AcDbAcisSabTag.BoolTrue
+          ? boolean(false)
+          : token
+    )
+  }
+  return acdbBuildAcisModel({ header, records })
+}
+
+function skewRotationalSplinePatchModel() {
+  const model = rotationalSplinePatchModel()
+  const records = model.nodes.map(node => node.record)
+  const surface = model.nodesOfType('spline-surface')[0]!
+  const direction = surface.record.tokens.findIndex(
+    token => token.tag === AcDbAcisSabTag.DirectionVec
+  )
+  const surfaceTokens = [...surface.record.tokens]
+  surfaceTokens[direction] = vector(AcDbAcisSabTag.DirectionVec, [1, 1, 2])
+  records[surface.index] = { ...surface.record, tokens: surfaceTokens }
+
+  const ellipses = model.nodesOfType('ellipse-curve')
+  const topCurve = ellipses[1]!
+  const topTokens = [...topCurve.record.tokens]
+  const axes = topTokens
+    .map((token, index) =>
+      token.tag === AcDbAcisSabTag.DirectionVec ? index : -1
+    )
+    .filter(index => index >= 0)
+  topTokens[axes[1]!] = vector(AcDbAcisSabTag.DirectionVec, [
+    Math.sqrt(5),
+    0,
+    0
+  ])
+  records[topCurve.index] = { ...topCurve.record, tokens: topTokens }
+  const topEdge = model
+    .nodesOfType('edge')
+    .find(node => node.refs.some(ref => ref?.index === topCurve.index))!
+  const angle = Math.atan2(1, 2)
+  const bounds = [angle, angle + Math.PI / 2]
+  let bound = 0
+  records[topEdge.index] = {
+    ...topEdge.record,
+    tokens: topEdge.record.tokens.map(token =>
+      token.tag === AcDbAcisSabTag.Double ? double(bounds[bound++]!) : token
+    )
+  }
+  const points = model.nodesOfType('point')
+  for (const [index, position] of [
+    [2, [2, 1, 2]],
+    [3, [-1, 2, 2]]
+  ] as const) {
+    const node = points[index]!
+    records[node.index] = record('point', [
+      vector(AcDbAcisSabTag.LocationVec, position)
+    ])
+  }
+  return acdbBuildAcisModel({ header, records })
+}
+
 function concavePlaneModel(
   firstCurveType = 'straight-curve',
   points: readonly (readonly [number, number, number])[] = [
@@ -618,6 +733,155 @@ describe('ACIS face tessellation', () => {
     expect(mesh.diagnostics).toEqual([])
     expect(mesh.triangles).toHaveLength(1)
     expect(mesh.triangles[0]!.triangles).toHaveLength(48)
+  })
+
+  it('tessellates a straight-generator rotational spline within its trim', () => {
+    const mesh = acdbTessellateAcisGeometry(rotationalSplinePatchModel(), {
+      segments: 24
+    })
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+    const face = mesh.triangles[0]!
+    expect(face.triangles).toHaveLength(48)
+    for (const [x, y, z] of face.positions) {
+      expect(Math.hypot(x, y)).toBeCloseTo(1)
+      expect(z).toBeGreaterThanOrEqual(0)
+      expect(z).toBeLessThanOrEqual(2)
+      expect(x).toBeGreaterThanOrEqual(-1e-8)
+      expect(y).toBeGreaterThanOrEqual(-1e-8)
+    }
+  })
+
+  it('keeps fallback for a mismatched trim or unsupported rotational generator', () => {
+    for (const model of [
+      rotationalSplinePatchModel(2),
+      rotationalSplinePatchModel(1, 'ellipse')
+    ]) {
+      const mesh = acdbTessellateAcisGeometry(model)
+      expect(mesh.triangles).toHaveLength(0)
+      expect(mesh.diagnostics.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('parses revision-gated profile endpoints on a straight generator', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      rotationalSplinePatchModel(1, 'straight', {
+        profileBounds: [0, 2]
+      }),
+      { segments: 16 }
+    )
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles[0]!.triangles).toHaveLength(32)
+  })
+
+  it('tessellates a matching tapered rotational spline generator', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      rotationalSplinePatchModel(2, 'straight', {
+        direction: [0.5, 0, 1]
+      }),
+      { segments: 16 }
+    )
+    expect(mesh.diagnostics).toEqual([])
+    const face = mesh.triangles[0]!
+    expect(face.triangles.length).toBeGreaterThan(0)
+    const radii = face.positions.map(([x, y]) => Math.hypot(x, y))
+    expect(Math.min(...radii)).toBeCloseTo(1)
+    expect(Math.max(...radii)).toBeCloseTo(2)
+  })
+
+  it('orients rotational spline faces outward', () => {
+    const mesh = acdbTessellateAcisGeometry(rotationalSplinePatchModel(), {
+      segments: 16
+    })
+    expect(mesh.diagnostics).toEqual([])
+    const face = mesh.triangles[0]!
+    for (const [a, b, c] of face.triangles) {
+      const p0 = face.positions[a]!
+      const p1 = face.positions[b]!
+      const p2 = face.positions[c]!
+      const ab = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]
+      const ac = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]]
+      const nx = ab[1]! * ac[2]! - ab[2]! * ac[1]!
+      const ny = ab[2]! * ac[0]! - ab[0]! * ac[2]!
+      const x = (p0[0] + p1[0] + p2[0]) / 3
+      const y = (p0[1] + p1[1] + p2[1]) / 3
+      expect(nx * x + ny * y).toBeGreaterThan(0)
+    }
+  })
+
+  it('handles a full revolution with the same seam edge used twice', () => {
+    const mesh = acdbTessellateAcisGeometry(rotationalSplineFullTurnModel(), {
+      segments: 32
+    })
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles[0]!.triangles).toHaveLength(64)
+    for (const [x, y] of mesh.triangles[0]!.positions) {
+      expect(Math.hypot(x, y)).toBeCloseTo(1)
+    }
+  })
+
+  it('rejects overlapping multi-turn spline boundaries', () => {
+    const model = rotationalSplineFullTurnModel()
+    const records = model.nodes.map(node => node.record)
+    const edge = model
+      .nodesOfType('edge')
+      .find(node => node.refs.some(ref => ref?.type === 'ellipse-curve'))!
+    records[edge.index] = {
+      ...edge.record,
+      tokens: edge.record.tokens.map(token =>
+        token.tag === AcDbAcisSabTag.Double && token.value === Math.PI * 2
+          ? double(Math.PI * 4)
+          : token
+      )
+    }
+    const mesh = acdbTessellateAcisGeometry(
+      acdbBuildAcisModel({ header, records })
+    )
+    expect(mesh.triangles).toHaveLength(0)
+    expect(mesh.diagnostics).toContainEqual(
+      expect.stringContaining('unsupported rotational spline arc bounds')
+    )
+  })
+
+  it('retains the fallback when the body has an unsupported transform', () => {
+    const model = rotationalSplinePatchModel()
+    const records = model.nodes.map(node => node.record)
+    const transform = records.length
+    records.push(
+      record('transform', [
+        vector(AcDbAcisSabTag.DirectionVec, [1, 0, 0]),
+        vector(AcDbAcisSabTag.DirectionVec, [0, 1, 0]),
+        vector(AcDbAcisSabTag.DirectionVec, [0, 0, 1]),
+        vector(AcDbAcisSabTag.LocationVec, [5, 0, 0]),
+        double(1)
+      ])
+    )
+    records[0] = record('body', [
+      pointer(model.nodesOfType('face')[0]!.index),
+      pointer(transform)
+    ])
+    const mesh = acdbTessellateAcisGeometry(
+      acdbBuildAcisModel({ header, records })
+    )
+    expect(mesh.triangles).toHaveLength(0)
+    expect(mesh.diagnostics).toContainEqual(
+      expect.stringContaining(
+        'unsupported rotational spline layout or body transform'
+      )
+    )
+  })
+
+  it('preserves the skew generator rather than replacing it with a cone', () => {
+    const mesh = acdbTessellateAcisGeometry(skewRotationalSplinePatchModel(), {
+      segments: 8
+    })
+    expect(mesh.diagnostics).toEqual([])
+    const positions = mesh.triangles[0]!.positions
+    const bottom = positions[0]!
+    const top = positions[9]!
+    expect((bottom[0] + top[0]) / 2).toBeCloseTo(1.5)
+    expect((bottom[1] + top[1]) / 2).toBeCloseTo(0.5)
+    expect((bottom[2] + top[2]) / 2).toBeCloseTo(1)
   })
 
   it('orients conical faces outward even with a scaled axis', () => {
