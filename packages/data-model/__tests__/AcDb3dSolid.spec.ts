@@ -149,11 +149,13 @@ describe('AcDb3dSolid', () => {
     expect(extents.max).toMatchObject({ x: 6, y: 5, z: 10 })
   })
 
-  it('rejects DXF export of transformed SAT rather than writing stale geometry', () => {
+  it('rejects DXF export of unsupported transformed SAT rather than writing stale geometry', () => {
     const database = new AcDbDatabase()
     database.createDefaultData()
     acdbHostApplicationServices().workingDatabase = database
 
+    // Header-less synthetic SAT has no version 400 body layout, so a move
+    // cannot be composed into a body transform and must still fail closed.
     for (const entity of [
       new AcDb3dSolid(SYNTHETIC_BOX_POINTS),
       new AcDbRegion(SYNTHETIC_BOX_POINTS)
@@ -170,5 +172,28 @@ describe('AcDb3dSolid', () => {
       entity.setAcisData(SYNTHETIC_BOX_POINTS)
       expect(() => entity.dxfOutFields(new AcDbDxfFiler())).not.toThrow()
     }
+  })
+
+  it('bakes a pending rigid move into the SAT payload when cloning', () => {
+    const solid = new AcDb3dSolid(REAL_CYLINDER_SAT, 400)
+    solid.transformBy(new AcGeMatrix3d().makeTranslation(1, 2, 3))
+    const before = solid.geometricExtents.clone()
+
+    const cloned = solid.clone() as AcDb3dSolid
+
+    expect(cloned.acisData).not.toBe(REAL_CYLINDER_SAT)
+    expect(cloned.acisData).toContain(
+      'transform $-1 1 0 0 0 0 -1 0 1 0 1 12 3 1 rotate no_reflect no_shear #'
+    )
+    expect(cloned.geometricExtents.min.x).toBeCloseTo(before.min.x, 5)
+    expect(cloned.geometricExtents.min.y).toBeCloseTo(before.min.y, 5)
+    expect(cloned.geometricExtents.min.z).toBeCloseTo(before.min.z, 5)
+    expect(cloned.geometricExtents.max.x).toBeCloseTo(before.max.x, 5)
+    expect(cloned.geometricExtents.max.y).toBeCloseTo(before.max.y, 5)
+    expect(cloned.geometricExtents.max.z).toBeCloseTo(before.max.z, 5)
+
+    // Further transforms on the source must not move the clone.
+    solid.transformBy(new AcGeMatrix3d().makeTranslation(10, 0, 0))
+    expect(cloned.geometricExtents.min.x).toBeCloseTo(before.min.x, 5)
   })
 })
