@@ -67,9 +67,9 @@ best-effort wireframe instead; full ACIS surface tessellation is not yet support
 The DXF exporter writes SAT text, and SAB-only payloads as ACDSDATA in R2013+
 DXF. A solid or region moved with `transformBy` is exported by composing the
 rotation and translation into the SAT body transform (AutoCAD's version 400 SAT
-layout); the geometry records are not rewritten. Scaling, mirroring, shear, SAB-only
-payloads and other SAT versions are rejected instead of silently writing the
-original geometry.
+layout); the geometry records are not rewritten. Scaling, mirroring, shear,
+transformed SAB-only payloads and other SAT versions are rejected instead of
+silently writing the original geometry.
 
 ### Dimension Entities
 - **AcDbDimension**: Base class for dimension entities

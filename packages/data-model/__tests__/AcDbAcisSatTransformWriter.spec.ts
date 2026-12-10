@@ -100,11 +100,15 @@ describe('acdbAcisApplyRigidTransformToSat', () => {
 
     // Appended before the end marker, so every existing pointer is unchanged.
     expect(out).toContain('body $-1 $1 $-1 $8 #')
+    expect(out).toMatch(/^400 28 1 0\n/)
     expect(out).toMatch(
       /point \$-1 0\.5 0\.5 0\.5 #\s*transform \$-1 0 1 0 -1 0 0 0 0 1 1 2 3 1 rotate no_reflect no_shear #\s*End-of-ACIS-data$/
     )
     expect(out.replace(/\ntransform [^#]*#/, '')).toBe(
-      SAT_AUTOCAD.replace('body $-1 $1 $-1 $-1 #', 'body $-1 $1 $-1 $8 #')
+      SAT_AUTOCAD.replace('400 27 1 0', '400 28 1 0').replace(
+        'body $-1 $1 $-1 $-1 #',
+        'body $-1 $1 $-1 $8 #'
+      )
     )
     // Rotation about Z by 90 degrees: X -> Y, Y -> -X, Z -> Z.
     expect(acdbAcisSatModelSpaceTransform(out)).toEqual({
@@ -122,6 +126,8 @@ describe('acdbAcisApplyRigidTransformToSat', () => {
       new AcGeMatrix3d().makeTranslation(1, 2, 3)
     )
 
+    // Spec samples use a zero record count ("use the end marker"); leave it.
+    expect(out).toMatch(/^400 0 1 0\n/)
     expect(out).toContain('-0 body $1 $2 $-1 $7 #')
     expect(out).toMatch(
       /-6 straight-curve [^#]*#\s*-7 transform \$-1 1 0 0 0 1 0 0 0 1 1 2 3 1 no_rotate no_reflect no_shear #\s*End-of-ACIS-data$/
@@ -184,12 +190,18 @@ describe('acdbAcisApplyRigidTransformToSat', () => {
   })
 
   it('appends the transform to DWG-sourced text that has no end marker', () => {
-    const dwgText = `${SAT_AUTOCAD.replace('End-of-ACIS-data', '')}`
+    // AutoCAD DWG SAT often omits End-of-ACIS-data and relies on a non-zero
+    // saved-record count; the new transform must be covered by that count.
+    const dwgText = SAT_AUTOCAD.replace('400 27 1 0', '400 8 1 0').replace(
+      'End-of-ACIS-data',
+      ''
+    )
     const out = acdbAcisApplyRigidTransformToSat(
       dwgText,
       new AcGeMatrix3d().makeTranslation(1, 2, 3)
     )
 
+    expect(out).toMatch(/^400 9 1 0\n/)
     expect(out).toContain('body $-1 $1 $-1 $8 #')
     expect(out).toMatch(
       /point \$-1 0\.5 0\.5 0\.5 #\s*transform \$-1 1 0 0 0 1 0 0 0 1 1 2 3 1 no_rotate no_reflect no_shear #\s*$/
@@ -226,7 +238,7 @@ describe('acdbAcisApplyRigidTransformToSat', () => {
 
   it('gives each body without a transform its own transform record', () => {
     const twoBodies = [
-      '400 26 1 0',
+      '400 2 1 0',
       '16 Autodesk AutoCAD 17 ASM 12.0.1.820 NT 24 Mon Nov 07 00:07:59 2011',
       '25.4 9.9999999999999995e-007 1e-010',
       'body $-1 $-1 $-1 $-1 #',
@@ -239,6 +251,7 @@ describe('acdbAcisApplyRigidTransformToSat', () => {
       new AcGeMatrix3d().makeTranslation(1, 0, 0)
     )
 
+    expect(out).toMatch(/^400 4 1 0\r\n/)
     expect(out).toContain('body $-1 $-1 $-1 $2 #')
     expect(out).toContain('body $-1 $-1 $-1 $3 #')
     expect(
@@ -334,8 +347,19 @@ describe('DXF export of transformed SAT solids', () => {
   }
 
   it.each([
-    ['3DSOLID', () => new AcDb3dSolid(SAT_AUTOCAD, 400)],
-    ['REGION', () => new AcDbRegion(SAT_NUMBERED_BARE, 400)]
+    ['3DSOLID without a body transform', () => new AcDb3dSolid(SAT_AUTOCAD, 400)],
+    [
+      '3DSOLID with an existing body transform',
+      () => new AcDb3dSolid(SAT_AUTOCAD_MOVED, 400)
+    ],
+    [
+      'REGION without a body transform',
+      () => new AcDbRegion(SAT_NUMBERED_BARE, 400)
+    ],
+    [
+      'REGION with an existing body transform',
+      () => new AcDbRegion(SAT_NUMBERED, 400)
+    ]
   ])(
     're-imports a moved and rotated %s at the same place',
     async (_type, create) => {

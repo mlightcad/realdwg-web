@@ -170,6 +170,27 @@ function replaceText(part: string, text: string): string {
 }
 
 /**
+ * Bumps the SAT header's saved-record count when new entity records are added.
+ *
+ * Per the ACIS save-file format, a non-zero second header integer is the total
+ * number of saved data records; readers may stop after that many and only
+ * require an end marker when the count is zero. DWG-sourced SAT often omits
+ * the end marker and relies on this count, so leaving it stale would drop a
+ * newly inserted `transform`.
+ */
+function bumpSavedRecordCount(satText: string, added: number): string {
+  if (added <= 0) return satText
+  return satText.replace(
+    /^(\s*\d+)\s+(\d+)(\s+\d+\s+\d+)/,
+    (match, version, count, rest) => {
+      const n = Number(count)
+      if (n === 0) return match
+      return `${version} ${n + added}${rest}`
+    }
+  )
+}
+
+/**
  * Composes `motion` after the transform at `record` and returns its new text.
  */
 function composeIntoTransformRecord(
@@ -332,5 +353,5 @@ export function acdbAcisApplyRigidTransformToSat(
   if (added.length > 0) {
     out.splice(insertAt, 0, added.map(record => `${eol}${record} `).join('#'))
   }
-  return out.join('#')
+  return bumpSavedRecordCount(out.join('#'), added.length)
 }
