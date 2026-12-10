@@ -10,7 +10,9 @@ import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import type { AcDbAcisMesh, AcDbAcisVec3 } from '../acis/index.js'
 import {
+  acdbAcisApplyRigidTransformToSat,
   acdbAcisSatModelSpaceTransform,
+  AcDbAcisSatTransformError,
   acdbAcisTransformIsIdentity,
   acdbAcisTransformPoint,
   acdbAcisWireframeSegmentsFromGeometry,
@@ -196,8 +198,11 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
   private _wireframe: Float32Array = new Float32Array(0)
   /** Complete supported SAB face tessellation, when available. */
   private _mesh?: AcDbAcisMesh
-  /** Whether rendered geometry no longer matches the original SAT payload. */
-  private _hasUnserializedTransform = false
+  /**
+   * Motion applied by {@link transformBy} since the payload was set. The
+   * rendered geometry has it; the ACIS payload does not until it is written.
+   */
+  private _pendingTransform?: AcGeMatrix3d
 
   /**
    * Creates modeler geometry from raw ACIS data.
@@ -302,7 +307,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
    * Rebuilds geometry caches from SAB bytes (preferred) or SAT text.
    */
   private rebuildGeometryCaches() {
-    this._hasUnserializedTransform = false
+    this._pendingTransform = undefined
     let wireframe = new Float32Array(0)
     let mesh: AcDbAcisMesh | undefined
     if (this._sabBytes && this._sabBytes.length > 0) {
@@ -460,14 +465,19 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
   /**
    * Transforms the extracted mesh, wireframe and point cloud by the specified matrix.
    *
-   * {@link acisData} itself is left untouched since it isn't fully parsed.
+   * {@link acisData} itself is left untouched since it isn't fully parsed. A
+   * pure rotation and translation of SAT data is composed into the body
+   * transform when the entity is written to DXF; other transformations make
+   * the DXF export fail rather than write the original geometry.
    *
    * @param matrix - 4×4 transformation matrix.
    * @returns This instance (for chaining).
    */
   transformBy(matrix: AcGeMatrix3d) {
     if (!matrix.equals(AcGeMatrix3d.IDENTITY)) {
-      this._hasUnserializedTransform = true
+      this._pendingTransform = matrix
+        .clone()
+        .multiply(this._pendingTransform ?? AcGeMatrix3d.IDENTITY)
     }
     this._points.forEach(point => point.applyMatrix4(matrix))
     if (this._wireframe.length > 0) {
@@ -591,16 +601,39 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
   }
 
   /**
+   * Returns the SAT text with `matrix` composed into its body transforms.
+   *
+   * @throws When the payload is not SAT text or the transformation cannot be
+   * represented safely.
+   */
+  private transformedSatForDxf(matrix: AcGeMatrix3d): string {
+    const reason = (detail: string) =>
+      new Error(
+        `Cannot write transformed ${this.dxfTypeName} to DXF; ${detail}`
+      )
+    if (this._sabBytes && !this._acisData) {
+      throw reason('the binary ACIS payload has not been transformed')
+    }
+    try {
+      return acdbAcisApplyRigidTransformToSat(this._acisData, matrix)
+    } catch (error) {
+      if (error instanceof AcDbAcisSatTransformError) {
+        throw reason(error.message)
+      }
+      throw error
+    }
+  }
+
+  /**
    * Writes DXF fields for this object.
    *
    * @param filer - DXF output writer.
    * @returns The instance (for chaining).
    */
   override dxfOutFields(filer: AcDbDxfFiler) {
-    if (this._hasUnserializedTransform) {
-      throw new Error(
-        `Cannot write transformed ${this.dxfTypeName} to DXF; the ACIS payload has not been transformed`
-      )
+    let acisData = this._acisData
+    if (this._pendingTransform) {
+      acisData = this.transformedSatForDxf(this._pendingTransform)
     }
     if (this._sabBytes && !this._acisData) {
       // Match AcDbDxfFiler.capabilities: unset version means latest (AC1032).
@@ -639,7 +672,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       return this
     }
     if (
-      [...this._acisData].some(
+      [...acisData].some(
         char =>
           (char < ' ' || char > '~') &&
           char !== '\t' &&
@@ -666,7 +699,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       filer.writeInt16(290, this._satCache ? 1 : 0)
     }
     const maxChunkLength = 255
-    const lines = this._acisData.split(/\r\n|\r|\n/)
+    const lines = acisData.split(/\r\n|\r|\n/)
     for (const satLine of lines) {
       let line = acdbDecryptAcisData(satLine)
       if (!filer.isBinaryDxf) {
