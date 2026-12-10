@@ -3151,6 +3151,8 @@ describe('AcDbNativeDxfConverter', () => {
     )
     if (!(surface instanceof AcDbSurface)) throw new Error('Expected SURFACE')
     expect(surface.version).toBe(2)
+    expect(surface.uIsolineDensity).toBe(6)
+    expect(surface.vIsolineDensity).toBe(6)
     expect(String.fromCharCode(...surface.sabBytes!.subarray(0, 4))).toBe(
       'ACIS'
     )

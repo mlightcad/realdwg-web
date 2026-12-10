@@ -64,9 +64,12 @@ npm install @mlightcad/data-model
 `AcDb3dSolid` and `AcDbRegion` can draw supported planar and conical SAB faces
 as triangles in shaded visual styles. Unsupported faces and SAT data use a
 best-effort wireframe instead; full ACIS surface tessellation is not yet supported.
-The current DXF exporter requires SAT text and rejects SAB-only modeler entities.
-Transformed modeler entities also cannot be exported until their ACIS payloads
-can be transformed, avoiding silently writing their original geometry.
+The DXF exporter writes SAT text, and SAB-only payloads as ACDSDATA in R2013+
+DXF. A solid or region moved with `transformBy` is exported by composing the
+rotation and translation into the SAT body transform (AutoCAD's version 400 SAT
+layout); the geometry records are not rewritten. Scaling, mirroring, shear,
+transformed SAB-only payloads and other SAT versions are rejected instead of
+silently writing the original geometry.
 
 ### Dimension Entities
 - **AcDbDimension**: Base class for dimension entities

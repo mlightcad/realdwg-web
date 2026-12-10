@@ -1,5 +1,15 @@
 # @mlightcad/data-model
 
+## 1.16.20
+
+### Patch Changes
+
+- feat: imports ACIS SURFACE entities with shared modeler geometry and U/V isolines, and exports moved or rigidly transformed SAT/SAB solids and regions to DXF. Cloning bakes pending SAT transforms into the payload, unindexed ASM SAT curves keep Z=0, and SAT v700 wireframe extraction skips entity ID records so solids round-trip and render more reliably
+- Updated dependencies
+  - @mlightcad/common@1.16.20
+  - @mlightcad/geometry-engine@3.16.20
+  - @mlightcad/graphic-interface@3.16.20
+
 ## 1.16.19
 
 ### Patch Changes
