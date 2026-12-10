@@ -435,4 +435,40 @@ describe('DXF export of transformed SAT solids', () => {
     expect(exported).toContain(acdbDecryptAcisData('body $-1 $1 $-1 $-1 #'))
     expect(exported).not.toContain(acdbDecryptAcisData('transform $-1'))
   })
+
+  it('bakes a rigid pending motion into acisData when cloning', () => {
+    const solid = new AcDb3dSolid(SAT_AUTOCAD, 400)
+    solid.transformBy(new AcGeMatrix3d().makeTranslation(1, 2, 3))
+
+    const cloned = solid.clone() as AcDb3dSolid
+    expect(cloned.acisData).toContain(
+      'transform $-1 1 0 0 0 1 0 0 0 1 1 2 3 1 no_rotate no_reflect no_shear #'
+    )
+    expect(cloned.acisData).not.toBe(SAT_AUTOCAD)
+    // Source keeps its original payload + pending matrix.
+    expect(solid.acisData).toBe(SAT_AUTOCAD)
+  })
+
+  it('exports getTransformedCopy with the combined motion', () => {
+    const solid = new AcDb3dSolid(SAT_AUTOCAD, 400)
+    solid.transformBy(new AcGeMatrix3d().makeTranslation(1, 2, 3))
+    const copy = solid.getTransformedCopy(
+      new AcGeMatrix3d().makeTranslation(0, 0, 4)
+    ) as AcDb3dSolid
+    const db = makeDatabase(copy)
+    const transformLine = acdbDecryptAcisData(
+      'transform $-1 1 0 0 0 1 0 0 0 1 1 2 7 1 no_rotate no_reflect no_shear #'
+    )
+    expect(db.dxfOut(undefined, 16, 'AC1015') as string).toContain(transformLine)
+  })
+
+  it('keeps a non-rigid pending transform on the clone so DXF still rejects it', () => {
+    const solid = new AcDb3dSolid(SAT_AUTOCAD, 400)
+    solid.transformBy(new AcGeMatrix3d().makeScale(2, 2, 2))
+    const cloned = solid.clone() as AcDb3dSolid
+    makeDatabase(cloned)
+    expect(() => cloned.dxfOutFields(new AcDbDxfFiler())).toThrow(
+      'Cannot write transformed 3DSOLID to DXF; only rotation and translation can be written'
+    )
+  })
 })

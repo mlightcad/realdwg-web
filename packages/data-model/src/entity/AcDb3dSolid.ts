@@ -200,7 +200,12 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
   private _mesh?: AcDbAcisMesh
   /**
    * Motion applied by {@link transformBy} since the payload was set. The
-   * rendered geometry has it; the ACIS payload does not until it is written.
+   * rendered geometry has it; the ACIS payload does not until it is written
+   * or the motion is materialized (see {@link clone}).
+   *
+   * {@link AcDbObject.clone} snapshot-copies this matrix; {@link clone}
+   * then tries to bake rigid SAT motions into `_acisData` so copies do not
+   * depend on the field remaining set.
    */
   private _pendingTransform?: AcGeMatrix3d
 
@@ -598,6 +603,44 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
     this._historyObjectSoftId = idMap.translateReferenceId(
       this._historyObjectSoftId
     )
+  }
+
+  /**
+   * Clones this entity and bakes any rigid pending SAT motion into the
+   * payload so the copy's {@link acisData} matches its geometry.
+   *
+   * Non-rigid motions and SAB-only payloads keep `_pendingTransform` so DXF
+   * export can still reject or compose them later.
+   */
+  override clone(): this {
+    const cloned = super.clone()
+    cloned.materializePendingTransform()
+    return cloned
+  }
+
+  /**
+   * Writes a rigid `_pendingTransform` into the SAT text and clears it.
+   *
+   * Leaves the matrix in place when the payload cannot represent it (scale,
+   * reflection, shear, SAB-only, unsupported SAT). Cached mesh/wireframe are
+   * already transformed; when SAB bytes are also attached, caches are left
+   * alone because {@link rebuildGeometryCaches} would prefer the still
+   * untransformed SAB.
+   */
+  private materializePendingTransform(): void {
+    const pending = this._pendingTransform
+    if (!pending) return
+    if ((this._sabBytes && !this._acisData) || !this._acisData) return
+    try {
+      this._acisData = acdbAcisApplyRigidTransformToSat(this._acisData, pending)
+    } catch (error) {
+      if (error instanceof AcDbAcisSatTransformError) return
+      throw error
+    }
+    this._pendingTransform = undefined
+    if (!this._sabBytes) {
+      this.rebuildGeometryCaches()
+    }
   }
 
   /**
