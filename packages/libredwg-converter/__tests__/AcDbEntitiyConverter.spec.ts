@@ -116,7 +116,9 @@ describe('libredwg AcDbEntityConverter', () => {
       handle: 'SURFACE1',
       layer: '0',
       version: 2,
-      sabBytes
+      sabBytes,
+      uIsolineDensity: 6,
+      vIsolineDensity: 8
     } as never)
 
     expect(surface).toBeInstanceOf(AcDbSurface)
@@ -125,6 +127,8 @@ describe('libredwg AcDbEntityConverter', () => {
     expect(surface.type).toBe('Surface')
     expect(surface.dxfTypeName).toBe('SURFACE')
     expect(surface.sabBytes).toEqual(sabBytes)
+    expect(surface.uIsolineDensity).toBe(6)
+    expect(surface.vIsolineDensity).toBe(8)
   })
 
   it('reports an incompatible parser for REGION payload pointers', () => {

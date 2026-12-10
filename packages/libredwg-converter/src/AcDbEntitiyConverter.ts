@@ -417,6 +417,19 @@ export class AcDbEntityConverter {
       entity.satCache == null ? undefined : entity.satCache !== 0
     dbEntity.guid = entity.guid
     dbEntity.historyObjectSoftId = entity.historyObjectSoftId
+    if (dbEntity instanceof AcDbSurface) {
+      // Optional until libredwg-web exposes isoline densities on DwgSurfaceEntity.
+      const surfacePayload = entity as DwgModelerGeometryEntity & {
+        uIsolineDensity?: number
+        vIsolineDensity?: number
+      }
+      if (surfacePayload.uIsolineDensity != null) {
+        dbEntity.uIsolineDensity = surfacePayload.uIsolineDensity
+      }
+      if (surfacePayload.vIsolineDensity != null) {
+        dbEntity.vIsolineDensity = surfacePayload.vIsolineDensity
+      }
+    }
     return dbEntity
   }
 

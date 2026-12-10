@@ -652,8 +652,9 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       )
     }
     super.dxfOutFields(filer)
+    // REGION/SURFACE share AcDbModelerGeometry; only 3DSOLID uses AcDb3dSolid.
     filer.writeSubclassMarker(
-      this.dxfTypeName === 'REGION' ? 'AcDbModelerGeometry' : 'AcDb3dSolid'
+      this.dxfTypeName === '3DSOLID' ? 'AcDb3dSolid' : 'AcDbModelerGeometry'
     )
     if (this._version != null) {
       filer.writeInt16(70, this._version)
@@ -736,6 +737,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
           this._satCache = n !== 0
           break
         default:
+          this.applyModelerEntityDxfGroup(code, n)
           break
       }
     }
@@ -749,6 +751,21 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       : data
     this.setAcisData(satText, version)
     return this
+  }
+
+  /**
+   * Handles entity-specific DXF groups after the shared modeler payload
+   * (for example SURFACE U/V isoline densities).
+   *
+   * @param _code - DXF group code.
+   * @param _value - Numeric group value.
+   * @returns True when the group was consumed by the subclass.
+   */
+  protected applyModelerEntityDxfGroup(
+    _code: number,
+    _value: number
+  ): boolean {
+    return false
   }
 }
 
