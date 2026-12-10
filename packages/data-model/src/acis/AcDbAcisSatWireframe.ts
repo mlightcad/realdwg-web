@@ -18,6 +18,12 @@ import {
 
 const DEFAULT_ELLIPSE_SAMPLES = 16
 
+/** SAT major version from the leading header integer, or `0` when absent. */
+function satVersionFromText(satText: string): number {
+  const match = /^\s*(\d+)\b/.exec(satText)
+  return match ? Number(match[1]) : 0
+}
+
 /**
  * Reads numeric tokens from one SAT record, skipping pointers and sentinel tokens.
  *
@@ -29,21 +35,50 @@ const DEFAULT_ELLIPSE_SAMPLES = 16
  * — extents then fell back to untransformed `point` coordinates and REGION
  * inserts appeared millions of units away.
  *
+ * ACIS 7.0+ (SAT version ≥ 700) inserts an integer entity id after the first
+ * attribute pointer. That id must be skipped for both multi-pointer records
+ * (`straight-curve $-1 -1 $-1 …`) and single-pointer records such as
+ * `transform $-1 -1 1 0 0 …`, where the token after the id is numeric.
+ *
  * @param record - One SAT entity record line.
  * @param skipLeadingIndex - When true, skip a leading `-N` sequence number.
+ * @param skipEntityId - When true (SAT ≥ 700), skip the entity-id integer
+ *   after the first `$` pointer. Also skips when the `$ id $` pattern is
+ *   present so multi-pointer v700 records stay correct even without a header.
  */
 function readSatNumericTokens(
   record: string,
-  skipLeadingIndex = true
+  skipLeadingIndex = true,
+  skipEntityId = false
 ): number[] {
   const parts = record.split(/\s+/).filter(part => part.length > 0)
+  const recordTypeIndex = parts.findIndex(part =>
+    /^(?:transform|straight-curve|ellipse-curve)$/.test(part)
+  )
   let start = 0
-  if (skipLeadingIndex && parts.length > 0 && /^-\d+$/.test(parts[0]!)) {
+  if (skipLeadingIndex && recordTypeIndex === 1 && /^-\d+$/.test(parts[0]!)) {
     start = 1
   }
+  const pointerIndex = recordTypeIndex >= 0 ? recordTypeIndex + 1 : -1
+  const idTokenIndex = pointerIndex >= 0 ? pointerIndex + 1 : -1
+  const hasAttributePointer =
+    pointerIndex >= 0 && parts[pointerIndex]?.startsWith('$') === true
+  const idLooksIntegral = /^-?\d+$/.test(parts[idTokenIndex] ?? '')
+  const nextAfterId = parts[idTokenIndex + 1]
+  // `$ id $` is unambiguous even without a version header; version ≥ 700 also
+  // covers `transform $-1 -1 <matrix…>` where the next token is numeric.
+  const entityIdIndex =
+    hasAttributePointer &&
+    idLooksIntegral &&
+    (skipEntityId || nextAfterId?.startsWith('$') === true)
+      ? idTokenIndex
+      : -1
   const values: number[] = []
   for (let i = start; i < parts.length; i++) {
     const part = parts[i]!
+    if (i === entityIdIndex) {
+      continue
+    }
     if (part.startsWith('$') || part === 'I' || part === 'F' || part === '#') {
       continue
     }
@@ -99,10 +134,14 @@ function indexSatRecords(records: readonly string[]): (string | undefined)[] {
  * then uniform scale.
  *
  * @param record - One SAT entity record.
+ * @param skipEntityId - When true, skip the ACIS 7.0+ entity-id field.
  */
-function parseSatTransform(record: string): AcDbAcisAffineTransform | null {
+function parseSatTransform(
+  record: string,
+  skipEntityId = false
+): AcDbAcisAffineTransform | null {
   if (!/(?:^|\s)transform\b/.test(record)) return null
-  const values = readSatNumericTokens(record)
+  const values = readSatNumericTokens(record, true, skipEntityId)
   if (values.length < 13) return null
   return {
     xAxis: [values[0]!, values[1]!, values[2]!],
@@ -126,6 +165,7 @@ export function acdbAcisSatModelSpaceTransform(
   satText: string
 ): AcDbAcisAffineTransform {
   const identity = acdbAcisIdentityTransform()
+  const skipEntityId = satVersionFromText(satText) >= 700
   const byIndex = indexSatRecords(splitSatRecords(satText))
   const bodyTransforms: AcDbAcisAffineTransform[] = []
 
@@ -138,7 +178,7 @@ export function acdbAcisSatModelSpaceTransform(
       if (pointer < 0) continue
       const target = byIndex[pointer]
       if (target == null) continue
-      const transform = parseSatTransform(target)
+      const transform = parseSatTransform(target, skipEntityId)
       if (transform != null) {
         bodyTransforms.push(transform)
         break
@@ -150,7 +190,7 @@ export function acdbAcisSatModelSpaceTransform(
     const transforms: AcDbAcisAffineTransform[] = []
     for (const record of byIndex) {
       if (record == null) continue
-      const transform = parseSatTransform(record)
+      const transform = parseSatTransform(record, skipEntityId)
       if (transform != null) transforms.push(transform)
     }
     return transforms.length === 1 ? transforms[0]! : identity
@@ -166,11 +206,14 @@ export function acdbAcisSatModelSpaceTransform(
 }
 
 /** Parses a `straight-curve` SAT record into start/end segment endpoints. */
-function parseStraightCurve(record: string): [AcDbAcisVec3, AcDbAcisVec3] | null {
+function parseStraightCurve(
+  record: string,
+  skipEntityId = false
+): [AcDbAcisVec3, AcDbAcisVec3] | null {
   if (!record.includes('straight-curve')) {
     return null
   }
-  const values = readSatNumericTokens(record)
+  const values = readSatNumericTokens(record, true, skipEntityId)
   if (values.length < 6) {
     return null
   }
@@ -187,11 +230,14 @@ function parseStraightCurve(record: string): [AcDbAcisVec3, AcDbAcisVec3] | null
 }
 
 /** Parses an `ellipse-curve` SAT record into analytic curve parameters. */
-function parseEllipseCurve(record: string): AcDbAcisEllipseCurveParams | null {
+function parseEllipseCurve(
+  record: string,
+  skipEntityId = false
+): AcDbAcisEllipseCurveParams | null {
   if (!record.includes('ellipse-curve')) {
     return null
   }
-  const values = readSatNumericTokens(record)
+  const values = readSatNumericTokens(record, true, skipEntityId)
   if (values.length < 10) {
     return null
   }
@@ -220,14 +266,15 @@ export function acdbAcisWireframeSegmentsFromSatText(satText: string): Float32Ar
     return new Float32Array(0)
   }
 
+  const skipEntityId = satVersionFromText(satText) >= 700
   for (const record of splitSatRecords(satText)) {
-    const straight = parseStraightCurve(record)
+    const straight = parseStraightCurve(record, skipEntityId)
     if (straight !== null) {
       pushSegment(segments, straight[0], straight[1])
       continue
     }
 
-    const ellipse = parseEllipseCurve(record)
+    const ellipse = parseEllipseCurve(record, skipEntityId)
     if (ellipse !== null) {
       const arc = acdbSampleAcisEllipseArc(ellipse, 0, Math.PI * 2, DEFAULT_ELLIPSE_SAMPLES)
       for (let i = 1; i < arc.length; i++) {

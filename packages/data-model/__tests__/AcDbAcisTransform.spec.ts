@@ -246,6 +246,47 @@ describe('AcDbAcisTransform', () => {
 })
 
 describe('acdbAcisWireframeSegmentsFromSatText transform', () => {
+  it('skips the entity id in numbered version-700 curve records', () => {
+    const sat = `
+700 0 1 0
+-0 body $-1 -1 $-1 $-1 $-1 $-1 #
+-25 straight-curve $-1 -1 $-1 10 20 30 1 2 3 I I #
+`
+    const out = acdbAcisWireframeSegmentsFromSatText(sat)
+    expect(out).toEqual(new Float32Array([10, 20, 30, 11, 22, 33]))
+  })
+
+  it('skips the entity id in unnumbered version-700 curve records', () => {
+    const sat = `
+700 0 1 0
+body $-1 -1 $-1 $-1 $-1 $-1 #
+straight-curve $-1 -1 $-1 10 20 30 1 2 3 I I #
+`
+    const out = acdbAcisWireframeSegmentsFromSatText(sat)
+    expect(out).toEqual(new Float32Array([10, 20, 30, 11, 22, 33]))
+  })
+
+  it('skips the entity id in version-700 transform records', () => {
+    // Unlike curves (`$ id $`), transform is `$ id <matrix…>`; the id must
+    // still be skipped or axes/translation/scale shift by one.
+    const sat = `
+700 0 1 0
+-0 body $1 -1 $-1 $-1 $2 $-1 #
+-1 attrib $-1 -1 #
+-2 transform $-1 -1 1 0 0 0 1 0 0 0 1 5 6 7 1 no_rotate no_reflect no_shear #
+-3 straight-curve $-1 -1 $-1 0 0 0 1 0 0 I I #
+End-of-ACIS-data
+`
+    const out = acdbAcisWireframeSegmentsFromSatText(sat)
+    expect(out.length).toBe(6)
+    expect(out[0]).toBeCloseTo(5, 5)
+    expect(out[1]).toBeCloseTo(6, 5)
+    expect(out[2]).toBeCloseTo(7, 5)
+    expect(out[3]).toBeCloseTo(6, 5)
+    expect(out[4]).toBeCloseTo(6, 5)
+    expect(out[5]).toBeCloseTo(7, 5)
+  })
+
   it('applies a body transform to straight-curve segments', () => {
     const sat = `
 -0 body $1 $-1 $-1 $2 #
