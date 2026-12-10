@@ -8,6 +8,7 @@ import {
 } from '../src/acis/index.js'
 import { AcDb3dSolid } from '../src/entity/AcDb3dSolid.js'
 import { AcDbRegion } from '../src/entity/AcDbRegion.js'
+import { AcDbSurface } from '../src/entity/AcDbSurface.js'
 
 jest.mock('../src/acis/index.js', () => ({
   ...jest.requireActual('../src/acis/index.js'),
@@ -130,6 +131,28 @@ describe('AcDb3dSolid SAB rendering', () => {
       renderer as never
     )
     expect(renderer.triangleMesh).not.toHaveBeenCalled()
+    expect(renderer.lineSegments).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws SURFACE meshes and falls back to wireframes', () => {
+    const surface = new AcDbSurface({ sabBytes: new Uint8Array([1]) })
+    const renderer = {
+      context: { is2dWireframe: false },
+      triangleMesh: jest.fn(),
+      lineSegments: jest.fn()
+    }
+
+    surface.subWorldDraw(renderer as never)
+    expect(renderer.triangleMesh).toHaveBeenCalledTimes(1)
+    expect(renderer.lineSegments).not.toHaveBeenCalled()
+
+    jest.mocked(acdbTessellateAcisGeometry).mockReturnValue({
+      faces: [],
+      triangles: [],
+      diagnostics: ['unsupported face']
+    })
+    const unsupported = new AcDbSurface({ sabBytes: new Uint8Array([1]) })
+    unsupported.subWorldDraw(renderer as never)
     expect(renderer.lineSegments).toHaveBeenCalledTimes(1)
   })
 })
