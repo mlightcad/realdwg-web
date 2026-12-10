@@ -884,6 +884,16 @@ function meshConeFace(
   return { surfaceType: face.surfaceType, positions, triangles }
 }
 
+function skipOptionalBound(
+  tokens: readonly { tag: number }[],
+  index: number
+): number | null {
+  const flag = tokens[index]
+  if (!flag || !BOOLEAN_TAGS.has(flag.tag)) return null
+  if (flag.tag === AcDbAcisSabTag.BoolFalse) return index + 1
+  return tokens[index + 1]?.tag === AcDbAcisSabTag.Double ? index + 2 : null
+}
+
 function rotationalGenerator(node: AcDbAcisNode): {
   origin: AcDbAcisVec3
   direction: AcDbAcisVec3
@@ -902,18 +912,25 @@ function rotationalGenerator(node: AcDbAcisNode): {
     tokens[i + 2]?.tag !== AcDbAcisSabTag.EntityType ||
     tokens[i + 2]?.value !== 'straight' ||
     tokens[i + 3]?.tag !== AcDbAcisSabTag.LocationVec ||
-    tokens[i + 4]?.tag !== AcDbAcisSabTag.DirectionVec ||
-    !BOOLEAN_TAGS.has(tokens[i + 5]?.tag ?? -1) ||
-    !BOOLEAN_TAGS.has(tokens[i + 6]?.tag ?? -1) ||
-    tokens[i + 7]?.tag !== AcDbAcisSabTag.LocationVec ||
-    tokens[i + 8]?.tag !== AcDbAcisSabTag.DirectionVec
+    tokens[i + 4]?.tag !== AcDbAcisSabTag.DirectionVec
+  )
+    return null
+  // Revision-gated straight profiles store two optional parameter endpoints
+  // (bool gate, then a double when the bound is present) before the axis.
+  let cursor = skipOptionalBound(tokens, i + 5)
+  if (cursor === null) return null
+  cursor = skipOptionalBound(tokens, cursor)
+  if (
+    cursor === null ||
+    tokens[cursor]?.tag !== AcDbAcisSabTag.LocationVec ||
+    tokens[cursor + 1]?.tag !== AcDbAcisSabTag.DirectionVec
   )
     return null
   const values = [
     tokens[i + 3]!.value,
     tokens[i + 4]!.value,
-    tokens[i + 7]!.value,
-    tokens[i + 8]!.value
+    tokens[cursor]!.value,
+    tokens[cursor + 1]!.value
   ]
   if (
     !values.every(
@@ -1076,7 +1093,9 @@ function meshRotationalSplineFace(
       cone
     )
   }
-  return triangles.length === 2 * (first.length - 1)
+  // pushOutwardTriangle drops near-zero-area sectors; accept a non-empty
+  // strip the same way meshConeFace does rather than requiring every sector.
+  return triangles.length > 0
     ? { surfaceType: face.surfaceType, positions, triangles }
     : fail('rotational spline produced degenerate triangles')
 }

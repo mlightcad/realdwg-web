@@ -271,18 +271,29 @@ function conePatchModel(axisLength = 1, topRadius = 1) {
   return acdbBuildAcisModel({ header, records })
 }
 
-function rotationalSplinePatchModel(topRadius = 1, subtype = 'straight') {
+function rotationalSplinePatchModel(
+  topRadius = 1,
+  subtype = 'straight',
+  options: {
+    direction?: readonly [number, number, number]
+    profileBounds?: readonly [number | null, number | null]
+  } = {}
+) {
+  const direction = options.direction ?? ([0, 0, 1] as const)
+  const profileBounds = options.profileBounds ?? ([null, null] as const)
   const model = conePatchModel(1, topRadius)
   const records = model.nodes.map(node => node.record)
+  const profileEndpoints = profileBounds.flatMap(bound =>
+    bound === null ? [boolean(false)] : [boolean(true), double(bound)]
+  )
   records[1] = record('spline-surface', [
     { tag: AcDbAcisSabTag.SubtypeStart, value: 1 },
     { tag: AcDbAcisSabTag.EntityType, value: 'rot_spl_sur' },
     { tag: AcDbAcisSabTag.Int, value: 20900 },
     { tag: AcDbAcisSabTag.EntityType, value: subtype },
     vector(AcDbAcisSabTag.LocationVec, [1, 0, 0]),
-    vector(AcDbAcisSabTag.DirectionVec, [0, 0, 1]),
-    boolean(false),
-    boolean(false),
+    vector(AcDbAcisSabTag.DirectionVec, direction),
+    ...profileEndpoints,
     vector(AcDbAcisSabTag.LocationVec, [0, 0, 0]),
     vector(AcDbAcisSabTag.DirectionVec, [0, 0, 1]),
     { tag: AcDbAcisSabTag.SubtypeEnd, value: 1 }
@@ -749,6 +760,52 @@ describe('ACIS face tessellation', () => {
       const mesh = acdbTessellateAcisGeometry(model)
       expect(mesh.triangles).toHaveLength(0)
       expect(mesh.diagnostics.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('parses revision-gated profile endpoints on a straight generator', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      rotationalSplinePatchModel(1, 'straight', {
+        profileBounds: [0, 2]
+      }),
+      { segments: 16 }
+    )
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles[0]!.triangles).toHaveLength(32)
+  })
+
+  it('tessellates a matching tapered rotational spline generator', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      rotationalSplinePatchModel(2, 'straight', {
+        direction: [0.5, 0, 1]
+      }),
+      { segments: 16 }
+    )
+    expect(mesh.diagnostics).toEqual([])
+    const face = mesh.triangles[0]!
+    expect(face.triangles.length).toBeGreaterThan(0)
+    const radii = face.positions.map(([x, y]) => Math.hypot(x, y))
+    expect(Math.min(...radii)).toBeCloseTo(1)
+    expect(Math.max(...radii)).toBeCloseTo(2)
+  })
+
+  it('orients rotational spline faces outward', () => {
+    const mesh = acdbTessellateAcisGeometry(rotationalSplinePatchModel(), {
+      segments: 16
+    })
+    expect(mesh.diagnostics).toEqual([])
+    const face = mesh.triangles[0]!
+    for (const [a, b, c] of face.triangles) {
+      const p0 = face.positions[a]!
+      const p1 = face.positions[b]!
+      const p2 = face.positions[c]!
+      const ab = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]
+      const ac = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]]
+      const nx = ab[1]! * ac[2]! - ab[2]! * ac[1]!
+      const ny = ab[2]! * ac[0]! - ab[0]! * ac[2]!
+      const x = (p0[0] + p1[0] + p2[0]) / 3
+      const y = (p0[1] + p1[1] + p2[1]) / 3
+      expect(nx * x + ny * y).toBeGreaterThan(0)
     }
   })
 
