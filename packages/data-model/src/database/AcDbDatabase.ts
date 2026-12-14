@@ -1594,7 +1594,8 @@ export class AcDbDatabase extends AcDbObject {
   /**
    * Gets the object ID of the AcDbBlockTableRecord of the current space.
    *
-   * The current space can be either model space or paper space.
+   * Usually model space or paper space. Authoring modes such as Block Editor
+   * may set this to a user block definition so appends notify the viewer.
    *
    * @returns The object ID of the current space
    *
@@ -1612,6 +1613,9 @@ export class AcDbDatabase extends AcDbObject {
 
   /**
    * Sets the current space by object ID.
+   *
+   * Accepts any block table record in the database (layout spaces or a block
+   * definition used as the editing space).
    *
    * @param value - The object ID of the block table record to set as current space
    * @throws {Error} When the specified block table record ID doesn't exist

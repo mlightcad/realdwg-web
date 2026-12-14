@@ -1,9 +1,31 @@
+import { AcGePoint3d } from '@mlightcad/geometry-engine'
 import { AcDbBlockTableRecord, AcDbBlockTableRecordFlag } from '../src/database/AcDbBlockTableRecord'
+import { AcDbDatabase } from '../src/database/AcDbDatabase'
+import { AcDbLine } from '../src/entity/AcDbLine'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 describe('AcDbBlockTableRecord', () => {
   it('creates a detached clone with a new objectId', () => {
     expectDetachedClone(() => new AcDbBlockTableRecord())
+  })
+
+  it('notifies entityAppended for user blocks only when they are the current space', () => {
+    const db = new AcDbDatabase()
+    const block = new AcDbBlockTableRecord()
+    block.name = 'DEF'
+    db.tables.blockTable.add(block)
+
+    let appendCount = 0
+    db.events.entityAppended.addEventListener(() => {
+      appendCount++
+    })
+
+    block.appendEntity(new AcDbLine(new AcGePoint3d(0, 0, 0), new AcGePoint3d(1, 0, 0)))
+    expect(appendCount).toBe(0)
+
+    db.currentSpaceId = block.objectId
+    block.appendEntity(new AcDbLine(new AcGePoint3d(0, 1, 0), new AcGePoint3d(1, 1, 0)))
+    expect(appendCount).toBe(1)
   })
 
   it('detects unresolved xrefs from flags and empty content', () => {
