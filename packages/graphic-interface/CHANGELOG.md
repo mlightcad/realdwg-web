@@ -1,5 +1,14 @@
 # @mlightcad/graphic-interface
 
+## 3.16.22
+
+### Patch Changes
+
+- feat: adds AutoCAD-compatible CTAB so the current tab/layout system variable matches expected CAD behavior, and fixes current-space appends to emit entityAppended so listeners see newly added entities. Also corrects INSERT OCS transforms and batches entityModified notifications so block references update and redraw more accurately after transform changes
+- Updated dependencies
+  - @mlightcad/common@1.16.22
+  - @mlightcad/geometry-engine@3.16.22
+
 ## 3.16.21
 
 ### Patch Changes
