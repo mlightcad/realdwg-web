@@ -486,10 +486,13 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
       }
     }
 
-    // When creating one block, it will also go to this function. But we don't want `entityAppended` event
-    // tiggered in this case. So check whether the block name is name of the model space.
+    // Layout spaces always notify so the viewer can draw. User block BTRs
+    // normally stay silent (BLOCK/BEDIT definition builds must not flood the
+    // scene) — except when the BTR is the database's current space (Block
+    // Editor / similar authoring modes set currentSpaceId to the definition).
+    const isCurrentSpace = this.database.currentSpaceId === this.objectId
     if (
-      (this.isModelSapce || this.isPaperSapce) &&
+      (this.isModelSapce || this.isPaperSapce || isCurrentSpace) &&
       !manager.isRecording() &&
       !manager.isApplyingUndoRedo()
     ) {
