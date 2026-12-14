@@ -41,9 +41,10 @@ export class AcDbTransaction {
         mode === AcDbOpenMode.kForWrite &&
         !this.originalStates.has(objectId)
       ) {
+        // One snapshot shared by abort rollback and the undo `before` entry.
         const snapshot = opened.clonePreservingIdentity()
         this.originalStates.set(objectId, snapshot)
-        this.recorder.recordModify(opened)
+        this.recorder.recordModify(opened, snapshot)
       }
       return opened as T
     }
@@ -52,9 +53,10 @@ export class AcDbTransaction {
     this.openedObjects.set(objectId, obj)
 
     if (mode === AcDbOpenMode.kForWrite) {
+      // One snapshot shared by abort rollback and the undo `before` entry.
       const snapshot = obj.clonePreservingIdentity()
       this.originalStates.set(obj.objectId, snapshot)
-      this.recorder.recordModify(obj)
+      this.recorder.recordModify(obj, snapshot)
     }
     return obj
   }

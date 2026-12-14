@@ -190,6 +190,31 @@ describe('AcDbDatabaseTransactionManager', () => {
     expect(modifiedCount).toBe(1)
   })
 
+  it('dispatches one batched entityModified for multi-entity commits', () => {
+    const db = new AcDbDatabase()
+    const a = createLine()
+    const b = createLine(new AcGePoint3d(0, 1, 0), new AcGePoint3d(10, 1, 0))
+    db.tables.blockTable.modelSpace.appendEntity([a, b])
+
+    const payloads: Array<AcDbLine | AcDbLine[]> = []
+    db.events.entityModified.addEventListener(args => {
+      payloads.push(args.entity as AcDbLine | AcDbLine[])
+    })
+
+    db.transactionManager.runUndoable('Move', tr => {
+      for (const id of [a.objectId, b.objectId]) {
+        const opened = tr.getObject<AcDbLine>(id, AcDbOpenMode.kForWrite)
+        opened!.endPoint = new AcGePoint3d(opened!.endPoint.x + 5, 0, 0)
+      }
+    })
+
+    expect(payloads).toHaveLength(1)
+    expect(Array.isArray(payloads[0])).toBe(true)
+    expect(new Set((payloads[0] as AcDbLine[]).map(e => e.objectId))).toEqual(
+      new Set([a.objectId, b.objectId])
+    )
+  })
+
   it('dispatches entityModified on undo and redo for entity modification', () => {
     const db = new AcDbDatabase()
     const line = createLine()
@@ -215,6 +240,32 @@ describe('AcDbDatabaseTransactionManager', () => {
 
     db.transactionManager.redo()
     expect(modifiedCount).toBe(3)
+  })
+
+  it('flushes one batched entityModified after undo of a multi-entity edit', () => {
+    const db = new AcDbDatabase()
+    const a = createLine()
+    const b = createLine(new AcGePoint3d(0, 1, 0), new AcGePoint3d(10, 1, 0))
+    db.tables.blockTable.modelSpace.appendEntity([a, b])
+
+    db.transactionManager.runUndoable('Move', tr => {
+      for (const id of [a.objectId, b.objectId]) {
+        const opened = tr.getObject<AcDbLine>(id, AcDbOpenMode.kForWrite)
+        opened!.endPoint = new AcGePoint3d(opened!.endPoint.x + 5, 0, 0)
+      }
+    })
+
+    const payloads: Array<AcDbLine | AcDbLine[]> = []
+    db.events.entityModified.addEventListener(args => {
+      payloads.push(args.entity as AcDbLine | AcDbLine[])
+    })
+
+    expect(db.transactionManager.undo()).toBe(true)
+    expect(payloads).toHaveLength(1)
+    expect(Array.isArray(payloads[0])).toBe(true)
+    expect(new Set((payloads[0] as AcDbLine[]).map(e => e.objectId))).toEqual(
+      new Set([a.objectId, b.objectId])
+    )
   })
 
   it('does not dispatch entityModified when entity is mutated outside a transaction', () => {

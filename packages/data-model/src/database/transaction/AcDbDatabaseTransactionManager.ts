@@ -414,8 +414,13 @@ export class AcDbDatabaseTransactionManager {
       changes
     )
 
-    for (const entity of modified) {
-      this.dispatchEntityModified(entity)
+    // One event for the whole modify set (same shape as append/erase). Viewers
+    // that rebuild geometry can then remove/reconvert once instead of once per
+    // entity — critical for large MOVE/ROTATE selections.
+    if (modified.length > 0) {
+      this.dispatchEntityModified(
+        modified.length === 1 ? modified[0] : modified
+      )
     }
     if (appended.length > 0) {
       this.database.notifyEntityAppended(appended)
@@ -475,8 +480,10 @@ export class AcDbDatabaseTransactionManager {
     )
 
     if (inverse) {
-      for (const entity of modified) {
-        this.dispatchEntityModified(entity)
+      if (modified.length > 0) {
+        this.dispatchEntityModified(
+          modified.length === 1 ? modified[0] : modified
+        )
       }
       if (erased.length > 0) {
         this.database.notifyEntityAppended(erased)
@@ -491,8 +498,10 @@ export class AcDbDatabaseTransactionManager {
         this.database.notifyDictObjectErased(object, key)
       }
     } else {
-      for (const entity of modified) {
-        this.dispatchEntityModified(entity)
+      if (modified.length > 0) {
+        this.dispatchEntityModified(
+          modified.length === 1 ? modified[0] : modified
+        )
       }
       if (appended.length > 0) {
         this.database.notifyEntityAppended(appended)
@@ -554,10 +563,16 @@ export class AcDbDatabaseTransactionManager {
 
   /**
    * Dispatches or queues an entity-modified notification after commit or undo/redo.
+   *
+   * Accepts one entity or a batch. Batches stay as a single event when not
+   * deferred, matching {@link AcDbDatabase.notifyEntityAppended}.
    */
-  private dispatchEntityModified(entity: AcDbEntity): void {
+  private dispatchEntityModified(entity: AcDbEntity | AcDbEntity[]): void {
     if (this.database.isEventBatched()) {
-      this._pendingEntityModified.add(entity)
+      const list = Array.isArray(entity) ? entity : [entity]
+      for (const item of list) {
+        this._pendingEntityModified.add(item)
+      }
       return
     }
     this.database.events.entityModified.dispatch({
@@ -587,6 +602,8 @@ export class AcDbDatabaseTransactionManager {
    * Dispatches entity-modified notifications accumulated during event batching.
    *
    * Called from {@link AcDbDatabase.endEventBatch} when the outermost batch closes.
+   * Emits one event for the whole pending set so listeners can update the scene
+   * in bulk (same contract as append/erase batching).
    */
   flushPendingEntityModifiedEvents(): void {
     if (this._pendingEntityModified.size === 0) {
@@ -595,11 +612,9 @@ export class AcDbDatabaseTransactionManager {
 
     const modified = [...this._pendingEntityModified]
     this._pendingEntityModified.clear()
-    for (const entity of modified) {
-      this.database.events.entityModified.dispatch({
-        database: this.database,
-        entity
-      })
-    }
+    this.database.events.entityModified.dispatch({
+      database: this.database,
+      entity: modified.length === 1 ? modified[0] : modified
+    })
   }
 }
