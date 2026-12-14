@@ -1,6 +1,7 @@
 import {
   AcCmColor,
   AcCmTransparency,
+  AcCmTransparencyMethod,
   AcDb2dPolyline,
   AcDb3dPolyline,
   AcDb3dSolid,
@@ -1959,9 +1960,18 @@ export class AcDbEntityConverter {
     }
     if (entity.transparency != null) {
       const transparency = new AcCmTransparency()
-      transparency.method = entity.transparencyType
-      if (transparency.isByBlock || transparency.isByBlock) {
+      // LibreDWG ENC alpha_type: 0=BYLAYER, 1=BYBLOCK, 3=explicit alpha.
+      // DXF group 440 / ObjectARX serialize use 2 (ByAlpha). Accept both.
+      // Writing `.alpha` forces ByAlpha, so never apply the raw alpha field
+      // for ByBlock/ByLayer (often 0) — that previously turned dim-arrow
+      // SOLIDs into fully transparent fills.
+      const type = entity.transparencyType
+      if (type === AcCmTransparencyMethod.ByAlpha || type === 3) {
         transparency.alpha = entity.transparency
+      } else if (type === AcCmTransparencyMethod.ByBlock) {
+        transparency.method = AcCmTransparencyMethod.ByBlock
+      } else {
+        transparency.method = AcCmTransparencyMethod.ByLayer
       }
       dbEntity.transparency = transparency
     }
