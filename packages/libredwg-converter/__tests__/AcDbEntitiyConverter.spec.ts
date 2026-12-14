@@ -1065,6 +1065,60 @@ describe('libredwg AcDbEntityConverter', () => {
     expect((solid as AcDbSolid).dxfTypeName).toBe('SOLID')
   })
 
+  it('keeps ByBlock/ByLayer transparency without forcing ByAlpha from raw alpha 0', () => {
+    // LibreDWG often reports transparencyType=ByBlock with alpha=0 on
+    // dimension-arrow SOLIDs. Writing `.alpha` forces ByAlpha and made those
+    // fills fully transparent in the viewer.
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+    const corners = {
+      corner1: { x: 0, y: 0, z: 0 },
+      corner2: { x: 1, y: 0, z: 0 },
+      corner3: { x: 0, y: 1, z: 0 },
+      corner4: { x: 0, y: 1, z: 0 },
+      thickness: 0,
+      extrusionDirection: { x: 0, y: 0, z: 1 }
+    }
+
+    const byBlock = converter.convert({
+      type: 'SOLID',
+      ...corners,
+      transparency: 0,
+      transparencyType: 1 // AcCmTransparencyMethod.ByBlock
+    } as any) as AcDbSolid
+    expect(byBlock.transparency.isByBlock).toBe(true)
+    expect(byBlock.transparency.isByAlpha).toBe(false)
+
+    const byLayer = converter.convert({
+      type: 'SOLID',
+      ...corners,
+      transparency: 0,
+      transparencyType: 0 // AcCmTransparencyMethod.ByLayer
+    } as any) as AcDbSolid
+    expect(byLayer.transparency.isByLayer).toBe(true)
+    expect(byLayer.transparency.isByAlpha).toBe(false)
+
+    // DXF / ObjectARX ByAlpha method byte
+    const byAlphaDxf = converter.convert({
+      type: 'SOLID',
+      ...corners,
+      transparency: 128,
+      transparencyType: 2 // AcCmTransparencyMethod.ByAlpha
+    } as any) as AcDbSolid
+    expect(byAlphaDxf.transparency.isByAlpha).toBe(true)
+    expect(byAlphaDxf.transparency.alpha).toBe(128)
+
+    // LibreDWG ENC alpha_type uses 3 for explicit alpha (not enum ErrorValue)
+    const byAlphaLibreDwg = converter.convert({
+      type: 'SOLID',
+      ...corners,
+      transparency: 64,
+      transparencyType: 3
+    } as any) as AcDbSolid
+    expect(byAlphaLibreDwg.transparency.isByAlpha).toBe(true)
+    expect(byAlphaLibreDwg.transparency.alpha).toBe(64)
+  })
+
   it('maps TRACE corners from OCS into WCS when extrusion points to -Z', () => {
     acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
     const converter = new AcDbEntityConverter()
