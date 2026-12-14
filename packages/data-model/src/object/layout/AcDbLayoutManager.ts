@@ -239,13 +239,17 @@ export class AcDbLayoutManager {
 
     const layout = new AcDbLayout()
     layout.layoutName = name
-    layout.tabOrder = currentDb.objects.layout.maxTabOrder
+    layout.tabOrder = Math.max(1, currentDb.objects.layout.maxTabOrder + 1)
 
     const btr = new AcDbBlockTableRecord()
     btr.name = `*Paper_Space${layout.tabOrder}`
     currentDb.tables.blockTable.add(btr)
 
+    // Bind BTR before dictionary insert; assign layoutId after setAt so the
+    // layout already has a committed object handle.
+    layout.blockTableRecordId = btr.objectId
     currentDb.objects.layout.setAt(name, layout)
+    btr.layoutId = layout.objectId
 
     this.events.layoutCreated.dispatch({
       layout: layout
@@ -276,7 +280,10 @@ export class AcDbLayoutManager {
       this.events.layoutSwitched.dispatch({
         layout: layout
       })
+      // Set the space directly (not via CTAB) so layout switches still work
+      // under transaction strictMode. Align TILEMODE without sysvar events.
       currentDb.currentSpaceId = layout.blockTableRecordId
+      currentDb.alignTilemodeToCurrentSpace()
       return true
     }
     return false

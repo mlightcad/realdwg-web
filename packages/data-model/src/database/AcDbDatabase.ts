@@ -2186,6 +2186,65 @@ export class AcDbDatabase extends AcDbObject {
     )
   }
 
+  /**
+   * CTAB: name of the current Model or layout tab.
+   *
+   * Reading returns the active layout name (default `"Model"`). Writing a
+   * layout name activates that tab and syncs {@link tilemode} (`1` for Model,
+   * `0` for paper-space layouts), matching AutoCAD SETVAR CTAB behavior.
+   *
+   * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-20529853-0C88-4417-8D8C-9783E9789BBC
+   */
+  get ctab(): string {
+    const layout = this.objects.layout.getBtrIdAt(this.currentSpaceId)
+    return layout?.layoutName || 'Model'
+  }
+  set ctab(value: string) {
+    const name = String(value ?? 'Model')
+    const layout = this.findLayoutNamed(name)
+    if (!layout) {
+      throw new Error(`Invalid CTAB value! Layout '${name}' not found.`)
+    }
+    if (!layout.blockTableRecordId) {
+      throw new Error(
+        `Invalid CTAB value! Layout '${layout.layoutName}' has no block table record.`
+      )
+    }
+    const nextName = layout.layoutName
+    const nextTilemode =
+      layout.blockTableRecordId === this.tables.blockTable.modelSpace.objectId
+        ? 1
+        : 0
+    this.updateSysVar(
+      AcDbSystemVariables.CTAB,
+      this.ctab,
+      nextName,
+      () => {
+        this.currentSpaceId = layout.blockTableRecordId
+        // Keep TILEMODE in the undo/event path when CTAB changes via SETVAR.
+        this.updateSysVar(
+          AcDbSystemVariables.TILEMODE,
+          this._tilemode,
+          nextTilemode,
+          nextValue => {
+            this._tilemode = nextValue
+          }
+        )
+      }
+    )
+  }
+
+  /**
+   * Aligns {@link tilemode} with whether {@link currentSpaceId} is model space.
+   *
+   * Used by layout switching so TILEMODE tracks the active tab without going
+   * through sysvar transaction / event plumbing.
+   */
+  alignTilemodeToCurrentSpace() {
+    this._tilemode =
+      this.currentSpaceId === this.tables.blockTable.modelSpace.objectId ? 1 : 0
+  }
+
   /** PSLTSCALE: paper space linetype scaling. */
   get psltscale(): boolean {
     return this._psltscale
@@ -4949,6 +5008,26 @@ export class AcDbDatabase extends AcDbObject {
     this._extents.makeEmpty()
     this.hatchAssociationIndex.rebuildIndex()
     this.registerBootstrapHandles()
+  }
+
+  /**
+   * Finds a layout by name, matching AutoCAD's case-insensitive CTAB lookup.
+   */
+  private findLayoutNamed(name: string): AcDbLayout | undefined {
+    const exact = this.objects.layout.getAt(name)
+    if (exact) {
+      return exact
+    }
+    const needle = name.trim().toUpperCase()
+    if (!needle) {
+      return undefined
+    }
+    for (const [, layout] of this.objects.layout.entries()) {
+      if (layout.layoutName.toUpperCase() === needle) {
+        return layout
+      }
+    }
+    return undefined
   }
 
   /**

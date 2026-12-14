@@ -496,6 +496,19 @@ export class AcDbSysVarManager {
       defaultValue: ACDB_COMPARETOLERANCE_DEFAULT
     })
     /**
+     * Name of the current Model or layout tab. Setting CTAB activates that
+     * tab (and updates TILEMODE). Saved in the drawing. AutoCAD initial
+     * value is `"Model"`.
+     *
+     * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-20529853-0C88-4417-8D8C-9783E9789BBC
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.CTAB,
+      type: 'string',
+      isDbVar: true,
+      defaultValue: 'Model'
+    })
+    /**
      * Size of the crosshair as a percentage of screen size.
      * Valid range is **1–100**. Saved in the registry. AutoCAD initial value is **5**.
      */

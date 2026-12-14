@@ -33,6 +33,8 @@ describe('AcDbLayoutManager', () => {
 
     const created = manager.createLayout('Sheet1', db)
     expect(created.layout.layoutName).toBe('Sheet1')
+    expect(created.layout.blockTableRecordId).toBe(created.btr.objectId)
+    expect(created.btr.layoutId).toBe(created.layout.objectId)
     expect(createdEvents).toContain('Sheet1')
 
     expect(manager.findLayoutNamed('Sheet1', db)).toBeDefined()
@@ -44,7 +46,14 @@ describe('AcDbLayoutManager', () => {
         manager.setCurrentLayoutBtrId(modelLayout.blockTableRecordId, db)
       ).toBe(true)
       expect(switchedEvents).toContain('Model')
+      expect(db.ctab).toBe('Model')
+      expect(db.tilemode).toBe(1)
     }
+
+    expect(manager.setCurrentLayout('Sheet1', db)).toBe(true)
+    expect(db.ctab).toBe('Sheet1')
+    expect(db.tilemode).toBe(0)
+    expect(switchedEvents).toContain('Sheet1')
 
     expect(manager.renameLayout('Sheet1', 'SheetA', db)).toBe(true)
     expect(renamedEvents).toContain('Sheet1->SheetA')
