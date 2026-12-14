@@ -102,8 +102,11 @@ export class AcDbChangeRecorder {
    * Only the first modify entry per {@link AcDbObject.objectId} is kept.
    *
    * @param object - Object whose state should be restorable on abort/undo
+   * @param before - Optional pre-built snapshot. Callers that already cloned
+   *   for abort rollback (e.g. {@link AcDbTransaction.getObject}) should pass
+   *   that same instance so large edits do not pay a second full clone.
    */
-  recordModify(object: AcDbObject): void {
+  recordModify(object: AcDbObject, before?: AcDbObject): void {
     const objectId = object.objectId
     if (this.modifyById.has(objectId)) {
       return
@@ -111,7 +114,7 @@ export class AcDbChangeRecorder {
     this.addModify({
       kind: 'modify',
       objectId,
-      before: object.clonePreservingIdentity()
+      before: before ?? object.clonePreservingIdentity()
     })
   }
 
