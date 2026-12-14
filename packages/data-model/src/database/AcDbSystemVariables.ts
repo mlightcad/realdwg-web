@@ -129,6 +129,14 @@ export const AcDbSystemVariables = {
    */
   COMPARETOLERANCE: 'COMPARETOLERANCE',
   /**
+   * Name of the current Model or layout tab (`CTAB`).
+   * Setting the value activates that tab. Saved in the drawing; AutoCAD
+   * initial value is `"Model"`.
+   *
+   * @see https://help.autodesk.com/view/CIV3D/2017/ENU/?guid=GUID-20529853-0C88-4417-8D8C-9783E9789BBC
+   */
+  CTAB: 'CTAB',
+  /**
    * Size of the crosshair as a percentage of screen size (`CURSORSIZE`).
    * Valid range is **1–100**; AutoCAD default is **5**. Saved in the registry.
    */

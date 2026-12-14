@@ -4,6 +4,7 @@ import { acdbHostApplicationServices } from '../src/base/AcDbHostApplicationServ
 import { AcDbDatabase } from '../src/database/AcDbDatabase'
 import { AcDbSystemVariables } from '../src/database/AcDbSystemVariables'
 import { AcDbSysVarManager } from '../src/database/AcDbSysVarManager'
+import { AcDbDataGenerator } from '../src/misc/AcDbDataGenerator'
 
 describe('AcDbSysVarManager', () => {
   it('gets and sets db/non-db vars with conversion and events', () => {
@@ -136,6 +137,9 @@ describe('AcDbSysVarManager', () => {
     expect(db.tilemode).toBe(0)
     manager.setVar(AcDbSystemVariables.TILEMODE, '1', db)
     expect(db.tilemode).toBe(1)
+
+    expect(manager.getVar(AcDbSystemVariables.CTAB, db)).toBe('Model')
+    expect(db.ctab).toBe('Model')
 
     expect(manager.getVar(AcDbSystemVariables.OPENPROF, db)).toBe(false)
     manager.setVar(AcDbSystemVariables.OPENPROF, true, db)
@@ -328,6 +332,8 @@ describe('AcDbSysVarManager', () => {
     expect(manager.getDefaultValue(AcDbSystemVariables.COMPARETOLERANCE)).toBe(
       6
     )
+    expect(manager.getDefaultValue(AcDbSystemVariables.CTAB)).toBe('Model')
+    expect(manager.getDescriptor(AcDbSystemVariables.CTAB)?.isDbVar).toBe(true)
     expect(manager.getDefaultValue(AcDbSystemVariables.TILEMODE)).toBe(1)
     expect(manager.getDescriptor(AcDbSystemVariables.TILEMODE)?.isDbVar).toBe(
       true
@@ -575,6 +581,29 @@ describe('AcDbSysVarManager', () => {
     )
 
     manager.setVar(AcDbSystemVariables.LAYOUTTAB, oldLayoutTab, db)
+  })
+
+  it('registers CTAB and switches the active Model/layout tab', () => {
+    const db = new AcDbDatabase()
+    new AcDbDataGenerator(db).createDefaultLayout()
+    const manager = AcDbSysVarManager.instance()
+
+    expect(manager.getVar(AcDbSystemVariables.CTAB, db)).toBe('Model')
+    expect(manager.getDescriptor(AcDbSystemVariables.CTAB)?.isDbVar).toBe(true)
+    expect(db.tilemode).toBe(1)
+
+    manager.setVar(AcDbSystemVariables.CTAB, 'Layout1', db)
+    expect(manager.getVar(AcDbSystemVariables.CTAB, db)).toBe('Layout1')
+    expect(db.ctab).toBe('Layout1')
+    expect(db.tilemode).toBe(0)
+
+    manager.setVar(AcDbSystemVariables.CTAB, 'model', db)
+    expect(db.ctab).toBe('Model')
+    expect(db.tilemode).toBe(1)
+
+    expect(() => manager.setVar(AcDbSystemVariables.CTAB, 'Missing', db)).toThrow(
+      /Invalid CTAB value/
+    )
   })
 
   it('registers STATUSBAR with AutoCAD defaults and ranges', () => {
