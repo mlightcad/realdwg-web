@@ -429,6 +429,15 @@ export class AcDbEntityConverter {
       if (surfacePayload.vIsolineDensity != null) {
         dbEntity.vIsolineDensity = surfacePayload.vIsolineDensity
       }
+      // LibreDWG omits 71/72 on some surface subclasses; AutoCAD still uses
+      // SURFU/SURFV (default 6) for wireframe isolines.
+      if (
+        dbEntity.uIsolineDensity == null &&
+        dbEntity.vIsolineDensity == null
+      ) {
+        dbEntity.uIsolineDensity = 6
+        dbEntity.vIsolineDensity = 6
+      }
     }
     return dbEntity
   }
