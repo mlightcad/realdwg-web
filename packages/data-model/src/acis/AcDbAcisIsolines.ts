@@ -1,10 +1,12 @@
+import { acdbDecodeAcisModel } from './AcDbAcisDecode.js'
 import type { AcDbAcisModel } from './AcDbAcisEntities.js'
 import {
-  acdbExtractAcisGeometry,
+  type AcDbAcisEdge,
+  type AcDbAcisFace,
   type AcDbAcisPlaneParams,
-  type AcDbAcisVec3
+  type AcDbAcisVec3,
+  acdbExtractAcisGeometry
 } from './AcDbAcisGeometry.js'
-import { acdbDecodeAcisModel } from './AcDbAcisDecode.js'
 import { acdbAcisSampleFaceOuterLoop } from './AcDbAcisTessellation.js'
 
 type AcDbAcisVec2 = readonly [number, number]
@@ -95,7 +97,11 @@ function pointInsidePolygon(
   return inside
 }
 
-function pushSegment(segments: number[], a: AcDbAcisVec3, b: AcDbAcisVec3): void {
+function pushSegment(
+  segments: number[],
+  a: AcDbAcisVec3,
+  b: AcDbAcisVec3
+): void {
   segments.push(a[0], a[1], a[2], b[0], b[1], b[2])
 }
 
@@ -114,14 +120,17 @@ function clipAxisLineToPolygon(
   maxV: number
 ): void {
   const samples = 128
-  const points: { t: number; inside: boolean; p: AcDbAcisVec3 }[] = []
+  const points: { inside: boolean; p: AcDbAcisVec3 }[] = []
   for (let i = 0; i <= samples; i++) {
     const t = i / samples
     const uv: AcDbAcisVec2 =
       fixed.u != null
         ? [fixed.u, minV + t * (maxV - minV)]
         : [minU + t * (maxU - minU), fixed.v!]
-    points.push({ t, inside: pointInsidePolygon(uv, polygon), p: fromUv(uv, axes) })
+    points.push({
+      inside: pointInsidePolygon(uv, polygon),
+      p: fromUv(uv, axes)
+    })
   }
   let runStart: number | null = null
   for (let i = 0; i < points.length; i++) {
@@ -154,26 +163,53 @@ export function acdbAcisIsolineSegmentsFromModel(
 ): Float32Array {
   const uCount = Math.max(0, Math.min(64, Math.round(uIsolines)))
   const vCount = Math.max(0, Math.min(64, Math.round(vIsolines)))
-  if (uCount === 0 && vCount === 0) {
+  if (
+    !Number.isFinite(uCount) ||
+    !Number.isFinite(vCount) ||
+    (uCount === 0 && vCount === 0)
+  ) {
     return new Float32Array(0)
   }
 
   const geometry = acdbExtractAcisGeometry(model)
-  const planeFace = geometry.faces.find(face => face.surface?.kind === 'plane')
-  if (!planeFace || planeFace.surface?.kind !== 'plane') {
-    return new Float32Array(0)
+  const segments: number[] = []
+  for (const face of geometry.faces) {
+    if (face.surface?.kind !== 'plane') continue
+    appendPlanarFaceIsolines(
+      segments,
+      model,
+      face,
+      face.surface,
+      geometry.edges,
+      uCount,
+      vCount
+    )
   }
+  return new Float32Array(segments)
+}
 
-  const axes = planeAxes(planeFace.surface)
-  if (!axes) return new Float32Array(0)
+/**
+ * Appends U/V isolines for one planar face, clipped to its outer loop.
+ */
+function appendPlanarFaceIsolines(
+  segments: number[],
+  model: AcDbAcisModel,
+  face: AcDbAcisFace,
+  plane: AcDbAcisPlaneParams,
+  edges: readonly AcDbAcisEdge[],
+  uCount: number,
+  vCount: number
+): void {
+  const axes = planeAxes(plane)
+  if (!axes) return
 
   const boundary = acdbAcisSampleFaceOuterLoop(
     model,
-    planeFace,
-    geometry.edges,
+    face,
+    edges,
     DEFAULT_ELLIPSE_SAMPLES
   )
-  if (!boundary || boundary.length < 3) return new Float32Array(0)
+  if (!boundary || boundary.length < 3) return
 
   const polygon = boundary.map(point => toUv(point, axes))
   let minU = Infinity
@@ -186,21 +222,35 @@ export function acdbAcisIsolineSegmentsFromModel(
     minV = Math.min(minV, v)
     maxV = Math.max(maxV, v)
   }
-  if (!(maxU > minU) || !(maxV > minV)) {
-    return new Float32Array(0)
-  }
+  if (!(maxU > minU) || !(maxV > minV)) return
 
-  const segments: number[] = []
   // Interior isolines: n lines divide the range into n+1 spans.
   for (let i = 1; i <= uCount; i++) {
     const u = minU + (i / (uCount + 1)) * (maxU - minU)
-    clipAxisLineToPolygon(segments, polygon, axes, { u }, minU, maxU, minV, maxV)
+    clipAxisLineToPolygon(
+      segments,
+      polygon,
+      axes,
+      { u },
+      minU,
+      maxU,
+      minV,
+      maxV
+    )
   }
   for (let i = 1; i <= vCount; i++) {
     const v = minV + (i / (vCount + 1)) * (maxV - minV)
-    clipAxisLineToPolygon(segments, polygon, axes, { v }, minU, maxU, minV, maxV)
+    clipAxisLineToPolygon(
+      segments,
+      polygon,
+      axes,
+      { v },
+      minU,
+      maxU,
+      minV,
+      maxV
+    )
   }
-  return new Float32Array(segments)
 }
 
 /**
