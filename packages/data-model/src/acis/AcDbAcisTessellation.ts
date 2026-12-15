@@ -1101,6 +1101,37 @@ function meshRotationalSplineFace(
 }
 
 /**
+ * Samples a face's outer boundary by walking coedges (with sense), matching
+ * tessellation's loop order. Prefer this over iterating `geometry.edges` when
+ * a closed UV/clipping polygon is required.
+ *
+ * @param model - Resolved ACIS model graph.
+ * @param face - Face whose first loop is treated as the outer boundary.
+ * @param edges - Edges from {@link acdbExtractAcisGeometry}.
+ * @param segments - Samples per curved edge (≥3). Default 64.
+ * @returns Closed-ring points (first ≠ last), or `null` when unresolved.
+ */
+export function acdbAcisSampleFaceOuterLoop(
+  model: AcDbAcisModel,
+  face: AcDbAcisFace,
+  edges: readonly AcDbAcisEdge[],
+  segments = 64
+): readonly AcDbAcisVec3[] | null {
+  if (face.loops.length === 0) return null
+  const sampleCount = Number.isFinite(segments)
+    ? Math.max(3, Math.floor(segments))
+    : 64
+  const edgesByIndex = new Map(edges.map(edge => [edge.nodeIndex, edge]))
+  const loop = sampleBoundaryLoop(
+    model,
+    face.loops[0]!.nodeIndex,
+    edgesByIndex,
+    sampleCount
+  )
+  return loop?.points ?? null
+}
+
+/**
  * Tessellates supported faces in a decoded SAB/ASM model.
  *
  * Planar faces support a concave outer loop and, where possible, one inner

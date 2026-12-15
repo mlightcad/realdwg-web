@@ -12,7 +12,11 @@ import {
   acdbAcisApplyRigidTransformToSab,
   AcDbAcisSabTransformError
 } from '../acis/AcDbAcisSabTransformWriter.js'
-import type { AcDbAcisMesh, AcDbAcisVec3 } from '../acis/index.js'
+import type {
+  AcDbAcisMesh,
+  AcDbAcisModel,
+  AcDbAcisVec3
+} from '../acis/index.js'
 import {
   acdbAcisApplyRigidTransformToSat,
   acdbAcisSatModelSpaceTransform,
@@ -319,8 +323,9 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
     this._pendingTransform = undefined
     let wireframe = new Float32Array(0)
     let mesh: AcDbAcisMesh | undefined
+    let model: AcDbAcisModel | null = null
     if (this._sabBytes && this._sabBytes.length > 0) {
-      const model = acdbDecodeAcisModel(this._sabBytes)
+      model = acdbDecodeAcisModel(this._sabBytes)
       if (model) {
         const geometry = acdbExtractAcisGeometry(model)
         wireframe = acdbAcisWireframeSegmentsFromGeometry(geometry, model)
@@ -341,6 +346,9 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
     if (wireframe.length === 0 && this._acisData) {
       wireframe = acdbAcisWireframeSegmentsFromSatText(this._acisData)
     }
+    if (model) {
+      wireframe = this.augmentWireframeWithModel(wireframe, model)
+    }
     this._wireframe = wireframe
     this._mesh = mesh
     const meshPoints =
@@ -353,6 +361,29 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       wireframe.length > 0 || meshPoints.length > 0
         ? [...pointsFromWireframe(wireframe), ...meshPoints]
         : extractAcisPointCloud(this._acisData)
+  }
+
+  /**
+   * Hook for subclasses (e.g. {@link AcDbSurface}) to append extra wireframe
+   * such as U/V isolines after the shared edge extraction.
+   *
+   * @param wireframe - Edge wireframe already extracted from the model.
+   * @param _model - Decoded ACIS model for the current SAB payload.
+   * @returns Wireframe to cache (defaults to `wireframe` unchanged).
+   */
+  protected augmentWireframeWithModel(
+    wireframe: Float32Array,
+    _model: AcDbAcisModel
+  ): Float32Array {
+    return wireframe
+  }
+
+  /**
+   * Re-runs geometry cache rebuild. Used when subclass display parameters
+   * (surface isolines) change after the payload was set.
+   */
+  protected rebuildModelerGeometryCaches(): void {
+    this.rebuildGeometryCaches()
   }
 
   /**
