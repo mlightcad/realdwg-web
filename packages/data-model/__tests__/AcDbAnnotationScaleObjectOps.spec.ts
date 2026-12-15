@@ -57,6 +57,8 @@ describe('annotation scale OBJECTSCALE helpers', () => {
     mt.location = new AcGePoint3d(1, 2, 0)
     db.tables.blockTable.modelSpace.appendEntity(mt)
 
+    mt.extentsWidth = 10
+    mt.extentsHeight = 4
     expect(acdbAddAnnotationScaleToObject(mt, '1:50')).toBe(true)
     expect(acdbAddAnnotationScaleToObject(mt, '1:100')).toBe(true)
     expect(acdbAddAnnotationScaleToObject(mt, '1:100')).toBe(false)
@@ -69,6 +71,15 @@ describe('annotation scale OBJECTSCALE helpers', () => {
     expect(contexts.find(c => c.scale.scaleName === '1:50')?.isDefault).toBe(
       true
     )
+    const ctx50 = contexts.find(c => c.scale.scaleName === '1:50')!
+      .contextData as AcDbMTextObjectContextData
+    const ctx100 = contexts.find(c => c.scale.scaleName === '1:100')!
+      .contextData as AcDbMTextObjectContextData
+    expect(ctx50.extentsWidth).toBeCloseTo(10)
+    expect(ctx50.extentsHeight).toBeCloseTo(4)
+    // Second scale is seeded from the default context with linear scale 2×.
+    expect(ctx100.extentsWidth).toBeCloseTo(20)
+    expect(ctx100.extentsHeight).toBeCloseTo(8)
     expect(mt.annotative).toBe(true)
 
     expect(acdbRemoveAnnotationScaleFromObject(mt, '1:50')).toBe(true)

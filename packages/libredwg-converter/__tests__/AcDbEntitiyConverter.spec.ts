@@ -866,6 +866,25 @@ describe('libredwg AcDbEntityConverter', () => {
     expect((result as AcDbMText).extentsWidth).toBeCloseTo(16.25)
   })
 
+  it('converts MTEXT extentsHeight from libredwg entities', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const converter = new AcDbEntityConverter()
+    const result = converter.convert({
+      type: 'MTEXT',
+      text: 'Note',
+      textHeight: 0.33333333333333304,
+      rectWidth: 5,
+      extentsWidth: 4.98,
+      extentsHeight: 0.44444444444444414,
+      insertionPoint: { x: 0, y: 0, z: 0 }
+    } as any)
+
+    expect(result).toBeInstanceOf(AcDbMText)
+    expect((result as AcDbMText).extentsHeight).toBeCloseTo(
+      0.44444444444444414
+    )
+  })
+
   it('converts MTEXT line spacing factor and style', () => {
     acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
     const converter = new AcDbEntityConverter()

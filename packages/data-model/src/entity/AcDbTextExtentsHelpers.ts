@@ -318,11 +318,16 @@ export interface AcDbMTextAssociationPadding {
  * Width resolution order matches {@link AcDbMText.geometricExtents}:
  * `extentsWidth` → `width` → estimated plain-text width.
  *
+ * Height resolution prefers `extentsHeight` (DXF group 43 — AutoCAD's actual
+ * rendered vertical extent, including SHX em-box / descenders beyond nominal
+ * cap-height) when present; otherwise falls back to the line-count estimate.
+ *
  * @param input - Raw MTEXT properties used to derive oriented layout metrics.
  * @param input.contents - MTEXT contents, used for line-count and width estimation.
  * @param input.height - Text height in drawing units.
  * @param input.width - Reference/wrap width from the entity.
  * @param input.extentsWidth - Cached actual rendered width from the source file.
+ * @param input.extentsHeight - Cached actual rendered height from the source file.
  * @param input.lineSpacingFactor - Line spacing factor (DXF group 44 semantics).
  * @param input.lineSpacingStyle - Line spacing style (DXF group 73). `2` is Exact;
  *   omitted, `0`, and `1` are At Least.
@@ -337,6 +342,7 @@ export function acdbResolveMTextLayoutMetrics(input: {
   height: number
   width: number
   extentsWidth: number
+  extentsHeight?: number
   lineSpacingFactor: number
   lineSpacingStyle?: number
   attachmentPoint: AcGiMTextAttachmentPoint
@@ -350,12 +356,15 @@ export function acdbResolveMTextLayoutMetrics(input: {
       : input.width > 0
         ? input.width
         : acdbEstimatePlainTextWidth(input.contents, input.height)
-  const height = acdbEstimateMTextHeight(
-    acdbCountMTextLines(input.contents),
-    input.height,
-    input.lineSpacingFactor,
-    input.lineSpacingStyle ?? 1
-  )
+  const height =
+    input.extentsHeight != null && input.extentsHeight > 0
+      ? input.extentsHeight
+      : acdbEstimateMTextHeight(
+          acdbCountMTextLines(input.contents),
+          input.height,
+          input.lineSpacingFactor,
+          input.lineSpacingStyle ?? 1
+        )
 
   return {
     width,

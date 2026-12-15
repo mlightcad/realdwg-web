@@ -1349,6 +1349,7 @@ export class AcDbLeader extends AcDbCurve {
       height: mtext.height,
       width: mtext.width,
       extentsWidth: mtext.extentsWidth,
+      extentsHeight: mtext.extentsHeight,
       lineSpacingFactor: mtext.lineSpacingFactor,
       lineSpacingStyle: mtext.lineSpacingStyle,
       attachmentPoint: mtext.attachmentPoint,
