@@ -1181,6 +1181,38 @@ function acdbIsValidUtf8(bytes: Uint8Array): boolean {
 }
 
 /**
+ * True when `bytes` contain the UTF-8 encoding of U+FFFD (`EF BF BD`).
+ *
+ * Files that were GBK (or another legacy code page) and then re-saved after a
+ * UTF-8-with-replacement decode keep a pre-2007 `$DWGCODEPAGE` but become
+ * syntactically valid UTF-8 full of replacement characters. AutoCAD / 浩辰
+ * still honor the code page (showing 锟斤拷 for `EF BF BD` under GBK). Prefer
+ * that path over rendering U+FFFD as missing-glyph `?`.
+ */
+function acdbUtf8ContainsReplacementChar(bytes: Uint8Array): boolean {
+  const n = bytes.length
+  for (let i = 0; i + 2 < n; i++) {
+    if (
+      bytes[i] === 0xef &&
+      bytes[i + 1] === 0xbf &&
+      bytes[i + 2] === 0xbd
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function acdbDxfBytesAsArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+    ? bytes.buffer
+    : bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength
+      )
+}
+
+/**
  * Create a pair reader from DXF bytes (ASCII or binary).
  *
  * ASCII path encoding strategy (hybrid of byte-trust and header sniffing):
@@ -1189,9 +1221,11 @@ function acdbIsValidUtf8(bytes: Uint8Array): boolean {
  *    encoding, no sniffing contradicts it. Non-UTF-8 overrides decode
  *    line-by-line (never a single full-file string).
  * 2. Otherwise the bytes are strictly validated as UTF-8. Valid UTF-8
- *    (including pure ASCII) decodes correctly regardless of any stale
- *    `$DWGCODEPAGE`, so the header is never consulted — modern files skip
- *    the header pre-scan entirely and stream straight from bytes.
+ *    without U+FFFD (including pure ASCII) decodes as UTF-8 regardless of
+ *    any stale `$DWGCODEPAGE`, so modern / correctly re-encoded files skip
+ *    the header pre-scan. When the stream is valid UTF-8 *but* contains
+ *    U+FFFD and a pre-2007 `$DWGCODEPAGE` is declared, decode through that
+ *    code page instead — matching AutoCAD / 浩辰 on mangled legacy exports.
  * 3. Invalid UTF-8 means the file is not a spec-conformant modern DXF. The
  *    HEADER is then peeked for `$ACADVER`/`$DWGCODEPAGE`: pre-2007 drawings
  *    with a declared code page decode through it span-by-span (matching
@@ -1252,10 +1286,23 @@ export function acdbCreateDxfPairReader(
     return acdbMakeByteAsciiDxfPairReader(bytes, overrideEncoding)
   }
 
-  // 2. Trust the bytes first: valid UTF-8 (including pure ASCII) is decoded
-  //    correctly no matter what a stale $DWGCODEPAGE claims, so modern files
-  //    never pay for a header pre-scan.
+  // 2. Trust clean UTF-8 first (including pure ASCII / stale code page with
+  //    real UTF-8 CJK). Exception: valid UTF-8 that embeds U+FFFD under a
+  //    pre-2007 $DWGCODEPAGE — honor the code page like AutoCAD / 浩辰.
   if (acdbIsValidUtf8(bytes)) {
+    if (acdbUtf8ContainsReplacementChar(bytes)) {
+      let legacyEncoding: string | null = null
+      try {
+        legacyEncoding = acdbLegacyEncodingFromHeader(
+          acdbPeekDxfHeaderInfo(acdbDxfBytesAsArrayBuffer(bytes))
+        )
+      } catch {
+        // Unrecognized $ACADVER: keep UTF-8.
+      }
+      if (legacyEncoding) {
+        return acdbMakeByteAsciiDxfPairReader(bytes, legacyEncoding)
+      }
+    }
     return acdbMakeUtf8DxfPairReader(bytes)
   }
 
@@ -1266,11 +1313,9 @@ export function acdbCreateDxfPairReader(
   //    the broken bytes.
   let legacyEncoding: string | null = null
   try {
-    const buffer =
-      bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
-        ? bytes.buffer
-        : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-    legacyEncoding = acdbLegacyEncodingFromHeader(acdbPeekDxfHeaderInfo(buffer))
+    legacyEncoding = acdbLegacyEncodingFromHeader(
+      acdbPeekDxfHeaderInfo(acdbDxfBytesAsArrayBuffer(bytes))
+    )
   } catch {
     // Unrecognized $ACADVER spelling: treat as version-less and stay UTF-8
     // instead of failing the whole read.
