@@ -39,7 +39,10 @@ export {
   acdbSampleAcisIntcurveSpline,
   acdbSampleAcisSphereWireframe,
 } from './AcDbAcisGeometry.js'
-export { acdbTessellateAcisGeometry } from './AcDbAcisTessellation.js'
+export {
+  acdbAcisSampleFaceOuterLoop,
+  acdbTessellateAcisGeometry
+} from './AcDbAcisTessellation.js'
 export type {
   AcDbAcisBBox,
   AcDbAcisConeParams,
@@ -68,6 +71,10 @@ export {
   acdbAcisWireframeSegmentsFromGeometry,
   acdbAcisWireframeSegmentsFromSab,
 } from './AcDbAcisWireframe.js'
+export {
+  acdbAcisIsolineSegmentsFromModel,
+  acdbAcisIsolineSegmentsFromSab
+} from './AcDbAcisIsolines.js'
 export {
   AcDbAcisSatTransformError,
   acdbAcisApplyRigidTransformToSat
