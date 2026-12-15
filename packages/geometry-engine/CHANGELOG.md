@@ -1,5 +1,13 @@
 # @mlightcad/geometry-engine
 
+## 3.16.23
+
+### Patch Changes
+
+- fix: preserves ByBlock and ByLayer transparency when converting entities from LibreDWG instead of writing a raw alpha of 0 that forced ByAlpha and made dimension-arrow SOLIDs fully transparent. Also maps LibreDWG ENC alpha_type 3 to ByAlpha so alpha-based transparency converts correctly alongside DXF method byte 2
+- Updated dependencies
+  - @mlightcad/common@1.16.23
+
 ## 3.16.22
 
 ### Patch Changes
