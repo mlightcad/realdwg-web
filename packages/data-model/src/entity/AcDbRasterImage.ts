@@ -693,7 +693,10 @@ export class AcDbRasterImage extends AcDbEntity {
   /** @inheritdoc */
   subMoveGripPointsAt(indices: number[], offset: AcGeVector3dLike) {
     acdbForEachGripIndex(indices, index => {
-      if (this.isClipped && this._clipBoundary.length > 3) {
+      // Polygonal clips need ≥3 vertices (triangles are valid; LibreDWG often
+      // omits the closing duplicate). Rect clips use 2 corner points and keep
+      // the unclipped grip path below.
+      if (this.isClipped && this._clipBoundary.length >= 3) {
         this.moveClippedBoundaryGripAt(index, offset)
       } else {
         this.moveUnclippedGripAt(index, offset)
@@ -1084,7 +1087,10 @@ export class AcDbRasterImage extends AcDbEntity {
         this._position.y + u * sin + v * cos,
         this._position.z
       )
-    if (this.isClipped && this._clipBoundary.length > 3) {
+    // ≥3 vertices: triangles are valid polygonal clips. `> 3` rejected
+    // 3-point wipeouts from LibreDWG (no closing duplicate) and fell back to
+    // the image rectangle, so triangular wipeouts painted as boxes.
+    if (this.isClipped && this._clipBoundary.length >= 3) {
       const wcsWidth = this._width
       const wcsHeight = this._height
 

@@ -71,6 +71,7 @@ export class AcDbWipeout extends AcDbRasterImage {
    */
   subWorldDraw(renderer: AcGiRenderer) {
     const traits = renderer.subEntityTraits
+    const previousFillType = traits.fillType
     // AutoCAD paints wipeouts with the layout background, not the entity
     // colour. Flag the fill so renderers track MODELBKCOLOR / PAPERBKCOLOR
     // (and theme flips) instead of resolving ACI / ByLayer to black/white.
@@ -86,9 +87,43 @@ export class AcDbWipeout extends AcDbRasterImage {
       definitionLines: []
     }
     const points = this.boundaryPath()
+    // LibreDWG polygonal clips often omit the closing vertex; unclipped
+    // paths already repeat the first point. Normalize to an open ring and
+    // mark the polyline closed so triangles still fill and the frame closes.
+    const ring = points.slice()
+    if (ring.length >= 2) {
+      const first = ring[0]
+      const last = ring[ring.length - 1]
+      const epsilon = 1e-9
+      const isClosed =
+        Math.abs(first.x - last.x) <= epsilon &&
+        Math.abs(first.y - last.y) <= epsilon &&
+        Math.abs((first.z || 0) - (last.z || 0)) <= epsilon
+      if (isClosed) {
+        ring.pop()
+      }
+    }
     const area = new AcGeArea2d()
-    area.add(new AcGePolyline2d(points))
-    return renderer.area(area)
+    area.add(new AcGePolyline2d(ring, true))
+    const fill = renderer.area(area)
+
+    // Restore before the frame stroke — lines must not inherit solid fill
+    // (same pattern as acdbDrawImageFrame / wide polylines).
+    traits.fillType = previousFillType
+    // Match AutoCAD's default WIPEOUTFRAME=1: draw the boundary in the
+    // entity colour. Clear the background-fill flag so the stroke is not
+    // fused with the canvas (which would make the frame invisible).
+    traits.isBackgroundFill = false
+    const outlinePoints =
+      ring.length >= 2 ? [...ring, ring[0]] : ring
+    const outline = renderer.lines(outlinePoints)
+    if (!fill) {
+      return outline
+    }
+    if (!outline) {
+      return fill
+    }
+    return renderer.group([fill, outline])
   }
 
   /**
