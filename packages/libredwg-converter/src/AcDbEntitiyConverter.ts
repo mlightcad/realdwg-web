@@ -1019,6 +1019,9 @@ export class AcDbEntityConverter {
     if (mtext.extentsWidth != null && mtext.extentsWidth > 0) {
       dbEntity.extentsWidth = mtext.extentsWidth
     }
+    if (mtext.extentsHeight != null && mtext.extentsHeight > 0) {
+      dbEntity.extentsHeight = mtext.extentsHeight
+    }
     // Background mask (DXF groups 90 / 63 / 45 / 441) — object-level only.
     const backgroundFlags = mtext.backgroundFill ?? 0
     if (backgroundFlags !== 0) {

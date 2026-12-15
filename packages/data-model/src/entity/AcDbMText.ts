@@ -109,6 +109,8 @@ export class AcDbMText extends AcDbEntity {
   private _width: number
   /** Cached actual text extents width from the source drawing, when available */
   private _extentsWidth: number
+  /** Cached actual text extents height from the source drawing, when available */
+  private _extentsHeight: number
   /** The text contents */
   private _contents: string
   /** The line spacing style */
@@ -177,6 +179,7 @@ export class AcDbMText extends AcDbEntity {
     this._height = 0
     this._width = 0
     this._extentsWidth = 0
+    this._extentsHeight = 0
     this._lineSpacingFactor = 1.0
     this._lineSpacingStyle = 0
     this._backgroundFill = false
@@ -308,6 +311,21 @@ export class AcDbMText extends AcDbEntity {
 
   set extentsWidth(value: number) {
     this._extentsWidth = value
+  }
+
+  /**
+   * Gets the cached actual text extents height from the source file (DXF group 43).
+   *
+   * When present, this reflects the rendered height of the MTEXT content
+   * (including SHX em-box / descenders beyond nominal cap-height) and is
+   * preferred over the line-count estimate for background-mask and extents.
+   */
+  get extentsHeight() {
+    return this._extentsHeight
+  }
+
+  set extentsHeight(value: number) {
+    this._extentsHeight = value
   }
 
   /**
@@ -543,6 +561,7 @@ export class AcDbMText extends AcDbEntity {
     height: number
     width: number
     extentsWidth: number
+    extentsHeight: number
     position: AcGePoint3d
     direction: AcGeVector3d
     attachmentPoint: AcGiMTextAttachmentPoint
@@ -558,6 +577,7 @@ export class AcDbMText extends AcDbEntity {
     let attachmentPoint = this.attachmentPoint
     let width = this.width
     let extentsWidth = this.extentsWidth
+    let extentsHeight = this.extentsHeight
     let preferred: AcDbAnnotationScaleContext | undefined
     let annotationScale: AcDbAnnotationScaleDrawInfo | undefined
 
@@ -572,12 +592,29 @@ export class AcDbMText extends AcDbEntity {
         preferred.scale.scaleFactor
       )
       const ctx = preferred.contextData
+      let contextHasExtentsHeight = false
       if (ctx instanceof AcDbMTextObjectContextData) {
         position = ctx.insertionPoint
         direction = ctx.direction
         attachmentPoint = ctx.attachmentPoint
         if (ctx.definedWidth > 0) width = ctx.definedWidth
         if (ctx.extentsWidth > 0) extentsWidth = ctx.extentsWidth
+        if (ctx.extentsHeight > 0) {
+          extentsHeight = ctx.extentsHeight
+          contextHasExtentsHeight = true
+        }
+      }
+      // Entity group 43 is measured at the entity's stored (default-scale)
+      // height. When presentation height was remapped for another scale and
+      // the preferred context did not supply its own 43, scale proportionally
+      // so mask / geometricExtents track the remapped glyphs.
+      if (
+        !contextHasExtentsHeight &&
+        this.height > 0 &&
+        Math.abs(height - this.height) > 1e-9
+      ) {
+        extentsHeight =
+          extentsHeight > 0 ? extentsHeight * (height / this.height) : 0
       }
       annotationScale = acdbBuildAnnotationScaleDrawInfo(contexts, preferred)
     }
@@ -586,6 +623,7 @@ export class AcDbMText extends AcDbEntity {
       height,
       width,
       extentsWidth,
+      extentsHeight,
       position,
       direction,
       attachmentPoint,
@@ -605,6 +643,7 @@ export class AcDbMText extends AcDbEntity {
       height: presentation.height,
       width: presentation.width,
       extentsWidth: presentation.extentsWidth,
+      extentsHeight: presentation.extentsHeight,
       lineSpacingFactor: this.lineSpacingFactor,
       lineSpacingStyle: this.lineSpacingStyle,
       attachmentPoint: presentation.attachmentPoint,
@@ -712,13 +751,14 @@ export class AcDbMText extends AcDbEntity {
             0
           )
     // AutoCAD mirrors the defined wrap rectangle (DXF group 41), not the
-    // tighter content extents — pass extentsWidth 0 so layout.width is the
-    // reference width when set.
+    // tighter content extents — pass extentsWidth/Height 0 so layout uses
+    // the reference width and the line-count height estimate.
     const layout = acdbResolveMTextLayoutMetrics({
       contents: this.contents,
       height: this._height,
       width: this._width,
       extentsWidth: 0,
+      extentsHeight: 0,
       lineSpacingFactor: this.lineSpacingFactor,
       lineSpacingStyle: this.lineSpacingStyle,
       attachmentPoint: this._attachmentPoint,
@@ -766,6 +806,9 @@ export class AcDbMText extends AcDbEntity {
     if (yScale > 0) {
       this._height *= yScale
       this._annotationHeight *= yScale
+      if (this._extentsHeight > 0) {
+        this._extentsHeight *= yScale
+      }
     }
     this._normal.copy(acdbTransformNormal(this._normal, matrix))
     acdbApplyMTextMirrtextPolicy(this, matrix, xAxis, yAxis, mirrtext)
@@ -1158,6 +1201,14 @@ export class AcDbMText extends AcDbEntity {
               accessor: {
                 get: () => this.extentsWidth
               }
+            },
+            {
+              name: 'extentsHeight',
+              type: 'float',
+              editable: false,
+              accessor: {
+                get: () => this.extentsHeight
+              }
             }
           ]
         },
@@ -1201,6 +1252,7 @@ export class AcDbMText extends AcDbEntity {
       height,
       width,
       extentsWidth,
+      extentsHeight,
       position,
       direction,
       attachmentPoint,
@@ -1213,6 +1265,7 @@ export class AcDbMText extends AcDbEntity {
       height,
       width,
       extentsWidth,
+      extentsHeight,
       position,
       direction,
       attachmentPoint
@@ -1273,6 +1326,7 @@ export class AcDbMText extends AcDbEntity {
     textHeight: number,
     width: number,
     extentsWidth: number,
+    extentsHeight: number,
     position: AcGePoint3d,
     direction: AcGeVector3d,
     attachmentPoint: AcGiMTextAttachmentPoint
@@ -1284,6 +1338,7 @@ export class AcDbMText extends AcDbEntity {
       height: textHeight,
       width,
       extentsWidth,
+      extentsHeight,
       lineSpacingFactor: this.lineSpacingFactor,
       lineSpacingStyle: this.lineSpacingStyle,
       attachmentPoint,
@@ -1397,6 +1452,9 @@ export class AcDbMText extends AcDbEntity {
     if (this.extentsWidth > 0) {
       filer.writeDouble(42, this.extentsWidth)
     }
+    if (this.extentsHeight > 0) {
+      filer.writeDouble(43, this.extentsHeight)
+    }
     // MTEXT contents use \P for paragraph breaks; raw newlines must not appear in DXF.
     // AutoCAD splits strings longer than 250 chars into group-3 chunks, with the
     // final remainder in group 1.
@@ -1503,7 +1561,9 @@ export class AcDbMText extends AcDbEntity {
           if (n > 0) this.extentsWidth = n
           break
         case 43:
-          // Vertical character height — documented as unused by AutoCAD; skip.
+          // Actual rendered vertical extent (read-only in AutoCAD, but we use
+          // it for background-mask / geometricExtents when opening files).
+          if (n > 0) this.extentsHeight = n
           break
         case 44:
           this.lineSpacingFactor = n

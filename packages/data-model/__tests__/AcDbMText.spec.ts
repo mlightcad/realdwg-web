@@ -12,7 +12,14 @@ import {
 import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
 import { AcDbDatabase } from '../src/database'
 import { AcDbMText } from '../src/entity'
-import { AcDbOsnapMode, DEFAULT_TEXT_STYLE } from '../src/misc'
+import {
+  acdbAddAnnotationScaleToObject,
+  acdbEnsureDefaultAnnotationScales,
+  acdbGetAnnotationScaleContexts,
+  AcDbOsnapMode,
+  DEFAULT_TEXT_STYLE
+} from '../src/misc'
+import { AcDbMTextObjectContextData } from '../src/object/AcDbMTextObjectContextData'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 const createWorkingDb = () => {
@@ -128,6 +135,20 @@ describe('AcDbMText', () => {
     expect(mtext.geometricExtents.max.x).toBeCloseTo(20)
   })
 
+  it('prefers extentsHeight over estimated height in geometricExtents', () => {
+    createWorkingDb()
+    const mtext = new AcDbMText()
+    mtext.contents = 'Hi'
+    mtext.height = 2
+    mtext.width = 4
+    mtext.extentsHeight = 8 / 3
+    mtext.attachmentPoint = AcGiMTextAttachmentPoint.TopLeft
+    mtext.location = { x: 0, y: 0, z: 0 }
+
+    // TopLeft: box from y=-extentsHeight to y=0
+    expect(mtext.geometricExtents.min.y).toBeCloseTo(-(8 / 3))
+  })
+
   it('scales extentsWidth when transformed along the text direction', () => {
     createWorkingDb()
     const mtext = new AcDbMText()
@@ -137,6 +158,45 @@ describe('AcDbMText', () => {
     mtext.transformBy(new AcGeMatrix3d().makeScale(2, 1, 1))
 
     expect(mtext.extentsWidth).toBeCloseTo(20)
+  })
+
+  it('scales extentsHeight when transformed along the text up direction', () => {
+    createWorkingDb()
+    const mtext = new AcDbMText()
+    mtext.extentsHeight = 10
+    mtext.direction = { x: 1, y: 0, z: 0 }
+
+    mtext.transformBy(new AcGeMatrix3d().makeScale(1, 2, 1))
+
+    expect(mtext.extentsHeight).toBeCloseTo(20)
+  })
+
+  it('scales entity extentsHeight when annotative height is remapped without context 43', () => {
+    const db = createWorkingDb()
+    acdbEnsureDefaultAnnotationScales(db)
+    const mtext = new AcDbMText()
+    mtext.contents = 'Hi'
+    mtext.height = 2.5
+    mtext.extentsHeight = 4
+    mtext.location = { x: 0, y: 0, z: 0 }
+    db.tables.blockTable.modelSpace.appendEntity(mtext)
+
+    expect(acdbAddAnnotationScaleToObject(mtext, '1:50')).toBe(true)
+    expect(acdbAddAnnotationScaleToObject(mtext, '1:100')).toBe(true)
+
+    const ctx100 = acdbGetAnnotationScaleContexts(mtext).find(
+      c => c.scale.scaleName === '1:100'
+    )!.contextData as AcDbMTextObjectContextData
+    // Seeded from the 1:50 template → linear metrics doubled.
+    expect(ctx100.extentsHeight).toBeCloseTo(8)
+
+    // Simulate LibreDWG filling only entity group 43 (no per-scale 43).
+    ctx100.extentsHeight = 0
+    db.cannoscale = '1:100'
+    const presentation = mtext.resolveAnnotativePresentation()
+    // paper = 2.5/50; model at 1:100 → 5; extents scale with height ratio.
+    expect(presentation.height).toBeCloseTo(5)
+    expect(presentation.extentsHeight).toBeCloseTo(8)
   })
 
   it('returns insertion osnap point only for insertion mode', () => {
@@ -520,6 +580,57 @@ describe('AcDbMText', () => {
     expect(boundary[3]).toMatchObject({ x: -1, y: 1 })
   })
 
+  it('sizes the background mask from extentsHeight when present', () => {
+    createWorkingDb()
+    const mtext = new AcDbMText()
+    mtext.contents = 'MTEXT with a {\\C3;background} mask.'
+    mtext.height = 1 / 3
+    mtext.width = 5
+    mtext.extentsWidth = 4.98
+    // AutoCAD group 43 for SHX simplex (em/cap = 4/3): taller than textHeight
+    mtext.extentsHeight = 4 / 9
+    mtext.location = { x: 30.2, y: 19.2, z: 0 }
+    mtext.attachmentPoint = AcGiMTextAttachmentPoint.BottomLeft
+    mtext.backgroundFill = true
+    mtext.backgroundFillColor = 0xc8c8c8
+    mtext.backgroundScaleFactor = 1
+
+    const traits = {
+      color: { tag: 'entity-color' },
+      isColorByLayer: true,
+      fillType: {
+        solidFill: false,
+        patternAngle: 0,
+        definitionLines: []
+      },
+      isBackgroundFill: false,
+      drawOrder: 0
+    }
+    const renderer = {
+      subEntityTraits: traits,
+      area: jest.fn(() => ({ id: 'mask' })),
+      mtext: jest.fn(() => ({ id: 'text', userData: {} })),
+      group: jest.fn((entities: unknown[]) => ({
+        id: 'group',
+        userData: {},
+        entities
+      }))
+    }
+
+    mtext.subWorldDraw(renderer as never)
+
+    const areaArg = (renderer.area as jest.Mock).mock.calls[0][0] as {
+      loops: Array<{
+        getPoints: (n: number) => Array<{ x: number; y: number }>
+      }>
+    }
+    const boundary = areaArg.loops[0].getPoints(4)
+    const ys = boundary.map(p => p.y)
+    const maskHeight = Math.max(...ys) - Math.min(...ys)
+    expect(maskHeight).toBeCloseTo(4 / 9)
+    expect(Math.min(...ys)).toBeCloseTo(19.2)
+  })
+
   it('uses layout background colour when useBackgroundColor is set', () => {
     createWorkingDb()
     const mtext = new AcDbMText()
@@ -658,6 +769,25 @@ describe('AcDbMText', () => {
 
     expect(filer.toString()).toContain('42\n18.5')
     expect(filer.toString()).not.toContain('414\n')
+  })
+
+  it('round-trips extentsHeight as DXF group 43', () => {
+    createWorkingDb()
+    const source = new AcDbMText()
+    source.ownerId = 'ABC'
+    source.location = { x: 0, y: 0, z: 0 }
+    source.height = 2
+    source.width = 10
+    source.extentsHeight = 8 / 3
+    source.contents = 'Hi'
+
+    const out = new AcDbDxfFiler()
+    source.dxfOutFields(out)
+    expect(out.toString()).toContain('43\n' + String(8 / 3))
+
+    const roundTrip = new AcDbMText()
+    roundTrip.dxfIn(AcDbDxfFiler.fromString(out.toString()))
+    expect(roundTrip.extentsHeight).toBeCloseTo(8 / 3)
   })
 
   it('splits MTEXT contents longer than 250 chars into group 3 + group 1', () => {

@@ -477,19 +477,46 @@ function seedTextContext(
   if (text.position) ctx.position = text.position
 }
 
+/**
+ * Linear scale for MTEXT defined/extents metrics when OBJECTSCALE-adding a
+ * new context. First add (no template) keeps entity metrics as-is; later
+ * adds scale from the default/template scale factor.
+ */
+function mtextSeedLinearScale(
+  existing: readonly AcDbAnnotationScaleContext[],
+  template: AcDbAnnotScaleObjectContextData | undefined,
+  scaleFactor: number
+): number {
+  const defaultFactor =
+    existing.find(c => c.isDefault)?.scale.scaleFactor ??
+    existing[0]?.scale.scaleFactor
+  if (template == null || defaultFactor == null || !(defaultFactor > 0)) {
+    return 1
+  }
+  return scaleFactor / defaultFactor
+}
+
 function seedMTextContext(
   ctx: AcDbMTextObjectContextData,
   object: AcDbObject,
-  template?: AcDbAnnotScaleObjectContextData
+  template?: AcDbAnnotScaleObjectContextData,
+  /**
+   * Linear scale applied to defined/extents width & height when seeding a
+   * new annotation-scale context from a different-scale template (or from
+   * the entity when it already has a default-scale representation).
+   * First OBJECTSCALE add (no template) should pass `1`.
+   */
+  linearScale = 1
 ): void {
+  const s = linearScale > 0 ? linearScale : 1
   if (template instanceof AcDbMTextObjectContextData) {
     ctx.attachmentPoint = template.attachmentPoint
     ctx.direction = template.direction
     ctx.insertionPoint = template.insertionPoint
-    ctx.definedWidth = template.definedWidth
-    ctx.definedHeight = template.definedHeight
-    ctx.extentsWidth = template.extentsWidth
-    ctx.extentsHeight = template.extentsHeight
+    ctx.definedWidth = template.definedWidth * s
+    ctx.definedHeight = template.definedHeight * s
+    ctx.extentsWidth = template.extentsWidth * s
+    ctx.extentsHeight = template.extentsHeight * s
     ctx.columnType = template.columnType
     return
   }
@@ -506,10 +533,10 @@ function seedMTextContext(
   if (mt.attachmentPoint != null) ctx.attachmentPoint = mt.attachmentPoint
   if (mt.direction) ctx.direction = mt.direction
   if (mt.location) ctx.insertionPoint = mt.location
-  if (mt.width != null) ctx.definedWidth = mt.width
-  if (mt.height != null) ctx.definedHeight = mt.height
-  if (mt.extentsWidth != null) ctx.extentsWidth = mt.extentsWidth
-  if (mt.extentsHeight != null) ctx.extentsHeight = mt.extentsHeight
+  if (mt.width != null) ctx.definedWidth = mt.width * s
+  if (mt.height != null) ctx.definedHeight = mt.height * s
+  if (mt.extentsWidth != null) ctx.extentsWidth = mt.extentsWidth * s
+  if (mt.extentsHeight != null) ctx.extentsHeight = mt.extentsHeight * s
   if (mt.columnType != null) ctx.columnType = mt.columnType
 }
 
@@ -531,14 +558,20 @@ function createTypedAnnotScaleContext(
     seedMTextContext(
       ctx,
       (object as { mtext?: AcDbObject }).mtext ?? object,
-      template
+      template,
+      mtextSeedLinearScale(existing, template, scaleFactor)
     )
     return ctx
   }
 
   if (typeName === 'MText') {
     const ctx = new AcDbMTextObjectContextData()
-    seedMTextContext(ctx, object, template)
+    seedMTextContext(
+      ctx,
+      object,
+      template,
+      mtextSeedLinearScale(existing, template, scaleFactor)
+    )
     return ctx
   }
 

@@ -180,6 +180,24 @@ describe('AcDbTextExtentsHelpers', () => {
     })
   })
 
+  describe('acdbResolveMTextLayoutMetrics', () => {
+    it('prefers extentsHeight over the line-count height estimate', () => {
+      const layout = acdbResolveMTextLayoutMetrics({
+        contents: 'One line',
+        height: 3,
+        width: 10,
+        extentsWidth: 0,
+        extentsHeight: 4,
+        lineSpacingFactor: 1,
+        attachmentPoint: AcGiMTextAttachmentPoint.BottomLeft,
+        rotation: 0,
+        direction: new AcGeVector3d(1, 0, 0),
+        location: new AcGePoint3d(0, 0, 0)
+      })
+      expect(layout.height).toBeCloseTo(4)
+    })
+  })
+
   describe('oriented MTEXT association helpers', () => {
     const createRotatedLayout = () =>
       acdbResolveMTextLayoutMetrics({
