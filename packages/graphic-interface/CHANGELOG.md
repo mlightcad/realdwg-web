@@ -1,5 +1,14 @@
 # @mlightcad/graphic-interface
 
+## 3.16.24
+
+### Patch Changes
+
+- fix: honors MTEXT extentsHeight (DXF group 43) for background masks and geometric extents, including annotative scale remapping, OBJECTSCALE seeding, and LibreDWG conversion. Also treats three-vertex wipeout clips as valid when LibreDWG omits the closing duplicate, and draws WIPEOUT frames in the entity colour without forcing the outline to inherit solid fill
+- Updated dependencies
+  - @mlightcad/common@1.16.24
+  - @mlightcad/geometry-engine@3.16.24
+
 ## 3.16.23
 
 ### Patch Changes
