@@ -236,6 +236,32 @@ describe('DXF Korean (CP949) text decoding', () => {
     expect(values[8]).toBe('图层')
   })
 
+  it('honors ANSI_936 when valid UTF-8 embeds U+FFFD (AutoCAD / 浩辰 parity)', () => {
+    // mif.dxf-style: legacy header kept, but Chinese was UTF-8-decoded with
+    // replacement and re-saved. Bytes validate as UTF-8 yet AutoCAD still
+    // reads through GBK, turning EF BF BD into 锟斤拷 instead of '?'.
+    // Two U+FFFD → EF BF BD EF BF BD → GBK 锟斤拷
+    const twoFffd = Uint8Array.from([
+      0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd
+    ])
+    const lines: (string | Uint8Array)[] = [
+      '0', 'SECTION', '2', 'HEADER',
+      '9', '$ACADVER', '1', 'AC1015',
+      '9', '$DWGCODEPAGE', '3', 'ANSI_936',
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'TEXT', '5', '1A', '100', 'AcDbEntity',
+      '8', '0',
+      '100', 'AcDbText', '10', '0', '20', '0', '30', '0', '40', '2.5', '1',
+      twoFffd,
+      '0', 'ENDSEC', '0', 'EOF'
+    ]
+    const values = readStringPairs(
+      acdbCreateDxfPairReader(new Uint8Array(buildDxfBytes(lines)))
+    )
+    expect(values[1]).toBe('锟斤拷')
+  })
+
   it('decodes legacy code-page ASCII DXF span by span, not as one string', () => {
     // Large enough that a full-file TextDecoder pass would be visible, and
     // larger than the 64 KiB header-peek chunk.
