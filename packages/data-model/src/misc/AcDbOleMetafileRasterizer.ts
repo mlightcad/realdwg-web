@@ -162,12 +162,22 @@ async function acdbRequireHostCanvasModule(): Promise<
   const path = await import('node:path')
   // Prefer the host app's addon (harness, exporter CLI) over any transitive
   // copy under data-model — two `@napi-rs/canvas` instances can segfault.
-  const hostRequire = createRequire(path.join(process.cwd(), 'package.json'))
-  try {
-    return hostRequire('@napi-rs/canvas') as AcDbHostCanvasModule
-  } catch {
-    return undefined
+  // Resolve from cwd first, then from the running script (CLI invoked from a
+  // monorepo root still finds the exporter's nested dependency via pnpm).
+  const roots: string[] = [path.join(process.cwd(), 'package.json')]
+  const entry = typeof process.argv?.[1] === 'string' ? process.argv[1] : ''
+  if (entry) {
+    roots.push(entry)
   }
+  for (const root of roots) {
+    try {
+      const hostRequire = createRequire(root)
+      return hostRequire('@napi-rs/canvas') as AcDbHostCanvasModule
+    } catch {
+      // try next root
+    }
+  }
+  return undefined
 }
 
 /**
