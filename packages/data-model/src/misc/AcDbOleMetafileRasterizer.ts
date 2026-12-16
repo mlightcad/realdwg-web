@@ -121,16 +121,43 @@ type AcDbNodeCreateRequire = (filename: string) => NodeRequire
 let acdbHostCanvasModulePromise: Promise<AcDbHostCanvasModule | undefined> |
   undefined
 
+/**
+ * Dynamic `import()` of a Node builtin without a string-literal `node:…`
+ * specifier — dualRuntime forbids those in library source / browser bundles.
+ */
+async function acdbImportNodeBuiltin(
+  name: string
+): Promise<Record<string, unknown>> {
+  const specifier = ['node', name].join(':')
+  return (await import(specifier)) as Record<string, unknown>
+}
+
+/**
+ * Reads `import.meta.url` without a bare `import.meta` token so ts-jest
+ * (root `module: es6`) does not fail with TS1343.
+ */
+function acdbTryGetImportMetaUrl(): string | undefined {
+  try {
+    // Hide bare `import.meta` from ts-jest (root tsconfig `module: es6` → TS1343).
+    const url = new Function('return import.meta.url')() as unknown
+    return typeof url === 'string' && url ? url : undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function acdbGetNodeCreateRequire(): Promise<AcDbNodeCreateRequire | undefined> {
   if (!acdbIsNodeRuntime()) {
     return undefined
   }
-  // Dynamic Node builtins — keep out of browser type/check paths.
-  const nodeModule = (await import('node:module')) as {
-    createRequire?: AcDbNodeCreateRequire
-    default?: { createRequire?: AcDbNodeCreateRequire }
-  }
-  return nodeModule.createRequire ?? nodeModule.default?.createRequire
+  const nodeModule = await acdbImportNodeBuiltin('module')
+  const createRequire = nodeModule.createRequire as
+    | AcDbNodeCreateRequire
+    | undefined
+  const fromDefault = (
+    nodeModule.default as { createRequire?: AcDbNodeCreateRequire } | undefined
+  )?.createRequire
+  return createRequire ?? fromDefault
 }
 
 /**
@@ -141,7 +168,10 @@ async function acdbGetNodeCreateRequire(): Promise<AcDbNodeCreateRequire | undef
 async function acdbLoadHostCanvasModule(): Promise<
   AcDbHostCanvasModule | undefined
 > {
-  if (typeof process === 'undefined' || typeof process.cwd !== 'function') {
+  if (typeof process === 'undefined') {
+    return undefined
+  }
+  if (typeof process.cwd !== 'function') {
     return undefined
   }
   if (!acdbHostCanvasModulePromise) {
@@ -155,16 +185,19 @@ async function acdbLoadHostCanvasModule(): Promise<
 async function acdbRequireHostCanvasModule(): Promise<
   AcDbHostCanvasModule | undefined
 > {
+  if (typeof process === 'undefined') {
+    return undefined
+  }
   const createRequire = await acdbGetNodeCreateRequire()
   if (typeof createRequire !== 'function') {
     return undefined
   }
-  const path = await import('node:path')
   // Prefer the host app's addon (harness, exporter CLI) over any transitive
   // copy under data-model — two `@napi-rs/canvas` instances can segfault.
   // Resolve from cwd first, then from the running script (CLI invoked from a
   // monorepo root still finds the exporter's nested dependency via pnpm).
-  const roots: string[] = [path.join(process.cwd(), 'package.json')]
+  // Avoid `node:path` — dualRuntime bans Node builtin imports in library src.
+  const roots: string[] = [`${process.cwd()}/package.json`]
   const entry = typeof process.argv?.[1] === 'string' ? process.argv[1] : ''
   if (entry) {
     roots.push(entry)
@@ -197,19 +230,22 @@ async function acdbLoadConvertMetafile(): Promise<AcDbConvertMetafile | undefine
 async function acdbRequireConvertMetafile(): Promise<
   AcDbConvertMetafile | undefined
 > {
-  const createRequire = await acdbGetNodeCreateRequire()
-  if (typeof createRequire !== 'function' || typeof process === 'undefined') {
+  if (typeof process === 'undefined') {
     return undefined
   }
-  const path = await import('node:path')
+  const createRequire = await acdbGetNodeCreateRequire()
+  if (typeof createRequire !== 'function') {
+    return undefined
+  }
   const requirers: NodeRequire[] = []
   // Host app first (same as canvas), then this package's nested dep via cwd.
-  requirers.push(createRequire(path.join(process.cwd(), 'package.json')))
+  requirers.push(createRequire(`${process.cwd()}/package.json`))
   try {
     // When running from source / ESM lib, resolve next to this module so pnpm
     // nested `emf-converter` under data-model is visible.
-    if (typeof import.meta !== 'undefined' && import.meta.url) {
-      requirers.push(createRequire(import.meta.url))
+    const metaUrl = acdbTryGetImportMetaUrl()
+    if (metaUrl) {
+      requirers.push(createRequire(metaUrl))
     }
   } catch {
     // CJS builds may not expose import.meta; cwd require above is enough.

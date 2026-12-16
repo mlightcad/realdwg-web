@@ -42,12 +42,9 @@ export default defineConfig(({ mode }) => {
         // without OLE frames never download the converter with data-model.
         // Full `emf-converter` is Node-only via createRequire (no import()) so
         // browser bundlers cannot emit an ~800KB full-converter chunk.
-        // `node:module` / `node:path` are only used for optional host canvas.
+        // Optional host-canvas helpers may dynamically load `node:*` at runtime.
         external: (id: string) =>
-          isEmfConverterId(id) ||
-          id === 'node:module' ||
-          id === 'node:path' ||
-          id.startsWith('node:'),
+          isEmfConverterId(id) || id.startsWith('node:'),
         output: {
           inlineDynamicImports: true,
           compact: true
