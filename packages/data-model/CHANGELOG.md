@@ -1,5 +1,15 @@
 # @mlightcad/data-model
 
+## 1.16.26
+
+### Patch Changes
+
+- fix: makes OLE WMF/EMF metafile rasterization work in Node without pulling the full emf-converter into browser bundles. Hosts with @napi-rs/canvas get an OffscreenCanvas polyfill and use the lite path; otherwise Node falls back to createRequire for the full converter so bundlers never emit the ~800KB chunk
+- Updated dependencies
+  - @mlightcad/common@1.16.26
+  - @mlightcad/geometry-engine@3.16.26
+  - @mlightcad/graphic-interface@3.16.26
+
 ## 1.16.25
 
 ### Patch Changes
