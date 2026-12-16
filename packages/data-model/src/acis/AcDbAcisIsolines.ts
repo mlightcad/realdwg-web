@@ -213,7 +213,13 @@ export function acdbAcisIsolineSegmentsFromModel(
     return new Float32Array(0)
   }
 
-  const geometry = acdbExtractAcisGeometry(model)
+  let geometry
+  try {
+    geometry = acdbExtractAcisGeometry(model)
+  } catch {
+    // Incomplete/mocked models must not break SURFACE wireframe rebuild.
+    return new Float32Array(0)
+  }
   const edgesByIndex = new Map(
     geometry.edges.map(edge => [edge.nodeIndex, edge])
   )

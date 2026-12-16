@@ -18,10 +18,28 @@ jest.mock('../src/acis/index.js', () => ({
   acdbTessellateAcisGeometry: jest.fn()
 }))
 
+/** Minimal model stub — SURFACE isolines call the real extractor on this. */
+const emptyAcisModel = {
+  bodies: [],
+  nodes: [],
+  nodesOfType: () => [],
+  pointLocations: () => [],
+  typeCounts: new Map(),
+  header: {}
+} as never
+
+const emptyAcisGeometry = {
+  vertices: [],
+  edges: [],
+  faces: [],
+  bbox: null,
+  diagnostics: []
+} as never
+
 describe('AcDb3dSolid SAB rendering', () => {
   beforeEach(() => {
-    jest.mocked(acdbDecodeAcisModel).mockReturnValue({} as never)
-    jest.mocked(acdbExtractAcisGeometry).mockReturnValue({} as never)
+    jest.mocked(acdbDecodeAcisModel).mockReturnValue(emptyAcisModel)
+    jest.mocked(acdbExtractAcisGeometry).mockReturnValue(emptyAcisGeometry)
     jest
       .mocked(acdbAcisWireframeSegmentsFromGeometry)
       .mockReturnValue(new Float32Array([0, 0, 0, 1, 0, 0]))

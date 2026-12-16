@@ -216,12 +216,12 @@ export function acdbAcisBuildNodeTransforms(
     if (!map.has(node.index)) {
       map.set(node.index, transform)
     }
-    for (const ref of node.refs) {
+    for (const ref of node.refs ?? []) {
       visit(ref, transform, seen)
     }
   }
 
-  for (const body of model.bodies) {
+  for (const body of model.bodies ?? []) {
     visit(body, acdbAcisTransformFromBody(body), new Set())
   }
   return map
@@ -239,8 +239,9 @@ export function acdbAcisBuildNodeTransforms(
 export function acdbAcisModelSpaceTransform(
   model: AcDbAcisModel
 ): AcDbAcisAffineTransform {
-  if (model.bodies.length === 0) return IDENTITY
-  const transforms = model.bodies.map(acdbAcisTransformFromBody)
+  const bodies = model.bodies ?? []
+  if (bodies.length === 0) return IDENTITY
+  const transforms = bodies.map(acdbAcisTransformFromBody)
   const first = transforms[0]!
   for (let i = 1; i < transforms.length; i++) {
     if (!acdbAcisTransformsEqual(transforms[i]!, first)) {
