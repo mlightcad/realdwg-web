@@ -1,19 +1,31 @@
 /**
  * Rasterizes Windows metafile blobs extracted from OLE frames (WMF / EMF)
- * into browser-decodable PNG images via upstream `emf-converter/lite`.
+ * into browser-decodable PNG images.
  *
  * AutoCAD Excel OLE previews are typically stored as CF_ENHMETAFILE / WMF
  * presentation streams. Browsers cannot decode those formats natively, so
  * viewers must convert them to PNG (or similar) before texturing.
  *
- * The lite entry is loaded with a dynamic `import()` on first OLE rasterize
- * so drawings without metafile frames do not pay for the converter in the
- * initial data-model bundle. The CJS build marks `emf-converter` external.
+ * Conversion strategy:
+ * - **Browser** (canvas available): `emf-converter/lite` — small, canvas-backed.
+ * - **Node / headless**: if the host process has `@napi-rs/canvas` (e.g.
+ *   regression harness / pdfjs), install a one-shot `OffscreenCanvas`
+ *   polyfill from that single native addon, then use lite. Avoid loading a
+ *   second copy of the addon from data-model's own tree (dual-load segfaults).
+ * - Otherwise (Node only) try full `emf-converter` via `createRequire` so
+ *   browser bundlers never see `import('emf-converter')` and cannot emit an
+ *   ~800KB full-converter chunk.
+ *
+ * Lite is loaded with dynamic `import()` on first OLE rasterize so drawings
+ * without metafile frames do not pay for it in the initial data-model bundle.
+ * The CJS build marks `emf-converter/lite` external.
  */
 
-// Ambient module for Jest classic resolution; NodeNext builds use package exports.
+// Ambient modules for Jest classic resolution; NodeNext builds use package exports.
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./emf-converter-lite.d.ts" />
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="./emf-converter.d.ts" />
 
 import {
   ACDB_OLE_METAFILE_EMF_MIME,
@@ -34,10 +46,28 @@ type AcDbConvertMetafileToDataUrl = (
   }
 ) => Promise<string | null>
 
+type AcDbConvertMetafileOptions = {
+  maxWidth?: number
+  maxHeight?: number
+  dpiScale?: number
+  maxCanvasDimension?: number
+  fontFamilyMap?: Record<string, string>
+}
+
+type AcDbConvertMetafile = (
+  input: ArrayBuffer | ArrayBufferView | Blob,
+  options?: AcDbConvertMetafileOptions & {
+    format?: 'png' | 'jpeg' | 'webp'
+  }
+) => Promise<{ data: Uint8Array; mimeType: string } | null>
+
 /** Cached dynamic import of `emf-converter/lite` (cleared on load failure). */
 let acdbConvertMetafileToDataUrlPromise:
   | Promise<AcDbConvertMetafileToDataUrl>
   | undefined
+
+/** Cached Node `createRequire` load of full `emf-converter.convertMetafile`. */
+let acdbConvertMetafilePromise: Promise<AcDbConvertMetafile | undefined> | undefined
 
 function acdbLoadConvertMetafileToDataUrl(): Promise<AcDbConvertMetafileToDataUrl> {
   if (!acdbConvertMetafileToDataUrlPromise) {
@@ -51,6 +81,203 @@ function acdbLoadConvertMetafileToDataUrl(): Promise<AcDbConvertMetafileToDataUr
       })
   }
   return acdbConvertMetafileToDataUrlPromise
+}
+
+/**
+ * True when a browser canvas API is available for `emf-converter/lite`.
+ * Node exporters have neither `OffscreenCanvas` nor `document` until
+ * {@link acdbWithHostOffscreenCanvas} polyfills from the host's `@napi-rs/canvas`.
+ */
+function acdbHasBrowserCanvas(): boolean {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    return true
+  }
+  return typeof document !== 'undefined' && !!document.createElement
+}
+
+/** True in Node (including Electron main). False in browsers / workers. */
+function acdbIsNodeRuntime(): boolean {
+  return (
+    typeof process !== 'undefined' &&
+    typeof process.versions === 'object' &&
+    typeof process.versions?.node === 'string'
+  )
+}
+
+type AcDbHostCanvasModule = {
+  createCanvas: (w: number, h: number) => {
+    getContext: (type: string) => CanvasRenderingContext2D
+    toBuffer: (type: string) => Uint8Array
+  }
+  ImageData?: unknown
+  DOMMatrix?: unknown
+  Path2D?: unknown
+  Image?: unknown
+}
+
+type AcDbNodeCreateRequire = (filename: string) => NodeRequire
+
+/** Cached host `@napi-rs/canvas` module (not a permanent OffscreenCanvas install). */
+let acdbHostCanvasModulePromise: Promise<AcDbHostCanvasModule | undefined> |
+  undefined
+
+async function acdbGetNodeCreateRequire(): Promise<AcDbNodeCreateRequire | undefined> {
+  if (!acdbIsNodeRuntime()) {
+    return undefined
+  }
+  // Dynamic Node builtins — keep out of browser type/check paths.
+  const nodeModule = (await import('node:module')) as {
+    createRequire?: AcDbNodeCreateRequire
+    default?: { createRequire?: AcDbNodeCreateRequire }
+  }
+  return nodeModule.createRequire ?? nodeModule.default?.createRequire
+}
+
+/**
+ * Resolves `@napi-rs/canvas` from `process.cwd()` (the host app). Does not
+ * permanently replace `OffscreenCanvas` — pdfjs / other host code may need the
+ * real global; we only patch for the duration of a lite convert.
+ */
+async function acdbLoadHostCanvasModule(): Promise<
+  AcDbHostCanvasModule | undefined
+> {
+  if (typeof process === 'undefined' || typeof process.cwd !== 'function') {
+    return undefined
+  }
+  if (!acdbHostCanvasModulePromise) {
+    acdbHostCanvasModulePromise = acdbRequireHostCanvasModule().catch(
+      () => undefined
+    )
+  }
+  return acdbHostCanvasModulePromise
+}
+
+async function acdbRequireHostCanvasModule(): Promise<
+  AcDbHostCanvasModule | undefined
+> {
+  const createRequire = await acdbGetNodeCreateRequire()
+  if (typeof createRequire !== 'function') {
+    return undefined
+  }
+  const path = await import('node:path')
+  // Prefer the host app's addon (harness, exporter CLI) over any transitive
+  // copy under data-model — two `@napi-rs/canvas` instances can segfault.
+  const hostRequire = createRequire(path.join(process.cwd(), 'package.json'))
+  try {
+    return hostRequire('@napi-rs/canvas') as AcDbHostCanvasModule
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Loads full `emf-converter` with `createRequire` only — never
+ * `import('emf-converter')`, so Vite/webpack browser graphs stay on lite.
+ */
+async function acdbLoadConvertMetafile(): Promise<AcDbConvertMetafile | undefined> {
+  if (!acdbConvertMetafilePromise) {
+    acdbConvertMetafilePromise = acdbRequireConvertMetafile().catch(() => {
+      acdbConvertMetafilePromise = undefined
+      return undefined
+    })
+  }
+  return acdbConvertMetafilePromise
+}
+
+async function acdbRequireConvertMetafile(): Promise<
+  AcDbConvertMetafile | undefined
+> {
+  const createRequire = await acdbGetNodeCreateRequire()
+  if (typeof createRequire !== 'function' || typeof process === 'undefined') {
+    return undefined
+  }
+  const path = await import('node:path')
+  const requirers: NodeRequire[] = []
+  // Host app first (same as canvas), then this package's nested dep via cwd.
+  requirers.push(createRequire(path.join(process.cwd(), 'package.json')))
+  try {
+    // When running from source / ESM lib, resolve next to this module so pnpm
+    // nested `emf-converter` under data-model is visible.
+    if (typeof import.meta !== 'undefined' && import.meta.url) {
+      requirers.push(createRequire(import.meta.url))
+    }
+  } catch {
+    // CJS builds may not expose import.meta; cwd require above is enough.
+  }
+
+  for (const req of requirers) {
+    try {
+      const mod = req('emf-converter') as {
+        convertMetafile?: AcDbConvertMetafile
+      }
+      if (typeof mod.convertMetafile === 'function') {
+        return mod.convertMetafile.bind(mod)
+      }
+    } catch {
+      // try next resolution root
+    }
+  }
+  return undefined
+}
+
+/**
+ * Runs `fn` with a temporary host-canvas `OffscreenCanvas` polyfill, then
+ * restores the previous global so later pdfjs paints are not affected.
+ */
+async function acdbWithHostOffscreenCanvas<T>(
+  fn: () => Promise<T>
+): Promise<T | undefined> {
+  const loaded = await acdbLoadHostCanvasModule()
+  if (!loaded) {
+    return undefined
+  }
+  const hostCanvas: AcDbHostCanvasModule = loaded
+  const createHostCanvas = hostCanvas.createCanvas.bind(hostCanvas)
+
+  const g = globalThis as Record<string, unknown>
+  // Only swap OffscreenCanvas for the convert. Leave ImageData / Path2D /
+  // DOMMatrix alone — mutating them for the whole process makes later pdfjs
+  // paints on the same `@napi-rs/canvas` segfault or throw CanvasFillRule.
+  const previousOffscreen = g.OffscreenCanvas
+  if (hostCanvas.ImageData && g.ImageData === undefined) {
+    g.ImageData = hostCanvas.ImageData
+  }
+
+  class NodeOffscreenCanvas {
+    width: number
+    height: number
+    private readonly canvas: ReturnType<AcDbHostCanvasModule['createCanvas']>
+
+    constructor(width: number, height: number) {
+      this.width = Math.max(1, Math.floor(width))
+      this.height = Math.max(1, Math.floor(height))
+      this.canvas = createHostCanvas(this.width, this.height)
+    }
+
+    getContext(type: string): CanvasRenderingContext2D | null {
+      if (type !== '2d') return null
+      return this.canvas.getContext('2d')
+    }
+
+    async convertToBlob(opts?: { type?: string }): Promise<Blob> {
+      const type = opts?.type ?? 'image/png'
+      const buf = this.canvas.toBuffer(
+        type === 'image/png' ? 'image/png' : type
+      )
+      return bytesToBlob(buf, 'image/png')
+    }
+  }
+
+  g.OffscreenCanvas = NodeOffscreenCanvas
+  try {
+    return await fn()
+  } finally {
+    if (previousOffscreen === undefined) {
+      delete g.OffscreenCanvas
+    } else {
+      g.OffscreenCanvas = previousOffscreen
+    }
+  }
 }
 
 /**
@@ -88,9 +315,15 @@ export interface AcDbOleMetafileRasterizeOptions {
 }
 
 /**
- * Converts a WMF/EMF {@link Blob} (or raw bytes) to an `image/png` blob.
+ * Converts a WMF/EMF {@link Blob} (or raw bytes) to a browser-decodable image.
  *
- * @returns PNG blob, or `undefined` when conversion fails / canvas is unavailable.
+ * Uses `emf-converter/lite` when a canvas is available (browser, or Node after
+ * host `@napi-rs/canvas` polyfill). Node-only fallback uses full `emf-converter`
+ * via `createRequire` (never a dynamic import — keeps browser bundles on lite).
+ * Node prefers opaque JPEG when the full path is used so textures stay visible
+ * on dark CAD backgrounds and pdfjs golden rasterizers avoid FlateDecode PNGs.
+ *
+ * @returns PNG or JPEG blob, or `undefined` when conversion fails.
  */
 export async function acdbRasterizeOleMetafile(
   input: Blob | Uint8Array,
@@ -120,7 +353,7 @@ export async function acdbRasterizeOleMetafile(
     return undefined
   }
 
-  const convertOptions = {
+  const convertOptions: AcDbConvertMetafileOptions = {
     maxWidth: options.maxWidth,
     maxHeight: options.maxHeight,
     dpiScale: options.dpiScale ?? 1,
@@ -141,21 +374,51 @@ export async function acdbRasterizeOleMetafile(
     bytes.byteOffset + bytes.byteLength
   ) as ArrayBuffer
 
-  let dataUrl: string | null
-  try {
-    const convertMetafileToDataUrl = await acdbLoadConvertMetafileToDataUrl()
-    dataUrl = await convertMetafileToDataUrl(buffer, convertOptions)
-  } catch {
-    // Missing/failed lite load or converter throw — treat as "cannot rasterize".
-    return undefined
-  }
-  if (!dataUrl) {
+  // Prefer lite + canvas when available so the viewer never needs the full
+  // Node converter (and browser bundlers never resolve it).
+  if (acdbHasBrowserCanvas()) {
+    const dataUrl = await acdbTryLiteConvert(buffer, convertOptions)
+    if (dataUrl) {
+      return compositePngOntoWhite(dataUrl)
+    }
+    // Browser: lite is the only path — do not fall through to full converter.
+    if (!acdbIsNodeRuntime()) {
+      return undefined
+    }
+  } else if (acdbIsNodeRuntime()) {
+    // Node hosts (exporters, harness) often already ship `@napi-rs/canvas`.
+    // Patch OffscreenCanvas only for this convert, then restore — a permanent
+    // stub breaks later pdfjs rasterization in the same process.
+    const hostResult = await acdbWithHostOffscreenCanvas(async () => {
+      const dataUrl = await acdbTryLiteConvert(buffer, convertOptions)
+      if (!dataUrl) {
+        return undefined
+      }
+      return compositePngOntoWhite(dataUrl)
+    })
+    if (hostResult) {
+      return hostResult
+    }
+  } else {
     return undefined
   }
 
-  // Metafile canvases are often transparent; CAD model space is usually dark.
-  // Composite onto white so Excel table paper stays readable.
-  return compositePngOntoWhite(dataUrl)
+  // Full converter (Node + createRequire only): JPEG first (opaque; safer for
+  // PDF golden rasterize). Runs after host-canvas restore.
+  const jpegBytes = await acdbTryFullConvert(buffer, convertOptions, 'jpeg')
+  if (jpegBytes?.length) {
+    return bytesToBlob(jpegBytes, 'image/jpeg')
+  }
+
+  const pngBytes = await acdbTryFullConvert(buffer, convertOptions, 'png')
+  if (!pngBytes?.length) {
+    return undefined
+  }
+
+  const dataUrl = pngBytesToDataUrl(pngBytes)
+  return dataUrl
+    ? compositePngOntoWhite(dataUrl)
+    : bytesToBlob(pngBytes, 'image/png')
 }
 
 /**
@@ -164,6 +427,59 @@ export async function acdbRasterizeOleMetafile(
  */
 export function acdbOleBlobNeedsMetafileRasterization(blob: Blob): boolean {
   return acdbIsOleMetafileMimeType(blob.type)
+}
+
+async function acdbTryLiteConvert(
+  buffer: ArrayBuffer,
+  options: AcDbConvertMetafileOptions
+): Promise<string | null> {
+  try {
+    const convertMetafileToDataUrl = await acdbLoadConvertMetafileToDataUrl()
+    return await convertMetafileToDataUrl(buffer, options)
+  } catch {
+    return null
+  }
+}
+
+async function acdbTryFullConvert(
+  buffer: ArrayBuffer,
+  options: AcDbConvertMetafileOptions,
+  format: 'png' | 'jpeg' | 'webp' = 'png'
+): Promise<Uint8Array | undefined> {
+  try {
+    const convertMetafile = await acdbLoadConvertMetafile()
+    if (!convertMetafile) {
+      return undefined
+    }
+    const image = await convertMetafile(buffer, {
+      format,
+      ...options
+    })
+    return image?.data?.length ? image.data : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function pngBytesToDataUrl(pngBytes: Uint8Array): string | undefined {
+  try {
+    if (typeof Buffer !== 'undefined') {
+      return `data:image/png;base64,${Buffer.from(pngBytes).toString('base64')}`
+    }
+    let binary = ''
+    for (let i = 0; i < pngBytes.length; i++) {
+      binary += String.fromCharCode(pngBytes[i]!)
+    }
+    return `data:image/png;base64,${btoa(binary)}`
+  } catch {
+    return undefined
+  }
+}
+
+function bytesToBlob(bytes: Uint8Array, type: string): Blob {
+  const copy = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(copy).set(bytes)
+  return new Blob([copy], { type })
 }
 
 function dataUrlToPngBlob(dataUrl: string): Blob | undefined {

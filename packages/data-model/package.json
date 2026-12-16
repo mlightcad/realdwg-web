@@ -52,5 +52,13 @@
     "@mlightcad/graphic-interface": "workspace:^",
     "emf-converter": "^5.0.14",
     "uid": "^2.0.2"
+  },
+  "peerDependencies": {
+    "@napi-rs/canvas": "^1.0.10"
+  },
+  "peerDependenciesMeta": {
+    "@napi-rs/canvas": {
+      "optional": true
+    }
   }
 }
