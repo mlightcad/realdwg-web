@@ -40,7 +40,11 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         // Dynamic `import('emf-converter/lite')` stays a runtime load so hosts
         // without OLE frames never download the converter with data-model.
-        external: isEmfConverterId,
+        // Full `emf-converter` is Node-only via createRequire (no import()) so
+        // browser bundlers cannot emit an ~800KB full-converter chunk.
+        // Optional host-canvas helpers may dynamically load `node:*` at runtime.
+        external: (id: string) =>
+          isEmfConverterId(id) || id.startsWith('node:'),
         output: {
           inlineDynamicImports: true,
           compact: true
