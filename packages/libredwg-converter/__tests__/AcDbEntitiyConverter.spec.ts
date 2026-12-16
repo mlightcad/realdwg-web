@@ -131,6 +131,22 @@ describe('libredwg AcDbEntityConverter', () => {
     expect(surface.vIsolineDensity).toBe(8)
   })
 
+  it('defaults missing SURFACE isoline densities to SURFU/SURFV (6)', () => {
+    acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+    const surface = new AcDbEntityConverter().convert({
+      type: 'SURFACE',
+      handle: 'SURFACE2',
+      layer: '0',
+      version: 2,
+      sabBytes: new Uint8Array([0x41])
+    } as never)
+
+    expect(surface).toBeInstanceOf(AcDbSurface)
+    if (!(surface instanceof AcDbSurface)) throw new Error('Expected SURFACE')
+    expect(surface.uIsolineDensity).toBe(6)
+    expect(surface.vIsolineDensity).toBe(6)
+  })
+
   it('reports an incompatible parser for REGION payload pointers', () => {
     expect(() =>
       new AcDbEntityConverter().convert({
