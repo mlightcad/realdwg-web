@@ -1,5 +1,13 @@
 # @mlightcad/libredwg-converter
 
+## 3.16.25
+
+### Patch Changes
+
+- feat: draws AutoCAD-style U/V isolines on planar surfaces and Coons isolines on non-planar surfaces so mesh faces show clearer surface parameterization. Also honors legacy $DWGCODEPAGE when UTF-8 decoding embeds U+FFFD, matching AutoCAD on mangled pre-2007 DXF exports that remain valid UTF-8 after replacement decode
+- Updated dependencies
+  - @mlightcad/data-model@1.16.25
+
 ## 3.16.24
 
 ### Patch Changes
