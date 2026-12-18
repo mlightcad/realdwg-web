@@ -616,6 +616,8 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     }
     // Use batch append to improve performance
     blockTableRecord.appendEntity(dbEntities)
+    // Safety net: libredwg-web ≥ 0.9.13 assigns per-layout viewportId 1..N;
+    // keep restore for older WASM builds and mis-assigned overall IDs.
     acdbRestorePaperSpaceOverallViewportIds(blockTableRecord)
   }
 
