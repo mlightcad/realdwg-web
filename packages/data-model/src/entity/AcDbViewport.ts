@@ -41,10 +41,12 @@ import { acdbIntersectPrimitivesFromPointPath } from './AcDbIntersectHelpers.js'
  *
  * Key characteristics:
  * - Viewports exist primarily in paper space layouts
- * - Runtime CVPORT (`number`) is not a reliable default-viewport signal
+ * - AutoCAD's overall / system paper viewport has ID `1` (DXF group 69);
+ *   floating viewports are `2+`. Converters should restore that when parsers
+ *   reassign IDs. See {@link acdbIsDefaultPaperSpaceViewport}.
  * - Viewports can be active or inactive
  * - The viewport entity itself is drawn as a rectangular border in paper space
- *   (except AutoCAD's internal default paper-space viewport)
+ *   (except AutoCAD's internal overall paper-space viewport)
  *
  * @example
  * ```typescript
@@ -144,10 +146,13 @@ export class AcDbViewport extends AcDbEntity {
    * is returned.
    *
    * Important notes:
-   * - This value is not saved with the drawing, and changes each time the drawing is opened
-   * - Converters may leave it at `0`/`1`/`-1`; LibreDWG may reassign it by handle order
-   * - Do **not** use this to detect AutoCAD's internal default paper-space viewport —
-   *   use {@link acdbIsDefaultPaperSpaceViewport} instead
+   * - Runtime CVPORT can change while editing; DXF still writes group 69, and the
+   *   overall / system paper viewport is always ID `1` when the file is correct
+   * - LibreDWG may reassign IDs globally by handle order; libredwg-converter
+   *   restores per-layout ID `1` for the overall viewport
+   * - Prefer {@link acdbIsDefaultPaperSpaceViewport} (`number === 1`, or
+   *   looks-at-itself / broken-origin fallbacks when IDs were lost) rather than
+   *   inventing geometric near-1:1 heuristics AutoCAD does not use
    * - Inactive viewports traditionally return -1
    *
    * @returns The viewport ID number
@@ -920,12 +925,10 @@ export class AcDbViewport extends AcDbEntity {
    * - The viewport entity is not in model space (i.e., it's in paper space)
    * - The viewport is not AutoCAD's internal default paper-space viewport
    *
-   * In paper space layouts, there is always a system-defined "default" viewport that exists as
-   * the bottom-most item. This viewport doesn't show any entities and is mainly for internal
-   * AutoCAD purposes. Runtime `number` (CVPORT) is **not** used here: it is not stored in
-   * modern DWG files, converters may leave it at `0`/`1` for real viewports, and LibreDWG
-   * reassigns it by handle order. Structural fingerprints
-   * ({@link acdbIsDefaultPaperSpaceViewport}) identify the default instead.
+   * In paper space layouts, there is always a system-defined overall viewport. It does not
+   * show model entities and is mainly for internal AutoCAD purposes. AutoCAD identifies it
+   * as viewport ID `1` (DXF group 69); {@link acdbIsDefaultPaperSpaceViewport} follows that
+   * rule (with looks-at-itself / broken-origin fallbacks when IDs were lost).
    *
    * @param renderer - The renderer to use for drawing the viewport
    * @returns A render group containing the viewport border lines, or undefined if not drawn

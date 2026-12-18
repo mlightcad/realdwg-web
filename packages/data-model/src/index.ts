@@ -510,6 +510,7 @@ export {
   acdbGetViewportAnnotationScale,
   acdbIsAnnotativeObject,
   acdbIsDefaultPaperSpaceViewport,
+  acdbRestorePaperSpaceOverallViewportIds,
   acdbMatchAnnotationScaleContext,
   acdbResolveAnnotationScaleDrawInfo,
   acdbSetAnnotative

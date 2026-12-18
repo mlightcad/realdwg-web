@@ -1,6 +1,20 @@
 import { acdbIsDefaultPaperSpaceViewport } from '../src/misc/acdbIsDefaultPaperSpaceViewport'
 
 describe('acdbIsDefaultPaperSpaceViewport', () => {
+  it('detects AutoCAD overall viewport by number === 1', () => {
+    expect(
+      acdbIsDefaultPaperSpaceViewport({
+        number: 1,
+        centerPoint: { x: 212.94625000000005, y: 150.46771666666663 },
+        viewCenter: { x: 196.9315564634066, y: 173.4165135464331 },
+        width: 831.7100360642607,
+        height: 413.0260723312315,
+        viewHeight: 268.5587661106557,
+        viewTarget: { x: 0, y: 0 }
+      })
+    ).toBe(true)
+  })
+
   it('detects the template default that looks at itself', () => {
     expect(
       acdbIsDefaultPaperSpaceViewport({
@@ -51,9 +65,10 @@ describe('acdbIsDefaultPaperSpaceViewport', () => {
     ).toBe(false)
   })
 
-  it('detects the panned paper default from 问题二 layout 布局', () => {
+  it('detects a panned paper default via AutoCAD number === 1 (问题二)', () => {
     expect(
       acdbIsDefaultPaperSpaceViewport({
+        number: 1,
         centerPoint: { x: 1679.0713435568243, y: 137.0428962326539 },
         viewCenter: { x: 2060.5196682653436, y: -247.3330288825672 },
         width: 3606.8621987716556,
@@ -64,22 +79,10 @@ describe('acdbIsDefaultPaperSpaceViewport', () => {
     ).toBe(true)
   })
 
-  it('detects a panned/zoomed paper default (WJL-540 A3)', () => {
-    expect(
-      acdbIsDefaultPaperSpaceViewport({
-        centerPoint: { x: 212.94625000000005, y: 150.46771666666663 },
-        viewCenter: { x: 196.9315564634066, y: 173.4165135464331 },
-        width: 831.7100360642607,
-        height: 413.0260723312315,
-        viewHeight: 268.5587661106557,
-        viewTarget: { x: 0, y: 0 }
-      })
-    ).toBe(true)
-  })
-
   it('rejects the real model viewport from 问题二 (handle 19787)', () => {
     expect(
       acdbIsDefaultPaperSpaceViewport({
+        number: 2,
         centerPoint: { x: 1558.7394497890868, y: 93.48507437709213 },
         viewCenter: { x: 339754.98695536767, y: 2025093.080585795 },
         width: 854.1590439310542,
@@ -93,6 +96,7 @@ describe('acdbIsDefaultPaperSpaceViewport', () => {
   it('does not flag the real A3 content viewport next to a panned default', () => {
     expect(
       acdbIsDefaultPaperSpaceViewport({
+        number: 2,
         centerPoint: { x: 217.86285003986046, y: 150.35178346297505 },
         viewCenter: { x: 1976.105445626634, y: 1438.3653768818137 },
         width: 389.99999998199996,
@@ -106,6 +110,7 @@ describe('acdbIsDefaultPaperSpaceViewport', () => {
   it('does not flag a near-paper 1:1 model viewport with a non-zero viewTarget', () => {
     expect(
       acdbIsDefaultPaperSpaceViewport({
+        number: 3,
         centerPoint: { x: 210, y: 148.5 },
         viewCenter: { x: 200, y: 140 },
         width: 100,
@@ -118,14 +123,49 @@ describe('acdbIsDefaultPaperSpaceViewport', () => {
 
   it('does not flag a 1:1 model viewport whose viewCenter sits inside the paper box', () => {
     // r14-frozen.dwg Layout1 content VP: scale ≈ 1, dxRel ≈ 0.37, zero
-    // viewTarget. A flat rel=0.5 window would false-positive this.
+    // viewTarget. Geometric "panned paper" windows used to false-positive this.
     expect(
       acdbIsDefaultPaperSpaceViewport({
+        number: 2,
         centerPoint: { x: 309.8568253166882, y: 394.2349621658069 },
         viewCenter: { x: 525.1933388468883, y: 461.62612097011186 },
         width: 577,
         height: 400,
         viewHeight: 400.00000081997104,
+        viewTarget: { x: 0, y: 0 }
+      })
+    ).toBe(false)
+  })
+
+  it('does not flag a near-1:1 letter-size model viewport (lineweights.dwg)', () => {
+    // Layout "Letter Size" content VP 10B: scale ≈ 1.04, viewCenter almost on
+    // the paper rectangle, zero viewTarget. Must remain a real floating VP so
+    // model geometry (C5) shows through — AutoCAD uses ID ≠ 1, not a 1:1
+    // geometric heuristic.
+    expect(
+      acdbIsDefaultPaperSpaceViewport({
+        number: 4,
+        centerPoint: { x: 4, y: 5.071567647405676 },
+        viewCenter: { x: 3.8987991665557753, y: 5.287095144542022 },
+        width: 7.5,
+        height: 10,
+        viewHeight: 10.389346938437676,
+        viewTarget: { x: 0, y: 0 }
+      })
+    ).toBe(false)
+  })
+
+  it('does not treat panned geometry alone as overall when number is not 1', () => {
+    // Same geometry as WJL-540 A3 overall, but without AutoCAD ID 1 — must not
+    // invent a near-1:1 / relative-window fingerprint AutoCAD does not use.
+    expect(
+      acdbIsDefaultPaperSpaceViewport({
+        number: 3,
+        centerPoint: { x: 212.94625000000005, y: 150.46771666666663 },
+        viewCenter: { x: 196.9315564634066, y: 173.4165135464331 },
+        width: 831.7100360642607,
+        height: 413.0260723312315,
+        viewHeight: 268.5587661106557,
         viewTarget: { x: 0, y: 0 }
       })
     ).toBe(false)

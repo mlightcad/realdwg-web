@@ -34,6 +34,7 @@ export {
 } from './AcDbAnnotationScale.js'
 export { acdbIsDefaultPaperSpaceViewport } from './acdbIsDefaultPaperSpaceViewport.js'
 export type { AcDbDefaultPaperSpaceViewportLike } from './acdbIsDefaultPaperSpaceViewport.js'
+export { acdbRestorePaperSpaceOverallViewportIds } from './acdbRestorePaperSpaceOverallViewportIds.js'
 export type {
   AcDbAnnotationScaleContext,
   AcDbAnnotationScaleDrawInfo

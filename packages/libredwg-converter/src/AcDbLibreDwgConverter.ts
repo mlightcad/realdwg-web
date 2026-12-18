@@ -39,6 +39,7 @@ import {
   AcDbPlotType,
   AcDbRasterImageDef,
   acdbReadLayerFilterTree,
+  acdbRestorePaperSpaceOverallViewportIds,
   AcDbSymbolTableRecord,
   AcDbTextStyleTableRecord,
   AcDbTextStyleTableRecordAttrs,
@@ -83,6 +84,7 @@ import {
   type LibreDwgScaleObject,
   type LibreDwgTextObjectContextDataObject
 } from './AcDbObjectConverter.js'
+import { acdbLineWeightFromDwgIndex } from './normalizeLibreDwgLineWeights.js'
 
 const MODEL_SPACE = '*MODEL_SPACE'
 
@@ -614,6 +616,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     }
     // Use batch append to improve performance
     blockTableRecord.appendEntity(dbEntities)
+    acdbRestorePaperSpaceOverallViewportIds(blockTableRecord)
   }
 
   /**
@@ -730,6 +733,30 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     db.insunits = header.INSUNITS ?? 1
     db.pdmode = header.PDMODE ?? 0
     db.pdsize = header.PDSIZE ?? 0.0
+    // Match DXF $LWDISPLAY: 0 = hide lineweights, nonzero = show (default off).
+    if (header.LWDISPLAY != null) {
+      db.lwdisplay = header.LWDISPLAY !== 0
+    }
+    // Match DXF $PSLTSCALE / $ORTHOMODE (LibreDWG exposes both as numbers).
+    if (header.PSLTSCALE != null) {
+      db.psltscale = header.PSLTSCALE !== 0
+    }
+    if (header.ORTHOMODE != null) {
+      db.orthomode = header.ORTHOMODE !== 0 ? 1 : 0
+    }
+    // CELWEIGHT is a DWG 5-bit index (29 ByLayer / 30 ByBlock / 31 Default).
+    // LibreDWG's convert() sometimes leaves it unset even when FLAGS packed it.
+    if (header.CELWEIGHT != null) {
+      db.celweight = acdbLineWeightFromDwgIndex(header.CELWEIGHT)
+    }
+    if (header.CLAYER != null) {
+      const clayer = this.normalizeHeaderStringValue(header.CLAYER)
+      if (clayer) db.clayer = clayer
+    }
+    if (header.CMLSCALE != null) db.cmlscale = header.CMLSCALE
+    // DWG convert() may hand CMLSTYLE as a raw handle number; only accept names.
+    const cmlstyle = this.normalizeHeaderStringValue(header.CMLSTYLE)
+    if (cmlstyle) db.cmlstyle = cmlstyle
     const mirrtext = (header as { MIRRTEXT?: number }).MIRRTEXT
     if (mirrtext != null) {
       db.mirrtext = mirrtext

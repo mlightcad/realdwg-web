@@ -12,6 +12,7 @@ import {
   AcDbLayerTableRecord
 } from '../src/database'
 import { AcDbViewport } from '../src/entity'
+import { acdbRestorePaperSpaceOverallViewportIds } from '../src/misc'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 const createDb = () => {
@@ -290,26 +291,40 @@ describe('AcDbViewport', () => {
       expect(renderer.lines).toHaveBeenCalledTimes(4)
     })
 
-    it('draws border for a real viewport even when number is 1', () => {
+    it('after restore, a content viewport that stole ID 1 draws a border', () => {
       // LibreDWG may assign CVPORT=1 to a real viewport when its handle sorts
-      // first; number alone must not suppress the border.
+      // first. Restore reassigns per-layout IDs so number===1 means overall.
       const db = createDb()
       const paperSpace = new AcDbBlockTableRecord()
       paperSpace.name = '*Paper_Space0'
       db.tables.blockTable.add(paperSpace)
 
-      const viewport = new AcDbViewport()
-      viewport.number = 1
-      viewport.centerPoint = new AcGePoint3d(100, 80, 0)
-      viewport.viewCenter = new AcGePoint3d(50000, 60000, 0)
-      viewport.width = 200
-      viewport.height = 150
-      viewport.viewHeight = 3000
-      paperSpace.appendEntity(viewport)
+      const content = new AcDbViewport()
+      content.number = 1
+      content.centerPoint = new AcGePoint3d(100, 80, 0)
+      content.viewCenter = new AcGePoint3d(50000, 60000, 0)
+      content.width = 200
+      content.height = 150
+      content.viewHeight = 3000
+
+      const overall = new AcDbViewport()
+      overall.number = 2
+      overall.centerPoint = new AcGePoint3d(10, 10, 0)
+      overall.viewCenter = new AcGePoint3d(10, 10, 0)
+      overall.width = 100
+      overall.height = 80
+      overall.viewHeight = 80
+
+      paperSpace.appendEntity([content, overall])
+      acdbRestorePaperSpaceOverallViewportIds(paperSpace)
+
+      expect(overall.number).toBe(1)
+      expect(content.number).toBe(2)
 
       const renderer = createRenderer()
-      expect(viewport.subWorldDraw(renderer as never)).toBeDefined()
+      expect(content.subWorldDraw(renderer as never)).toBeDefined()
       expect(renderer.lines).toHaveBeenCalledTimes(4)
+      expect(overall.subWorldDraw(renderer as never)).toBeUndefined()
     })
 
     it('still draws border on a non-plottable layer when called directly', () => {
