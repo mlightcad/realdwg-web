@@ -46,7 +46,9 @@ export function acdbRestorePaperSpaceOverallViewportIds(
     ) {
       return false
     }
+    // Match acdbIsDefaultPaperSpaceViewport: missing target counts as origin.
     const target = vp.viewTarget
+    if (!target) return true
     return Math.abs(target.x) < EPS && Math.abs(target.y) < EPS
   }
 
