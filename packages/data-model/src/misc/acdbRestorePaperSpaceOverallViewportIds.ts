@@ -13,10 +13,12 @@ const EPS = 1e-6
  * {@link acdbIsDefaultPaperSpaceViewport} AutoCAD-aligned without geometric
  * near-1:1 heuristics.
  *
- * Always picks a canonical overall (looks-at-itself, then broken-origin 1:1 at
- * paper origin, then lowest positive ID) and renumbers others to `2..n`.
- * No-op when the block is not paper space, has no viewports, or is already
- * canonical.
+ * Picks a canonical overall in order: looks-at-itself, broken-origin 1:1 at
+ * paper origin, then largest paper rectangle (`width * height`, min positive
+ * ID as tie-break). Min-ID alone is unsafe when a content VP stole ID 1 and
+ * the real overall is panned (`centerPoint !== viewCenter`). Renumbers others
+ * to `2..n`. No-op when the block is not paper space, has no viewports, or is
+ * already canonical for the selected overall.
  */
 export function acdbRestorePaperSpaceOverallViewportIds(
   block: AcDbBlockTableRecord
@@ -55,12 +57,32 @@ export function acdbRestorePaperSpaceOverallViewportIds(
   const positiveNumber = (n: number) =>
     n > 0 ? n : Number.MAX_SAFE_INTEGER
 
+  const paperArea = (vp: AcDbViewport) => {
+    const width = vp.width
+    const height = vp.height
+    if (
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width <= 0 ||
+      height <= 0
+    ) {
+      return 0
+    }
+    return width * height
+  }
+
+  // Prefer sheet-sized overall over a stolen low ID on a floating content VP.
+  const byLargestPaperArea = (best: AcDbViewport, vp: AcDbViewport) => {
+    const areaDiff = paperArea(vp) - paperArea(best)
+    if (areaDiff > EPS) return vp
+    if (areaDiff < -EPS) return best
+    return positiveNumber(vp.number) < positiveNumber(best.number) ? vp : best
+  }
+
   const overall =
     viewports.find(looksAtItself) ??
     viewports.find(isBrokenOriginOverall) ??
-    viewports.reduce((best, vp) =>
-      positiveNumber(vp.number) < positiveNumber(best.number) ? vp : best
-    )
+    viewports.reduce(byLargestPaperArea)
 
   const others = viewports
     .filter(vp => vp !== overall)
