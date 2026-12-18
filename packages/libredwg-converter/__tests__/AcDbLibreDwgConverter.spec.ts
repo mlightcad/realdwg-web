@@ -68,6 +68,57 @@ describe('AcDbLibreDwgConverter', () => {
     expect(missing.tilemode).toBe(1)
   })
 
+  it('maps LWDISPLAY from the DWG header', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    const on = new AcDbDatabase()
+    converter.processHeaderPublic({ header: { LWDISPLAY: 1 } }, on)
+    expect(on.lwdisplay).toBe(true)
+
+    const off = new AcDbDatabase()
+    off.lwdisplay = true
+    converter.processHeaderPublic({ header: { LWDISPLAY: 0 } }, off)
+    expect(off.lwdisplay).toBe(false)
+
+    const missing = new AcDbDatabase()
+    converter.processHeaderPublic({ header: {} }, missing)
+    expect(missing.lwdisplay).toBe(false)
+  })
+
+  it('maps PSLTSCALE, ORTHOMODE, CLAYER, CMLSCALE, and CELWEIGHT from the DWG header', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    const mapped = new AcDbDatabase()
+    converter.processHeaderPublic(
+      {
+        header: {
+          PSLTSCALE: 0,
+          ORTHOMODE: 1,
+          CLAYER: 'Lines',
+          CMLSCALE: 20,
+          CMLSTYLE: 'Standard',
+          CELWEIGHT: 7 // DWG index → 0.25 mm
+        }
+      },
+      mapped
+    )
+    expect(mapped.psltscale).toBe(false)
+    expect(mapped.orthomode).toBe(1)
+    expect(mapped.clayer).toBe('Lines')
+    expect(mapped.cmlscale).toBe(20)
+    expect(mapped.cmlstyle).toBe('Standard')
+    expect(mapped.celweight).toBe(25)
+
+    const handleOnly = new AcDbDatabase()
+    handleOnly.cmlstyle = 'KeepMe'
+    converter.processHeaderPublic(
+      { header: { CMLSTYLE: 8536424 } },
+      handleOnly
+    )
+    // Raw DWG handles are not style names — leave the constructor/default alone.
+    expect(handleOnly.cmlstyle).toBe('KeepMe')
+  })
+
   it('maps NORTHDIRECTION from the DWG header', () => {
     const converter = new TestLibreDwgConverter({ useWorker: false })
 

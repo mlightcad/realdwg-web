@@ -1695,6 +1695,18 @@ export class AcDbEntityConverter {
     dbViewport.width = viewport.width
     dbViewport.viewCenter.copy(viewport.displayCenter)
     dbViewport.viewHeight = viewport.viewHeight
+    if (viewport.status != null) {
+      dbViewport.status = viewport.status
+    }
+    if (viewport.statusBitFlags != null) {
+      dbViewport.statusBitFlags = viewport.statusBitFlags
+    }
+    if (viewport.frozenLayerIds?.length) {
+      dbViewport.frozenLayerIds = viewport.frozenLayerIds.map(id => String(id))
+    }
+    if (viewport.clippingBoundaryId) {
+      dbViewport.clippingBoundaryId = String(viewport.clippingBoundaryId)
+    }
     if (viewport.targetPoint) {
       dbViewport.viewTarget.copy(viewport.targetPoint)
     }
