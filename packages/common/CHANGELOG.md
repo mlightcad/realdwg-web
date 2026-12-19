@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.16.28
+
+### Patch Changes
+
+- fix: upgrades libredwg-web to 0.9.15 so DWG conversion honors R2000+ entity linetype flags. ByBlock and Continuous overrides are no longer reported as an empty linetype, which consumers treated as ByLayer, matching AutoCAD when those drawings omit the LTYPE handle
+
 ## 1.16.27
 
 ### Patch Changes
