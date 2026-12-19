@@ -1,5 +1,14 @@
 # @mlightcad/realdwg-web-example
 
+## 0.16.27
+
+### Patch Changes
+
+- fix: restores AutoCAD paper-space overall viewport ID 1 after LibreDWG conversion, which often reassigns VIEWPORT IDs by handle order so a layout's system viewport lands on 3+ or a content viewport steals ID 1. Canonical overall viewports are renumbered to ID 1 and floating ones to 2..n, keeping default paper-space viewport detection AutoCAD-aligned without fragile geometric heuristics
+- Updated dependencies
+  - @mlightcad/data-model@1.16.27
+  - @mlightcad/libredwg-converter@3.16.27
+
 ## 0.16.26
 
 ### Patch Changes
