@@ -5,6 +5,7 @@ import {
   AcGePoint3d,
   AcGeVector3d
 } from '@mlightcad/geometry-engine'
+import { AcGiLineWeight } from '@mlightcad/graphic-interface'
 
 import {
   AcDbCloneDependencies,
@@ -370,10 +371,21 @@ describe('AcDbViewport', () => {
   })
 
   describe('subWorldDraw', () => {
-    const createRenderer = () => ({
-      lines: jest.fn((points: AcGePoint3d[]) => ({ points })),
-      group: jest.fn((children: unknown[]) => ({ children }))
-    })
+    const createRenderer = () => {
+      const renderer = {
+        lines: jest.fn((points: AcGePoint3d[]) => ({ points })),
+        group: jest.fn((children: unknown[]) => ({ children })),
+        subEntityTraits: {
+          lineWeight: AcGiLineWeight.ByLayer as AcGiLineWeight
+        },
+        lineWeightsAtLines: [] as AcGiLineWeight[]
+      }
+      renderer.lines.mockImplementation((points: AcGePoint3d[]) => {
+        renderer.lineWeightsAtLines.push(renderer.subEntityTraits.lineWeight)
+        return { points }
+      })
+      return renderer
+    }
 
     const appendPaperSpaceViewport = (
       db: AcDbDatabase,
@@ -415,11 +427,23 @@ describe('AcDbViewport', () => {
       paperSpace.appendEntity(viewport)
 
       const renderer = createRenderer()
+      // Entity/layer may carry a fat weight; AutoCAD still draws a hairline frame.
+      viewport.lineWeight = AcGiLineWeight.LineWeight100
+      renderer.subEntityTraits.lineWeight = viewport.lineWeight
 
       const drawn = viewport.subWorldDraw(renderer as never)
       expect(renderer.lines).toHaveBeenCalledTimes(4)
       expect(renderer.group).toHaveBeenCalledTimes(1)
       expect(drawn).toBeDefined()
+      expect(renderer.lineWeightsAtLines).toEqual([
+        AcGiLineWeight.LineWeight000,
+        AcGiLineWeight.LineWeight000,
+        AcGiLineWeight.LineWeight000,
+        AcGiLineWeight.LineWeight000
+      ])
+      expect(renderer.subEntityTraits.lineWeight).toBe(
+        AcGiLineWeight.LineWeight000
+      )
 
       const firstEdge = renderer.lines.mock.calls[0][0] as AcGePoint3d[]
       expect(firstEdge[0]).toMatchObject({ x: 6, y: 17, z: 0 })
@@ -594,6 +618,42 @@ describe('AcDbViewport', () => {
 
       expect(viewport.worldDraw(renderer as never)).toBeUndefined()
       expect(subWorldDraw).not.toHaveBeenCalled()
+    })
+
+    it('forces a hairline border even when worldDraw applies a fat weight', () => {
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 2
+      viewport.centerPoint = new AcGePoint3d(10, 20, 0)
+      viewport.width = 8
+      viewport.height = 6
+      viewport.lineWeight = AcGiLineWeight.LineWeight100
+      paperSpace.appendEntity(viewport)
+
+      const lineWeightsAtLines: AcGiLineWeight[] = []
+      const renderer = {
+        context: { database: undefined as unknown },
+        subEntityTraits: {
+          lineWeight: AcGiLineWeight.ByLayer as AcGiLineWeight
+        },
+        lines: jest.fn((points: AcGePoint3d[]) => {
+          lineWeightsAtLines.push(renderer.subEntityTraits.lineWeight)
+          return { points }
+        }),
+        group: jest.fn((children: unknown[]) => ({ children }))
+      }
+
+      expect(viewport.worldDraw(renderer as never)).toBeDefined()
+      expect(lineWeightsAtLines).toEqual([
+        AcGiLineWeight.LineWeight000,
+        AcGiLineWeight.LineWeight000,
+        AcGiLineWeight.LineWeight000,
+        AcGiLineWeight.LineWeight000
+      ])
     })
   })
 
