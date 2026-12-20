@@ -18,6 +18,7 @@ import { AcDbMText } from '../entity/AcDbMText.js'
 import { AcDbOle2Frame } from '../entity/AcDbOle2Frame.js'
 import { AcDbOleFrame } from '../entity/AcDbOleFrame.js'
 import { AcDbPoint } from '../entity/AcDbPoint.js'
+import { AcDbPointCloud } from '../entity/AcDbPointCloud.js'
 import { AcDbPolyline } from '../entity/AcDbPolyline.js'
 import { AcDbProxyEntity } from '../entity/AcDbProxyEntity.js'
 import { AcDbRasterImage } from '../entity/AcDbRasterImage.js'
@@ -100,6 +101,9 @@ export function acdbCreateEntityForDxfIn(typeName: string): AcDbEntity | null {
       return new AcDbViewport()
     case 'IMAGE':
       return new AcDbRasterImage()
+    case 'POINTCLOUD':
+    case 'ACDBPOINTCLOUD':
+      return new AcDbPointCloud()
     case 'WIPEOUT':
       return new AcDbWipeout()
     case 'ACAD_PROXY_ENTITY':

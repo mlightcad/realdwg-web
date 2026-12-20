@@ -47,6 +47,7 @@ import {
   AcDbOleTileMode,
   AcDbOrdinateDimension,
   AcDbPoint,
+  AcDbPointCloud,
   AcDbPoly2dType,
   AcDbPoly3dType,
   AcDbPolyFaceMesh,
@@ -121,6 +122,7 @@ import type {
   DwgOle2FrameEntity,
   DwgOleFrameEntity,
   DwgOrdinateDimensionEntity,
+  DwgPointCloudEntity,
   DwgPointEntity,
   DwgPolyline2dEntity,
   DwgPolyline3dEntity,
@@ -303,6 +305,8 @@ export class AcDbEntityConverter {
       return this.convertHatch(entity as DwgHatchEntity)
     } else if (entity.type == 'IMAGE') {
       return this.convertImage(entity as DwgImageEntity)
+    } else if (entity.type == 'POINTCLOUD') {
+      return this.convertPointCloud(entity as DwgPointCloudEntity)
     } else if (entity.type == 'LEADER') {
       return this.convertLeader(entity as DwgLeaderEntity)
     } else if (entity.type == 'LINE') {
@@ -1646,6 +1650,44 @@ export class AcDbEntityConverter {
     const dbImage = new AcDbRasterImage()
     this.processImage(image, dbImage)
     return dbImage
+  }
+
+  private convertPointCloud(entity: DwgPointCloudEntity) {
+    const cloud = new AcDbPointCloud()
+    if (entity.classVersion != null) {
+      cloud.classVersion = entity.classVersion
+    }
+    if (entity.origin) {
+      cloud.origin.copy(entity.origin)
+    }
+    cloud.savedFilename = entity.savedFilename ?? ''
+    if (entity.extentsMin) {
+      cloud.extentsMin.copy(entity.extentsMin)
+    }
+    if (entity.extentsMax) {
+      cloud.extentsMax.copy(entity.extentsMax)
+    }
+    if (entity.ucsOrigin) {
+      cloud.ucsOrigin.copy(entity.ucsOrigin)
+    } else if (entity.origin) {
+      cloud.ucsOrigin.copy(entity.origin)
+    }
+    if (entity.ucsXDirection) {
+      cloud.ucsXDirection.copy(entity.ucsXDirection)
+    }
+    if (entity.ucsYDirection) {
+      cloud.ucsYDirection.copy(entity.ucsYDirection)
+    }
+    if (entity.ucsZDirection) {
+      cloud.ucsZDirection.copy(entity.ucsZDirection)
+    }
+    if (entity.pointCloudDefHandle) {
+      cloud.pointCloudDefId = entity.pointCloudDefHandle
+    }
+    if (entity.pointCount != null) {
+      cloud.pointCount = Number(entity.pointCount)
+    }
+    return cloud
   }
 
   private convertWipeout(wipeout: DwgWipeoutEntity) {
