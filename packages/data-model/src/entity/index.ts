@@ -178,6 +178,7 @@ export { AcDbPolyline, acdbOffsetVertexPathAsPolyline } from './AcDbPolyline.js'
 export { AcDbProxyEntity } from './AcDbProxyEntity.js'
 export { AcDbUnknownEntity } from './AcDbUnknownEntity.js'
 export { AcDbPoint } from './AcDbPoint.js'
+export { AcDbPointCloud } from './AcDbPointCloud.js'
 export {
   AcDbRasterImage,
   AcDbRasterImageClipBoundaryType,

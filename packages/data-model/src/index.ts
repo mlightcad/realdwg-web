@@ -246,6 +246,7 @@ export {
   AcDbOleTileMode,
   AcDbOrdinateDimension,
   AcDbPoint,
+  AcDbPointCloud,
   AcDbPoly2dType,
   AcDbPoly3dType,
   AcDbPolyFaceMesh,
