@@ -1,5 +1,15 @@
 # @mlightcad/data-model
 
+## 1.16.29
+
+### Patch Changes
+
+- feat: honors VPCLIP so paper-space viewports clip model content to circles, ellipses, closed polylines, and closed splines instead of a rectangular window. Clipped viewports skip the default rectangular border and pass the tessellated clip polygon to renderers, while MVIEW Off still hides model content without dropping the paper-space frame
+- Updated dependencies
+  - @mlightcad/common@1.16.29
+  - @mlightcad/geometry-engine@3.16.29
+  - @mlightcad/graphic-interface@3.16.29
+
 ## 1.16.28
 
 ### Patch Changes
