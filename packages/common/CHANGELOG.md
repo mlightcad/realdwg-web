@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.16.30
+
+### Patch Changes
+
+- feat: shows a fallback frame for unloaded point cloud scans so placeholders stay visible before scan data arrives, and draws rectangular viewport borders as hairlines so paper-space frames remain thin and readable at any zoom
+
 ## 1.16.29
 
 ### Patch Changes
