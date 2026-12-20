@@ -275,8 +275,10 @@ export class AcDbPointCloud extends AcDbEntity {
     const hasExtents =
       Number.isFinite(min.x) &&
       Number.isFinite(min.y) &&
+      Number.isFinite(min.z) &&
       Number.isFinite(max.x) &&
       Number.isFinite(max.y) &&
+      Number.isFinite(max.z) &&
       (min.x !== max.x || min.y !== max.y || min.z !== max.z)
 
     if (!hasExtents) {

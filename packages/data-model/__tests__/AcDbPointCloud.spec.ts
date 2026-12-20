@@ -21,6 +21,19 @@ function valuesByCode(
 }
 
 describe('AcDbPointCloud', () => {
+  it('returns no boundary when Z extents are non-finite', () => {
+    const cloud = new AcDbPointCloud()
+    cloud.extentsMin = new AcGePoint3d(0, 0, 0)
+    cloud.extentsMax = new AcGePoint3d(10, 10, 5)
+    // Mutate z directly: AcGePoint3d.copy uses `z || 0`, which drops NaN.
+    cloud.extentsMin.z = Number.NaN
+    expect(cloud.boundaryPath()).toEqual([])
+
+    cloud.extentsMin.z = 0
+    cloud.extentsMax.z = Number.POSITIVE_INFINITY
+    expect(cloud.boundaryPath()).toEqual([])
+  })
+
   it('builds a UCS-aligned frame from extents', () => {
     const cloud = new AcDbPointCloud()
     cloud.ucsOrigin = new AcGePoint3d(34.937, 25.331, -1)
