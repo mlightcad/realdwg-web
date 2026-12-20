@@ -20,13 +20,13 @@ import type {
 import { AcDbObjectId } from '../base/AcDbObject.js'
 import { DEFAULT_TEXT_STYLE } from '../misc/AcDbConstants.js'
 import { acdbDrawImageFrame } from '../misc/acdbDrawImageFrame.js'
+import { AcDbEntity } from './AcDbEntity.js'
+import { AcDbEntityProperties } from './AcDbEntityProperties.js'
+import { acdbPoint3dProperties } from './AcDbEntityPropertyHelpers.js'
 import {
   acdbEscapePlainTextForMText,
   acdbEstimatePlainTextWidth
 } from './AcDbTextExtentsHelpers.js'
-import { AcDbEntity } from './AcDbEntity.js'
-import { AcDbEntityProperties } from './AcDbEntityProperties.js'
-import { acdbPoint3dProperties } from './AcDbEntityPropertyHelpers.js'
 
 /**
  * Legacy AutoCAD point cloud entity (`POINTCLOUD` / `AcDbPointCloud`).
