@@ -10,6 +10,7 @@ import {
 } from '@mlightcad/geometry-engine'
 import {
   AcGiEntity,
+  AcGiLineWeight,
   AcGiRenderer,
   AcGiViewport
 } from '@mlightcad/graphic-interface'
@@ -1045,6 +1046,11 @@ export class AcDbViewport extends AcDbEntity {
       this.ownerId != this.database.tables.blockTable.modelSpace.objectId &&
       this.shouldDrawRectangularBorder()
     ) {
+      // AutoCAD ignores object / layer lineweights on standard rectangular
+      // viewport borders (LWDISPLAY and plot). Only VPCLIP clip entities
+      // honour lineweight. Force a device hairline so paper-space absolute
+      // millimetre display does not thicken the frame.
+      renderer.subEntityTraits.lineWeight = AcGiLineWeight.LineWeight000
       const viewport = this.toGiViewport()
       const group = renderer.group(this.createViewportRect(viewport, renderer))
       return group
