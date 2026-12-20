@@ -3,6 +3,7 @@ import {
   AcGeIntersectPrimitive,
   AcGeMathUtil,
   AcGeMatrix3d,
+  AcGePoint2dLike,
   AcGePoint3d,
   AcGeVector3d,
   AcGeVector3dLike
@@ -19,7 +20,9 @@ import type {
   AcDbIdMapping
 } from '../base/AcDbIdMapping.js'
 import { acdbGetViewportAnnotationScale } from '../misc/AcDbAnnotationScale.js'
+import { acdbDrawCircleSides } from '../misc/AcDbDrawTessellate.js'
 import { acdbIsDefaultPaperSpaceViewport } from '../misc/acdbIsDefaultPaperSpaceViewport.js'
+import { AcDbCurve } from './AcDbCurve.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 import {
@@ -31,6 +34,12 @@ import {
   acdbMoveStretchPointsViaGrips
 } from './AcDbGripHelpers.js'
 import { acdbIntersectPrimitivesFromPointPath } from './AcDbIntersectHelpers.js'
+
+/** DXF / LibreDWG status bit: viewport uses a non-rectangular clip. */
+const VIEWPORT_NON_RECTANGULAR_CLIPPING = 65536
+/** DXF / LibreDWG status bit: viewport is turned off (`MVIEW Off`). */
+const VIEWPORT_OFF = 131072
+const MIN_CLIP_POINTS = 3
 
 /**
  * Represents a viewport entity in AutoCAD drawings.
@@ -46,7 +55,8 @@ import { acdbIntersectPrimitivesFromPointPath } from './AcDbIntersectHelpers.js'
  *   reassign IDs. See {@link acdbIsDefaultPaperSpaceViewport}.
  * - Viewports can be active or inactive
  * - The viewport entity itself is drawn as a rectangular border in paper space
- *   (except AutoCAD's internal overall paper-space viewport)
+ *   (except AutoCAD's internal overall paper-space viewport). After VPCLIP the
+ *   rectangular border is omitted and the clip entity becomes the frame.
  *
  * @example
  * ```typescript
@@ -580,6 +590,94 @@ export class AcDbViewport extends AcDbEntity {
   }
 
   /**
+   * Returns `true` when the viewport is on.
+   *
+   * ObjectARX: `AcDbViewport::isOn()`. Off viewports (`MVIEW Off`,
+   * status bit 131072) keep their paper-space border; model content is
+   * hidden.
+   */
+  isOn(): boolean {
+    return (this.statusBitFlags & VIEWPORT_OFF) === 0
+  }
+
+  /**
+   * Returns `true` when non-rectangular clipping is enabled.
+   *
+   * ObjectARX: `AcDbViewport::isNonRectClipOn()`. This reads status bit
+   * 65536. Display code still falls back to the rectangular border when
+   * {@link resolveClipBoundary} cannot tessellate the clip entity.
+   */
+  isNonRectClipOn(): boolean {
+    return (this.statusBitFlags & VIEWPORT_NON_RECTANGULAR_CLIPPING) !== 0
+  }
+
+  /**
+   * Resolves the paper-space clip polygon for a VPCLIP viewport.
+   *
+   * Returns `undefined` when non-rectangular clipping is off, the clip id is
+   * missing, or the boundary cannot be tessellated into a closed polygon.
+   * Circles, ellipses, closed polylines and closed splines are sampled with
+   * the database circle-side count. Polyline vertex parameters are kept so
+   * clip corners stay on the polygon.
+   */
+  resolveClipBoundary(): AcGePoint2dLike[] | undefined {
+    if (!this.isNonRectClipOn()) {
+      return undefined
+    }
+    const clipId = this.clippingBoundaryId
+    if (!clipId) {
+      return undefined
+    }
+    const entity = this.database.getObjectById(clipId)
+    if (!(entity instanceof AcDbCurve) || !entity.closed) {
+      return undefined
+    }
+    const points = tessellateClosedCurve(
+      entity,
+      acdbDrawCircleSides(this.database)
+    )
+    return points.length >= MIN_CLIP_POINTS ? points : undefined
+  }
+
+  /**
+   * Returns `true` when this viewport entity should emit a rectangular
+   * paper-space border.
+   *
+   * Overall / system viewports and successfully clipped viewports do not
+   * draw that rectangle. Layer visibility, `MVIEW Off`, and
+   * `PlotViewportBorders` are applied by display and plot consumers.
+   */
+  shouldDrawRectangularBorder(): boolean {
+    if (acdbIsDefaultPaperSpaceViewport(this)) {
+      return false
+    }
+    return this.resolveClipBoundary() == null
+  }
+
+  /**
+   * Returns `true` when `point` lies inside the resolved VPCLIP polygon.
+   *
+   * Rectangular viewports have no clip polygon, so this returns `false`.
+   */
+  containsClipPoint(point: AcGePoint2dLike): boolean {
+    const polygon = this.resolveClipBoundary()
+    return polygon != null && pointInPolygon(point, polygon)
+  }
+
+  /**
+   * Shortest distance from a paper-space point to the resolved VPCLIP
+   * polygon edges.
+   *
+   * Returns `Infinity` when the viewport has no resolved clip polygon.
+   */
+  distanceToClipBoundary(point: AcGePoint2dLike): number {
+    const polygon = this.resolveClipBoundary()
+    return polygon
+      ? distanceToPolygon(point, polygon)
+      : Number.POSITIVE_INFINITY
+  }
+
+  /**
    * Returns the full property definition for this viewport entity.
    */
   get properties(): AcDbEntityProperties {
@@ -807,6 +905,14 @@ export class AcDbViewport extends AcDbEntity {
 
   /** @inheritdoc */
   override subGetIntersectCurves(): AcGeIntersectPrimitive[] {
+    const clip = this.resolveClipBoundary()
+    if (clip) {
+      const z = this._centerPoint.z
+      return acdbIntersectPrimitivesFromPointPath(
+        clip.map(point => new AcGePoint3d(point.x, point.y, z)),
+        true
+      )
+    }
     const halfWidth = this._width / 2
     const halfHeight = this._height / 2
     const z = this._centerPoint.z
@@ -924,6 +1030,7 @@ export class AcDbViewport extends AcDbEntity {
    * The viewport is drawn as a rectangular border when the following conditions are met:
    * - The viewport entity is not in model space (i.e., it's in paper space)
    * - The viewport is not AutoCAD's internal default paper-space viewport
+   * - The viewport is not clipped by VPCLIP (the clip entity is the border)
    *
    * In paper space layouts, there is always a system-defined overall viewport. It does not
    * show model entities and is mainly for internal AutoCAD purposes. AutoCAD identifies it
@@ -936,7 +1043,7 @@ export class AcDbViewport extends AcDbEntity {
   subWorldDraw(renderer: AcGiRenderer) {
     if (
       this.ownerId != this.database.tables.blockTable.modelSpace.objectId &&
-      !acdbIsDefaultPaperSpaceViewport(this)
+      this.shouldDrawRectangularBorder()
     ) {
       const viewport = this.toGiViewport()
       const group = renderer.group(this.createViewportRect(viewport, renderer))
@@ -982,6 +1089,9 @@ export class AcDbViewport extends AcDbEntity {
       viewport.annotationScaleName = annotationScale.scaleName
       viewport.annotationScaleFactor = annotationScale.scaleFactor
     }
+    const clipBoundary = this.resolveClipBoundary()
+    viewport.clipBoundary = clipBoundary ?? []
+    viewport.viewportOff = !this.isOn()
     return viewport
   }
 
@@ -1059,7 +1169,7 @@ export class AcDbViewport extends AcDbEntity {
   }
 
   /**
-   * Adds the layers this viewport freezes.
+   * Adds the layers this viewport freezes and its VPCLIP boundary.
    *
    * @param deps - Dependency collector.
    */
@@ -1067,6 +1177,7 @@ export class AcDbViewport extends AcDbEntity {
     super.collectCloneDependencies(deps)
     this._frozenLayerIds.forEach(id => deps.addId(id))
     deps.addId(this._visualStyleId)
+    deps.addId(this._clippingBoundaryId)
   }
 
   /**
@@ -1499,4 +1610,127 @@ export class AcDbViewport extends AcDbEntity {
         break
     }
   }
+}
+
+const CLIP_PARAM_EPS = 1e-9
+const MAX_CLIP_VERTEX_PARAMS = 8192
+
+function tessellateClosedCurve(
+  curve: AcDbCurve,
+  circleSides: number
+): AcGePoint2dLike[] {
+  const start = curve.startParam
+  const end = curve.endParam
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !(end > start)) {
+    return []
+  }
+  const count = Math.max(8, Math.floor(circleSides) || 8)
+  const params = collectClipSampleParams(start, end, count)
+  const points: AcGePoint2dLike[] = []
+  for (const param of params) {
+    const point = curve.getPointAtParam(param)
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      continue
+    }
+    const prev = points[points.length - 1]
+    if (prev && prev.x === point.x && prev.y === point.y) {
+      continue
+    }
+    points.push({ x: point.x, y: point.y })
+  }
+  if (points.length >= 2) {
+    const first = points[0]
+    const last = points[points.length - 1]
+    if (first.x === last.x && first.y === last.y) {
+      points.pop()
+    }
+  }
+  return points
+}
+
+/**
+ * Samples a closed curve for clipping. Uniform samples follow the circle-side
+ * count; integer parameters keep polyline vertices on the polygon.
+ */
+function collectClipSampleParams(
+  start: number,
+  end: number,
+  count: number
+): number[] {
+  const span = end - start
+  const params: number[] = []
+  for (let i = 0; i < count; i++) {
+    params.push(start + (span * i) / count)
+  }
+  if (span <= MAX_CLIP_VERTEX_PARAMS) {
+    const first = Math.ceil(start - CLIP_PARAM_EPS)
+    const last = Math.floor(end - CLIP_PARAM_EPS)
+    for (let param = first; param <= last; param++) {
+      if (param >= start - CLIP_PARAM_EPS && param < end - CLIP_PARAM_EPS) {
+        params.push(param)
+      }
+    }
+  }
+  params.sort((a, b) => a - b)
+  const unique: number[] = []
+  for (const param of params) {
+    const prev = unique[unique.length - 1]
+    if (prev == null || Math.abs(param - prev) > CLIP_PARAM_EPS) {
+      unique.push(param)
+    }
+  }
+  return unique
+}
+
+function pointInPolygon(
+  point: AcGePoint2dLike,
+  polygon: readonly AcGePoint2dLike[]
+): boolean {
+  if (polygon.length < MIN_CLIP_POINTS) {
+    return false
+  }
+  let inside = false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const pi = polygon[i]
+    const pj = polygon[j]
+    const intersects =
+      pi.y > point.y !== pj.y > point.y &&
+      point.x < ((pj.x - pi.x) * (point.y - pi.y)) / (pj.y - pi.y) + pi.x
+    if (intersects) {
+      inside = !inside
+    }
+  }
+  return inside
+}
+
+function distanceToPolygon(
+  point: AcGePoint2dLike,
+  polygon: readonly AcGePoint2dLike[]
+): number {
+  if (polygon.length < 2) {
+    return Number.POSITIVE_INFINITY
+  }
+  let min = Number.POSITIVE_INFINITY
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]
+    const b = polygon[(i + 1) % polygon.length]
+    min = Math.min(min, distanceToSegment(point, a, b))
+  }
+  return min
+}
+
+function distanceToSegment(
+  point: AcGePoint2dLike,
+  a: AcGePoint2dLike,
+  b: AcGePoint2dLike
+): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const lengthSq = dx * dx + dy * dy
+  if (lengthSq <= 0) {
+    return Math.hypot(point.x - a.x, point.y - a.y)
+  }
+  let t = ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq
+  t = Math.max(0, Math.min(1, t))
+  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy))
 }

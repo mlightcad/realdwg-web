@@ -131,4 +131,20 @@ describe('AcDbEntityConverter VIEWPORT camera', () => {
 
     expect(vp.viewDirection).toMatchObject({ x: 0, y: 0, z: 1 })
   })
+
+  it('copies VPCLIP, status flags and VPLAYER frozen layers', () => {
+    const converter = new AcDbEntityConverter()
+    const vp = converter.convert(
+      baseViewport({
+        viewHeight: 120,
+        statusBitFlags: 65536 | 131072,
+        clippingBoundaryId: '6A9',
+        frozenLayerIds: ['10']
+      }) as never
+    ) as AcDbViewport
+
+    expect(vp.statusBitFlags).toBe(65536 | 131072)
+    expect(vp.clippingBoundaryId).toBe('6A9')
+    expect(vp.frozenLayerIds).toEqual(['10'])
+  })
 })
