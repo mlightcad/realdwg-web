@@ -1,17 +1,22 @@
 import {
   AcGeBox3d,
   AcGeMatrix3d,
+  AcGePoint2d,
   AcGePoint3d,
   AcGeVector3d
 } from '@mlightcad/geometry-engine'
 
-import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
+import {
+  AcDbCloneDependencies,
+  AcDbDxfFiler,
+  acdbHostApplicationServices
+} from '../src/base'
 import {
   AcDbBlockTableRecord,
   AcDbDatabase,
   AcDbLayerTableRecord
 } from '../src/database'
-import { AcDbViewport } from '../src/entity'
+import { AcDbCircle, AcDbLine, AcDbPolyline, AcDbViewport } from '../src/entity'
 import { acdbRestorePaperSpaceOverallViewportIds } from '../src/misc'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
@@ -183,6 +188,187 @@ describe('AcDbViewport', () => {
     expect(viewport.viewHeight).toBe(7)
   })
 
+  describe('display methods', () => {
+    it('treats MVIEW Off from status bit 131072', () => {
+      const db = createDb()
+      const viewport = new AcDbViewport()
+      expect(viewport.isOn()).toBe(true)
+      viewport.statusBitFlags = 131072
+      expect(viewport.isOn()).toBe(false)
+      db.tables.blockTable.modelSpace.appendEntity(viewport)
+      expect(viewport.toGiViewport().viewportOff).toBe(true)
+    })
+
+    it('reads non-rectangular clipping from status bit 65536', () => {
+      const viewport = new AcDbViewport()
+      expect(viewport.isNonRectClipOn()).toBe(false)
+      viewport.statusBitFlags = 65536
+      expect(viewport.isNonRectClipOn()).toBe(true)
+    })
+
+    it('resolves a circular VPCLIP boundary and skips the rectangle', () => {
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const circle = new AcDbCircle(new AcGePoint3d(0, 0, 0), 5)
+      paperSpace.appendEntity(circle)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 2
+      viewport.centerPoint = new AcGePoint3d(0, 0, 0)
+      viewport.viewCenter = new AcGePoint3d(100, 100, 0)
+      viewport.viewHeight = 20
+      viewport.width = 12
+      viewport.height = 10
+      viewport.clippingBoundaryId = circle.objectId
+      viewport.statusBitFlags = 65536
+      paperSpace.appendEntity(viewport)
+
+      const clip = viewport.resolveClipBoundary()
+      expect(clip).toBeDefined()
+      expect(clip!.length).toBeGreaterThanOrEqual(8)
+      expect(viewport.isNonRectClipOn()).toBe(true)
+      expect(viewport.shouldDrawRectangularBorder()).toBe(false)
+      expect(viewport.containsClipPoint({ x: 0, y: 0 })).toBe(true)
+      expect(viewport.containsClipPoint({ x: 20, y: 0 })).toBe(false)
+      expect(viewport.distanceToClipBoundary({ x: 5, y: 0 })).toBeLessThan(0.5)
+    })
+
+    it('falls back to the rectangular border when the clip id is missing', () => {
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 2
+      viewport.centerPoint = new AcGePoint3d(0, 0, 0)
+      viewport.viewCenter = new AcGePoint3d(10, 10, 0)
+      viewport.width = 8
+      viewport.height = 6
+      viewport.clippingBoundaryId = 'missing'
+      viewport.statusBitFlags = 65536
+      paperSpace.appendEntity(viewport)
+
+      expect(viewport.isNonRectClipOn()).toBe(true)
+      expect(viewport.resolveClipBoundary()).toBeUndefined()
+      expect(viewport.shouldDrawRectangularBorder()).toBe(true)
+      expect(viewport.containsClipPoint({ x: 0, y: 0 })).toBe(false)
+      expect(viewport.distanceToClipBoundary({ x: 0, y: 0 })).toBe(
+        Number.POSITIVE_INFINITY
+      )
+    })
+
+    it('ignores open curves as clip boundaries', () => {
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const line = new AcDbLine(
+        new AcGePoint3d(0, 0, 0),
+        new AcGePoint3d(10, 0, 0)
+      )
+      paperSpace.appendEntity(line)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 2
+      viewport.centerPoint = new AcGePoint3d(0, 0, 0)
+      viewport.viewCenter = new AcGePoint3d(10, 10, 0)
+      viewport.width = 8
+      viewport.height = 6
+      viewport.clippingBoundaryId = line.objectId
+      viewport.statusBitFlags = 65536
+      paperSpace.appendEntity(viewport)
+
+      expect(viewport.resolveClipBoundary()).toBeUndefined()
+      expect(viewport.shouldDrawRectangularBorder()).toBe(true)
+    })
+
+    it('keeps polyline VPCLIP corners on the clip polygon', () => {
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const pline = new AcDbPolyline()
+      const corners: Array<[number, number]> = [
+        [0, 0],
+        [6, 0],
+        [8, 3],
+        [6, 6],
+        [0, 6],
+        [-2, 3]
+      ]
+      corners.forEach(([x, y], i) =>
+        pline.addVertexAt(i, new AcGePoint2d(x, y))
+      )
+      pline.closed = true
+      paperSpace.appendEntity(pline)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 2
+      viewport.centerPoint = new AcGePoint3d(3, 3, 0)
+      viewport.viewCenter = new AcGePoint3d(10, 10, 0)
+      viewport.width = 12
+      viewport.height = 10
+      viewport.clippingBoundaryId = pline.objectId
+      viewport.statusBitFlags = 65536
+      paperSpace.appendEntity(viewport)
+
+      expect(viewport.resolveClipBoundary()).toBeDefined()
+      for (const [x, y] of corners) {
+        expect(viewport.distanceToClipBoundary({ x, y })).toBeLessThan(1e-6)
+      }
+      expect(viewport.containsClipPoint({ x: 3, y: 3 })).toBe(true)
+      expect(viewport.shouldDrawRectangularBorder()).toBe(false)
+    })
+
+    it('falls back to the rectangular border when non-rect clip is off', () => {
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const circle = new AcDbCircle(new AcGePoint3d(0, 0, 0), 5)
+      paperSpace.appendEntity(circle)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 2
+      viewport.centerPoint = new AcGePoint3d(0, 0, 0)
+      viewport.viewCenter = new AcGePoint3d(10, 10, 0)
+      viewport.width = 12
+      viewport.height = 10
+      viewport.clippingBoundaryId = circle.objectId
+      viewport.statusBitFlags = 0
+      paperSpace.appendEntity(viewport)
+
+      expect(viewport.isNonRectClipOn()).toBe(false)
+      expect(viewport.resolveClipBoundary()).toBeUndefined()
+      expect(viewport.shouldDrawRectangularBorder()).toBe(true)
+    })
+
+    it('collects the VPCLIP boundary as a clone dependency', () => {
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const circle = new AcDbCircle(new AcGePoint3d(0, 0, 0), 5)
+      paperSpace.appendEntity(circle)
+
+      const viewport = new AcDbViewport()
+      viewport.clippingBoundaryId = circle.objectId
+      paperSpace.appendEntity(viewport)
+
+      const deps = new AcDbCloneDependencies()
+      viewport.collectCloneDependencies(deps)
+      expect(deps.ids()).toContain(circle.objectId)
+    })
+  })
+
   describe('subWorldDraw', () => {
     const createRenderer = () => ({
       lines: jest.fn((points: AcGePoint3d[]) => ({ points })),
@@ -327,6 +513,40 @@ describe('AcDbViewport', () => {
       expect(overall.subWorldDraw(renderer as never)).toBeUndefined()
     })
 
+    it('does not draw the rectangular border after VPCLIP', () => {
+      const db = createDb()
+      const paperSpace = new AcDbBlockTableRecord()
+      paperSpace.name = '*Paper_Space0'
+      db.tables.blockTable.add(paperSpace)
+
+      const circle = new AcDbCircle(new AcGePoint3d(10, 20, 0), 4)
+      paperSpace.appendEntity(circle)
+
+      const viewport = new AcDbViewport()
+      viewport.number = 2
+      viewport.centerPoint = new AcGePoint3d(10, 20, 0)
+      viewport.viewCenter = new AcGePoint3d(1000, 2000, 0)
+      viewport.viewHeight = 500
+      viewport.width = 8
+      viewport.height = 6
+      viewport.clippingBoundaryId = circle.objectId
+      viewport.statusBitFlags = 65536
+      paperSpace.appendEntity(viewport)
+
+      const renderer = createRenderer()
+      expect(viewport.subWorldDraw(renderer as never)).toBeUndefined()
+      expect(renderer.lines).not.toHaveBeenCalled()
+
+      const gi = viewport.toGiViewport()
+      expect(gi.clipBoundary.length).toBeGreaterThanOrEqual(8)
+      expect(gi.viewportOff).toBe(false)
+      const clip = viewport.resolveClipBoundary()
+      expect(clip?.length).toBe(gi.clipBoundary.length)
+      const cloned = gi.clone()
+      expect(cloned.clipBoundary).toEqual(gi.clipBoundary)
+      expect(cloned.viewportOff).toBe(false)
+    })
+
     it('still draws border on a non-plottable layer when called directly', () => {
       const db = createDb()
       ;(db as unknown as { _drawNoPlotLayers: boolean })._drawNoPlotLayers =
@@ -427,6 +647,28 @@ describe('AcDbViewport', () => {
 
     expect(viewport.width).toBe(433.5)
     expect(viewport.height).toBe(354.25)
+  })
+
+  it('round-trips VPCLIP handle and status flags through DXF', () => {
+    const db = createDb()
+    const viewport = new AcDbViewport()
+    viewport.clippingBoundaryId = '6A9'
+    viewport.statusBitFlags = 65536 | 131072
+    viewport.frozenLayerIds = ['10']
+    db.tables.blockTable.modelSpace.appendEntity(viewport)
+
+    const filer = new AcDbDxfFiler()
+    viewport.dxfOutFields(filer)
+    const out = filer.toString()
+    expect(out).toContain('340\n6A9\n')
+    expect(out).toContain('90\n196608\n')
+    expect(out).toContain('331\n10\n')
+
+    const restored = new AcDbViewport()
+    restored.dxfInFields(AcDbDxfFiler.fromString(out))
+    expect(restored.clippingBoundaryId).toBe('6A9')
+    expect(restored.statusBitFlags).toBe(65536 | 131072)
+    expect(restored.frozenLayerIds).toEqual(['10'])
   })
 
   it('returns center and corner grip points', () => {

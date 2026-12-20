@@ -24,6 +24,13 @@ export class AcGiViewport {
    * `0` means unset.
    */
   private _annotationScaleFactor: number
+  /**
+   * Paper-space clip polygon for a non-rectangular (VPCLIP) viewport.
+   * Empty when the viewport uses its rectangular border.
+   */
+  private _clipBoundary: Array<{ x: number; y: number }>
+  /** True when MVIEW / viewport Off hides model content. */
+  private _viewportOff: boolean
 
   constructor() {
     this._number = -1
@@ -40,6 +47,8 @@ export class AcGiViewport {
     this._frozenLayers = []
     this._annotationScaleName = ''
     this._annotationScaleFactor = 0
+    this._clipBoundary = []
+    this._viewportOff = false
   }
 
   /**
@@ -115,6 +124,31 @@ export class AcGiViewport {
   }
   set annotationScaleFactor(value: number) {
     this._annotationScaleFactor = value > 0 ? value : 0
+  }
+
+  /**
+   * Paper-space clip polygon (WCS XY) for a VPCLIP viewport. Empty when the
+   * viewport is rectangular.
+   */
+  get clipBoundary() {
+    return this._clipBoundary
+  }
+  set clipBoundary(value: Array<{ x: number; y: number }>) {
+    this._clipBoundary = (value ?? []).map(point => ({
+      x: point.x,
+      y: point.y
+    }))
+  }
+
+  /**
+   * True when the viewport is turned off (`MVIEW Off` / status bit 131072).
+   * Off viewports still draw their border; model content is hidden.
+   */
+  get viewportOff() {
+    return this._viewportOff
+  }
+  set viewportOff(value: boolean) {
+    this._viewportOff = !!value
   }
 
   /**
@@ -281,6 +315,8 @@ export class AcGiViewport {
     viewport.frozenLayers = this.frozenLayers
     viewport.annotationScaleName = this.annotationScaleName
     viewport.annotationScaleFactor = this.annotationScaleFactor
+    viewport.clipBoundary = this.clipBoundary
+    viewport.viewportOff = this.viewportOff
     return viewport
   }
 
@@ -304,6 +340,8 @@ export class AcGiViewport {
     this.frozenLayers = viewport.frozenLayers
     this.annotationScaleName = viewport.annotationScaleName
     this.annotationScaleFactor = viewport.annotationScaleFactor
+    this.clipBoundary = viewport.clipBoundary
+    this.viewportOff = viewport.viewportOff
     return this
   }
 }
