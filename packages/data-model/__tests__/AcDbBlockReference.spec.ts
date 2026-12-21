@@ -598,6 +598,66 @@ describe('AcDbBlockReference', () => {
     expect(drawn).toEqual({ items: [visibleDrawn] })
   })
 
+  it('skips POINT entities inside anonymous dimension blocks (*D)', () => {
+    // makeall *D*: Defpoints POINTs are definition placeholders. AutoCAD does
+    // not draw them (Defpoints-only isolate is blank); we must not either.
+    const db = createDb()
+    const block = createNamedBlock(db, '*D35')
+    const line = new AcDbLine({ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 })
+    const point = new AcDbPoint()
+    point.position = { x: 5, y: 0, z: 0 }
+    point.layer = 'Defpoints'
+    block.appendEntity(line)
+    block.appendEntity(point)
+
+    const lineDrawn = { id: 'dim-line' }
+    jest.spyOn(line, 'worldDraw').mockReturnValue(lineDrawn as never)
+    const pointSpy = jest.spyOn(point, 'worldDraw')
+
+    AcDbRenderingCache.instance.clear()
+    const renderer = {
+      group: (items: unknown[]) => ({ items })
+    }
+
+    const drawn = AcDbRenderingCache.instance.draw(
+      renderer as never,
+      block,
+      new AcCmColor(),
+      [],
+      false
+    )
+
+    expect(pointSpy).not.toHaveBeenCalled()
+    expect(drawn).toEqual({ items: [lineDrawn] })
+  })
+
+  it('still draws POINT entities inside ordinary blocks', () => {
+    const db = createDb()
+    const block = createNamedBlock(db, 'USER_BLK')
+    const point = new AcDbPoint()
+    point.position = { x: 1, y: 2, z: 0 }
+    block.appendEntity(point)
+
+    const pointDrawn = { id: 'user-point' }
+    jest.spyOn(point, 'worldDraw').mockReturnValue(pointDrawn as never)
+
+    AcDbRenderingCache.instance.clear()
+    const renderer = {
+      group: (items: unknown[]) => ({ items })
+    }
+
+    const drawn = AcDbRenderingCache.instance.draw(
+      renderer as never,
+      block,
+      new AcCmColor(),
+      [],
+      false
+    )
+
+    expect(point.worldDraw).toHaveBeenCalled()
+    expect(drawn).toEqual({ items: [pointDrawn] })
+  })
+
   it('applies black block color to ByBlock entities inside block definitions', () => {
     const db = createDb()
     const block = createNamedBlock(db, 'BYBLOCK_BLK')
