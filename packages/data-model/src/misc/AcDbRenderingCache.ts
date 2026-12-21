@@ -665,9 +665,19 @@ export class AcDbRenderingCache {
         } else {
           const tBuild0 = profile ? performance.now() : 0
           let sawByBlockColor = false
+          // AutoCAD does not display POINT entities stored in anonymous
+          // dimension blocks (*D*). Those are definition-point placeholders
+          // for grips / DXF; isolating Defpoints shows a blank canvas. Drawing
+          // them with PDMODE/PDSIZE (e.g. when drawNoPlotLayers reveals
+          // Defpoints) produces spurious markers that AutoCAD never shows.
+          const skipDimensionDefinitionPoints =
+            !!blockName && blockName.startsWith('*D')
           const entities = blockTableRecord.newIterator()
           for (const entity of entities) {
             if (!entity.visibility) {
+              continue
+            }
+            if (skipDimensionDefinitionPoints && entity.type === 'Point') {
               continue
             }
             // ByBlock entities temporarily inherit the INSERT color for material
