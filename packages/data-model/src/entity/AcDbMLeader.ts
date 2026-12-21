@@ -3553,8 +3553,8 @@ export class AcDbMLeader extends AcDbEntity {
           this.contentScale = n
           break
         case 41:
-          // Primary text height. Keep the first positive value; later code 44
-          // is often written as 0.0 by AutoCAD and must not wipe this.
+          // Character height. Code 44 is the height of the text box
+          // (defined height), not of the letters, so it is not read here.
           if (n > 0) this.textHeight = n
           break
         case 42:
@@ -3564,9 +3564,6 @@ export class AcDbMLeader extends AcDbEntity {
         case 43:
           // Width 0 means "auto" in AutoCAD — keep prior positive width.
           if (n > 0) this.textWidth = n
-          break
-        case 44:
-          if (n > 0) this.textHeight = n
           break
         case 45:
           this.textLineSpacingFactor = n

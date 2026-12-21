@@ -25,7 +25,7 @@ import {
   AcDbRenderingCache,
   acdbDecodeMLeaderStyleRawColor
 } from '../src/misc'
-import { AcDbMLeaderStyle } from '../src/object'
+import { AcDbMLeaderObjectContextData, AcDbMLeaderStyle } from '../src/object'
 
 const createWorkingDb = () => {
   const db = new AcDbDatabase()
@@ -891,6 +891,60 @@ describe('AcDbMLeader dxfInFields CONTEXT_DATA', () => {
     const mtextArg = (renderer.mtext as jest.Mock).mock.calls[0][0]
     expect(mtextArg.text).toBe('yellow non-standard line')
     expect(mtextArg.height).toBe(4)
+  })
+
+  it('reads the letter height from code 41, not the text box height in code 44', () => {
+    // Text placed in a box with a defined height writes code 44 > 0. It used
+    // to replace the letter height, so a 0.045 label was drawn 0.44 tall.
+    const db = createWorkingDb()
+    const groups = [
+      ['100', 'AcDbEntity'],
+      ['8', '0'],
+      ['100', 'AcDbMLeader'],
+      ['270', '2'],
+      ['300', 'CONTEXT_DATA{'],
+      ['40', '1.0'],
+      ['41', '0.045'],
+      ['290', '1'],
+      ['304', 'NOTE A'],
+      ['12', '4.95'],
+      ['22', '1.6225'],
+      ['32', '0.0'],
+      ['43', '0.6'],
+      ['44', '0.44'],
+      ['301', '}'],
+      ['172', '2']
+    ].flat()
+    const mleader = new AcDbMLeader()
+    mleader.dxfIn(
+      AcDbDxfFiler.fromString(groups.join('\n') + '\n', { database: db })
+    )
+    db.tables.blockTable.modelSpace.appendEntity(mleader)
+    expect(mleader.textHeight).toBe(0.045)
+
+    const renderer = createRenderer()
+    mleader.subWorldDraw(renderer as any, false)
+    expect((renderer.mtext as jest.Mock).mock.calls[0][0].height).toBe(0.045)
+  })
+
+  it('reads the letter height the same way in per-scale context data', () => {
+    const db = createWorkingDb()
+    const groups = [
+      ['100', 'AcDbObjectContextData'],
+      ['70', '4'],
+      ['290', '1'],
+      ['100', 'AcDbAnnotScaleObjectContextData'],
+      ['340', '1F'],
+      ['100', 'AcDbMLeaderObjectContextData'],
+      ['40', '1.0'],
+      ['41', '0.045'],
+      ['44', '0.44']
+    ].flat()
+    const context = new AcDbMLeaderObjectContextData()
+    context.dxfIn(
+      AcDbDxfFiler.fromString(groups.join('\n') + '\n', { database: db })
+    )
+    expect(context.textHeight).toBe(0.045)
   })
 
   it('passes width 0 for auto-sized MLeader text so CJK labels do not soft-wrap', () => {

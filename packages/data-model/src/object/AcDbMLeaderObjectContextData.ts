@@ -26,7 +26,7 @@ export class AcDbMLeaderObjectContextData extends AcDbAnnotScaleObjectContextDat
     this._contentScale = value > 0 ? value : 1
   }
 
-  /** Text height at this scale (DXF 41 / 44). */
+  /** Character height at this scale (DXF 41; 44 is the text box height). */
   get textHeight() {
     return this._textHeight
   }
@@ -113,7 +113,6 @@ export class AcDbMLeaderObjectContextData extends AcDbAnnotScaleObjectContextDat
           this._contentScale = Number(item.value) > 0 ? Number(item.value) : 1
           break
         case 41:
-        case 44:
           if (Number(item.value) > 0) this._textHeight = Number(item.value)
           break
         case 140:
