@@ -58,7 +58,9 @@ export class AcDbRegenerator extends AcDbDatabaseConverter<AcDbDatabase> {
     progress?: AcDbConversionProgressCallback
   ) {
     // Create an instance of AcDbBatchProcessing
-    let entities = source.tables.blockTable.modelSpace.newIterator().toArray()
+    let entities = source.tables.blockTable.modelSpace
+      .newDrawOrderIterator()
+      .toArray()
     const entityCount = entities.length
     const batchProcessor = new AcDbBatchProcessing(
       entityCount,
@@ -106,7 +108,7 @@ export class AcDbRegenerator extends AcDbDatabaseConverter<AcDbDatabase> {
   protected processBlocks() {
     const blocks = this._database.tables.blockTable.newIterator()
     for (const block of blocks) {
-      const entities = block.newIterator().toArray()
+      const entities = block.newDrawOrderIterator().toArray()
       this.triggerEvents(block, entities)
     }
   }

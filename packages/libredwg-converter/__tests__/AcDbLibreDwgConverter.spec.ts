@@ -938,4 +938,78 @@ describe('AcDbLibreDwgConverter', () => {
     expect(group!.entityIds).toEqual(['E1', 'E2'])
     expect(group!.selectable).toBe(true)
   })
+
+  it('converts SORTENTSTABLE and attaches ACAD_SORTENTS to its block record', () => {
+    const db = new AcDbDatabase()
+    const modelSpace = db.tables.blockTable.modelSpace
+    const btrHandle = modelSpace.objectId
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    converter.processObjectsPublic(
+      {
+        objects: {
+          DICTIONARY: [
+            {
+              handle: '15D',
+              ownerHandle: btrHandle,
+              entries: { ACAD_SORTENTS: '23F' }
+            }
+          ],
+          GROUP: [],
+          SORTENTSTABLE: [
+            {
+              handle: '23F',
+              ownerHandle: '15D',
+              blockOwnerHandle: btrHandle,
+              ents: [
+                { entityHandle: '238', sortHandle: '251' },
+                { entityHandle: '247', sortHandle: '248' }
+              ]
+            }
+          ],
+          XRECORD: [],
+          LAYOUT: [],
+          IMAGEDEF: [],
+          LAYER_FILTER: [],
+          LAYER_INDEX: [],
+          MLEADERSTYLE: [],
+          SPATIAL_FILTER: []
+        },
+        tables: {
+          BLOCK_RECORD: {
+            entries: [
+              {
+                name: '*Model_Space',
+                handle: btrHandle,
+                ownerHandle: db.tables.blockTable.objectId,
+                extensionDictionary: '15D',
+                flags: 0,
+                basePoint: { x: 0, y: 0, z: 0 },
+                layout: '0',
+                insertionUnits: 0,
+                explodability: 1,
+                scalability: 0,
+                entities: []
+              }
+            ]
+          }
+        }
+      },
+      db
+    )
+
+    const sortents = modelSpace.getSortentsTable(false)
+    expect(sortents).toBeDefined()
+    expect(sortents!.objectId).toBe('23F')
+    expect(sortents!.getSortHandle('238')).toBe('251')
+    expect(sortents!.getSortHandle('247')).toBe('248')
+    expect(
+      sortents!
+        .orderItemsByHandle(
+          [{ handle: '238' }, { handle: '247' }, { handle: '271' }],
+          item => item.handle
+        )
+        .map(item => item.handle)
+    ).toEqual(['247', '238', '271'])
+  })
 })

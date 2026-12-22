@@ -45,6 +45,9 @@ import {
   ACDB_GRIPSIZE_DEFAULT,
   ACDB_GRIPSIZE_MAX,
   ACDB_GRIPSIZE_MIN,
+  ACDB_HPDRAWORDER_DEFAULT,
+  ACDB_HPDRAWORDER_MAX,
+  ACDB_HPDRAWORDER_MIN,
   ACDB_HPISLANDDETECTIONMODE_DEFAULT,
   ACDB_HPISLANDDETECTIONMODE_MAX,
   ACDB_HPISLANDDETECTIONMODE_MIN,
@@ -79,6 +82,9 @@ import {
   ACDB_SELECTIONEFFECTCOLOR_DEFAULT,
   ACDB_SELECTIONEFFECTCOLOR_MAX,
   ACDB_SELECTIONEFFECTCOLOR_MIN,
+  ACDB_SORTENTS_DEFAULT,
+  ACDB_SORTENTS_MAX,
+  ACDB_SORTENTS_MIN,
   ACDB_STATUSBAR_DEFAULT,
   ACDB_STATUSBAR_MAX,
   ACDB_STATUSBAR_MIN,
@@ -796,6 +802,20 @@ export class AcDbSysVarManager {
       defaultValue: '.'
     })
     /**
+     * Controls the draw order of newly created hatches and fills (`HPDRAWORDER`):
+     * - `0`: None
+     * - `1`: Send to back of all other objects
+     * - `2`: Bring to front of all other objects
+     * - `3`: Send behind boundary objects (AutoCAD default)
+     * - `4`: Bring in front of boundary objects
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.HPDRAWORDER,
+      type: 'number',
+      isDbVar: false,
+      defaultValue: ACDB_HPDRAWORDER_DEFAULT
+    })
+    /**
      * Sets the default hatch pattern name in this session. AutoCAD uses ANSI31
      * for imperial drawings and ANGLE for metric drawings; this database defaults
      * to metric units.
@@ -1206,6 +1226,16 @@ export class AcDbSysVarManager {
       type: 'number',
       isDbVar: false,
       defaultValue: 0
+    })
+    /**
+     * Controls object sorting methods (`$SORTENTS`, bitcode sum `0`–`127`).
+     * Saved in the drawing header. AutoCAD default is `127`.
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.SORTENTS,
+      type: 'number',
+      isDbVar: true,
+      defaultValue: ACDB_SORTENTS_DEFAULT
     })
     /**
      * Controls the display of the status bar.
@@ -1708,6 +1738,22 @@ export class AcDbSysVarManager {
           value,
           ACDB_MIRRTEXT_MIN,
           ACDB_MIRRTEXT_MAX
+        )
+      }
+      if (name === AcDbSystemVariables.HPDRAWORDER.toLowerCase()) {
+        value = acdbCoerceIntegerSysVar(
+          'HPDRAWORDER',
+          value,
+          ACDB_HPDRAWORDER_MIN,
+          ACDB_HPDRAWORDER_MAX
+        )
+      }
+      if (name === AcDbSystemVariables.SORTENTS.toLowerCase()) {
+        value = acdbCoerceIntegerSysVar(
+          'SORTENTS',
+          value,
+          ACDB_SORTENTS_MIN,
+          ACDB_SORTENTS_MAX
         )
       }
       if (name === AcDbSystemVariables.TRIMMODE.toLowerCase()) {

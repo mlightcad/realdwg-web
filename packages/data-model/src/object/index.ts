@@ -52,7 +52,10 @@ export { AcDbMLeaderObjectContextData } from './AcDbMLeaderObjectContextData.js'
 export { AcDbMTextAttributeObjectContextData } from './AcDbMTextAttributeObjectContextData.js'
 export { AcDbRasterImageDef } from './AcDbRasterImageDef.js'
 export { AcDbScale } from './AcDbScale.js'
-export { AcDbSortentsTable } from './AcDbSortentsTable.js'
+export {
+  AcDbSortentsTable,
+  type AcDbSortentsEntry
+} from './AcDbSortentsTable.js'
 export { AcDbDuplicateRecordCloning, AcDbXrecord } from './AcDbXrecord.js'
 export { AcDbUnknownObject } from './AcDbUnknownObject.js'
 export { AcDbVisualStyle } from './AcDbVisualStyle.js'

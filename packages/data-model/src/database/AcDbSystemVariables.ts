@@ -261,6 +261,13 @@ export const AcDbSystemVariables = {
   HPORIGINMODE: 'HPORIGINMODE',
   /** Default layer for newly created hatches and fills. */
   HPLAYER: 'HPLAYER',
+  /**
+   * Controls the draw order of newly created hatches and fills (`HPDRAWORDER`):
+   * `0` = none, `1` = send to back, `2` = bring to front,
+   * `3` = send behind boundary (AutoCAD default), `4` = bring in front of boundary.
+   * Not saved in the drawing.
+   */
+  HPDRAWORDER: 'HPDRAWORDER',
   /** Default pattern name for newly created hatches in this session. */
   HPNAME: 'HPNAME',
   /** Default scale factor for newly created hatch patterns. */
@@ -428,6 +435,11 @@ export const AcDbSystemVariables = {
   SELECTIONEFFECTCOLOR: 'SELECTIONEFFECTCOLOR',
   /** Controls whether Default, Edit, and Command mode shortcut menus are available in the drawing area. */
   SHORTCUTMENU: 'SHORTCUTMENU',
+  /**
+   * Controls object sorting methods (`$SORTENTS` bitcode sum `0`–`127`, default `127`).
+   * Saved in the drawing header.
+   */
+  SORTENTS: 'SORTENTS',
   /**
    * Controls the display of the status bar.
    * `0` = hidden, `1` = displayed (AutoCAD default). Saved in the registry.

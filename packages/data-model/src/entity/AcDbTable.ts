@@ -702,7 +702,7 @@ export class AcDbTable extends AcDbBlockReference {
     blockTableRecord: AcDbBlockTableRecord
   ) {
     const results: AcGiEntity[] = []
-    const entities = blockTableRecord.newIterator()
+    const entities = blockTableRecord.newDrawOrderIterator()
     for (const entity of entities) {
       let object: AcGiEntity | undefined
       if (entity.color.isByBlock) {

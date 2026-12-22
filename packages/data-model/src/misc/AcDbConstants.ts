@@ -449,6 +449,25 @@ export const ACDB_WORLDUCS_MIN = 0
 export const ACDB_WORLDUCS_MAX = 1
 
 /**
+ * AutoCAD default for `$SORTENTS`: all object-sorting bitflags enabled (`127`).
+ */
+export const ACDB_SORTENTS_DEFAULT = 127
+export const ACDB_SORTENTS_MIN = 0
+export const ACDB_SORTENTS_MAX = 127
+
+/**
+ * AutoCAD default for `HPDRAWORDER`: send hatches behind their boundaries (`3`).
+ * - `0`: none
+ * - `1`: send to back
+ * - `2`: bring to front
+ * - `3`: send behind boundary
+ * - `4`: bring in front of boundary
+ */
+export const ACDB_HPDRAWORDER_DEFAULT = 3
+export const ACDB_HPDRAWORDER_MIN = 0
+export const ACDB_HPDRAWORDER_MAX = 4
+
+/**
  * Whether the given UCS origin / axes coincide with the WCS (**WORLDUCS**).
  */
 export function acdbIsWorldUcs(
