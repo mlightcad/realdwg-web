@@ -2984,6 +2984,9 @@ export class AcDbMLeader extends AcDbEntity {
     // CONTEXT_DATA group 140 is the scaled arrowhead size AutoCAD draws.
     // Entity-level group 42 is the unscaled override and must not overwrite it.
     let arrowheadSizeFromContext = false
+    // CONTEXT_DATA group 171 is the side (1 left, 2 center, 3 right) the text
+    // was placed with. Entity-level group 179 is the preset and can differ.
+    let attachmentPointFromContext = false
 
     // Legacy flat-format accumulators (written by older dxfOutFields).
     let legacyLanding = this._landingPoint?.clone()
@@ -3040,6 +3043,7 @@ export class AcDbMLeader extends AcDbEntity {
             nativeFormat = true
             const ctx = this.dxfInContextData(filer)
             if (ctx.hasArrowheadSize) arrowheadSizeFromContext = true
+            if (ctx.hasTextAttachment) attachmentPointFromContext = true
             if (ctx.textContent != null) {
               textContent = ctx.textContent
               hasMTextContent = true
@@ -3253,7 +3257,9 @@ export class AcDbMLeader extends AcDbEntity {
           this.textAlignInIPE = n
           break
         case 179:
-          if (n !== 0) {
+          // Preset side. CONTEXT_DATA group 171 is the side this text was
+          // actually placed with, so it wins when both are present.
+          if (n !== 0 && !attachmentPointFromContext) {
             this.textAttachmentPoint = n as AcGiMTextAttachmentPoint
           }
           break
@@ -3472,6 +3478,7 @@ export class AcDbMLeader extends AcDbEntity {
     hasMText?: boolean
     hasBlock?: boolean
     hasArrowheadSize?: boolean
+    hasTextAttachment?: boolean
     blockContentId?: string
     blockPosition?: AcGePoint3d
     blockScale?: AcGeVector3d
@@ -3486,6 +3493,7 @@ export class AcDbMLeader extends AcDbEntity {
       hasMText?: boolean
       hasBlock?: boolean
       hasArrowheadSize?: boolean
+      hasTextAttachment?: boolean
       blockContentId?: string
       blockPosition?: AcGePoint3d
       blockScale?: AcGeVector3d
@@ -3623,6 +3631,10 @@ export class AcDbMLeader extends AcDbEntity {
           break
         case 171:
           this.textAttachment = n
+          if (n >= 1 && n <= 3) {
+            this.textAttachmentPoint = n as AcGiMTextAttachmentPoint
+            result.hasTextAttachment = true
+          }
           break
         case 172:
           this.textFlowDirection = n

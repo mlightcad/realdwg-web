@@ -698,6 +698,36 @@ describe('AcDbMLeader dxfInFields CONTEXT_DATA', () => {
     expect(mleader.contentScale).toBe(0.01)
   })
 
+  const readTextSide = (contextSide: string[], presetSide: string[]) => {
+    const db = createWorkingDb()
+    const groups = [
+      ...['100', 'AcDbEntity', '8', '0', '100', 'AcDbMLeader', '270', '2'],
+      ...['300', 'CONTEXT_DATA{', '40', '1.0', '41', '4.0', '290', '1'],
+      ...['304', 'NOTE', '12', '10.0', '22', '5.0', '32', '0.0'],
+      ...contextSide,
+      ...['301', '}', '172', '2'],
+      ...presetSide
+    ]
+    const mleader = new AcDbMLeader()
+    mleader.dxfIn(
+      AcDbDxfFiler.fromString(groups.join('\n') + '\n', { database: db })
+    )
+    db.tables.blockTable.modelSpace.appendEntity(mleader)
+    const renderer = createRenderer()
+    mleader.subWorldDraw(renderer as any, false)
+    return (renderer.mtext as jest.Mock).mock.calls[0][0].attachmentPoint
+  }
+
+  it('prefers the CONTEXT_DATA text side (171) over the preset side (179)', () => {
+    expect(readTextSide(['171', '1'], ['179', '3'])).toBe(1)
+    expect(readTextSide(['171', '3'], ['179', '1'])).toBe(3)
+  })
+
+  it('uses the preset text side when CONTEXT_DATA has none', () => {
+    expect(readTextSide([], ['179', '3'])).toBe(3)
+    expect(readTextSide(['171', '0'], ['179', '3'])).toBe(3)
+  })
+
   it('still reads legacy flat dxfOutFields leader format', () => {
     const db = createWorkingDb()
     const written = new AcDbMLeader()
