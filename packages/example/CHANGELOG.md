@@ -1,5 +1,17 @@
 # @mlightcad/realdwg-web-example
 
+## 0.16.31
+
+### Patch Changes
+
+- fix: improves MULTILEADER fidelity by reading letter height from code 41 only and placing text on the CONTEXT_DATA side, skips definition POINT entities in dimension blocks, flags field-backed TEXT/ATTRIB entities via hasFields, and appends DWG block and paper-space entities after objects load so field data resolves when layouts first draw
+- Updated dependencies [782411e]
+- Updated dependencies [e8bcdc4]
+- Updated dependencies [4b46679]
+- Updated dependencies
+  - @mlightcad/data-model@1.16.31
+  - @mlightcad/libredwg-converter@3.16.31
+
 ## 0.16.30
 
 ### Patch Changes

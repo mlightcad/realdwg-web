@@ -1,5 +1,13 @@
 # @mlightcad/geometry-engine
 
+## 3.16.31
+
+### Patch Changes
+
+- fix: improves MULTILEADER fidelity by reading letter height from code 41 only and placing text on the CONTEXT_DATA side, skips definition POINT entities in dimension blocks, flags field-backed TEXT/ATTRIB entities via hasFields, and appends DWG block and paper-space entities after objects load so field data resolves when layouts first draw
+- Updated dependencies
+  - @mlightcad/common@1.16.31
+
 ## 3.16.30
 
 ### Patch Changes

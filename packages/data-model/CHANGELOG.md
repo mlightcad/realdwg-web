@@ -1,5 +1,17 @@
 # @mlightcad/data-model
 
+## 1.16.31
+
+### Patch Changes
+
+- 782411e: Read MULTILEADER letter height from DXF code 41 only. Code 44 is the height of the text box and made labels with a defined box height far too large.
+- e8bcdc4: Place MULTILEADER text on the side stored in CONTEXT_DATA (DXF code 171) instead of the preset side (code 179) when the two differ.
+- fix: improves MULTILEADER fidelity by reading letter height from code 41 only and placing text on the CONTEXT_DATA side, skips definition POINT entities in dimension blocks, flags field-backed TEXT/ATTRIB entities via hasFields, and appends DWG block and paper-space entities after objects load so field data resolves when layouts first draw
+- Updated dependencies
+  - @mlightcad/common@1.16.31
+  - @mlightcad/geometry-engine@3.16.31
+  - @mlightcad/graphic-interface@3.16.31
+
 ## 1.16.30
 
 ### Patch Changes
