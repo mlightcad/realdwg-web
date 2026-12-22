@@ -6,11 +6,7 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcGiMTextAttachmentPoint } from '@mlightcad/graphic-interface'
 
-import {
-  acdbHostApplicationServices,
-  AcDbDxfFiler,
-  AcDbIdMapping
-} from '../src/base'
+import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
 import { AcDbDatabase } from '../src/database'
 import { AcDbOsnapMode } from '../src/misc'
 import { AcDbDictionary } from '../src/object'
@@ -273,20 +269,10 @@ describe('AcDbText', () => {
       }
     }
 
-    it('is false without an extension dictionary, even when hinted', () => {
+    it('is false without an extension dictionary', () => {
       const { text } = textInDatabase()
-      text.hasFields = true
       expect(text.hasFields).toBe(false)
       expect(drawnData(text)).not.toHaveProperty('hasFields')
-    })
-
-    it('honors the importer hint while the extension dictionary is set', () => {
-      const { text } = textInDatabase()
-      text.extensionDictionary = '755'
-      expect(text.hasFields).toBe(false)
-      text.hasFields = true
-      expect(text.hasFields).toBe(true)
-      expect(drawnData(text).hasFields).toBe(true)
     })
 
     it('detects an ACAD_FIELD entry in a loaded extension dictionary', () => {
@@ -297,14 +283,6 @@ describe('AcDbText', () => {
       extDict.setAt('ACAD_FIELD', new AcDbDictionary(db))
       expect(text.hasFields).toBe(true)
       expect(drawnData(text).hasFields).toBe(true)
-    })
-
-    it('is dropped by deepClone together with the extension dictionary', () => {
-      const { text } = textInDatabase()
-      text.extensionDictionary = '755'
-      text.hasFields = true
-      const cloned = text.deepClone(undefined, new AcDbIdMapping()) as AcDbText
-      expect(cloned.hasFields).toBe(false)
     })
   })
 

@@ -1976,10 +1976,6 @@ export class AcDbEntityConverter {
     )
     if (xdict) {
       dbEntity.extensionDictionary = xdict
-      // Set by acdbMarkLibreDwgFieldEntities during parsing.
-      if ((entity as { hasFields?: boolean }).hasFields) {
-        dbEntity.hasFields = true
-      }
     }
     this.applyExtendedData(entity, dbEntity)
     if (entity.lineType != null) {
