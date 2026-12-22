@@ -94,6 +94,12 @@ const MODEL_SPACE = '*MODEL_SPACE'
  * DXF import requires libredwg-web ≥ 0.8.6 (WASM built with DXF read enabled).
  */
 export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
+  private readonly pendingBlockEntities: Array<{
+    entities: DwgEntity[]
+    block: AcDbBlockTableRecord
+    isPaperSpace: boolean
+  }> = []
+
   constructor(config: AcDbDatabaseConverterConfig = {}) {
     super(config)
     this.config.useWorker = true
@@ -189,7 +195,8 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
         dimtvp: item.DIMTVP,
         dimtfac: item.DIMTFAC,
         dimgap: item.DIMGAP,
-        dimtfill: item.DIMTFILL === 1 || item.DIMTFILL === 2 ? item.DIMTFILL : 0,
+        dimtfill:
+          item.DIMTFILL === 1 || item.DIMTFILL === 2 ? item.DIMTFILL : 0,
         dimtfillclr: acdbNormalizeDimStyleColorNumber(item.DIMTFILLCLR),
         dimtxtdirection: item.DIMTXTDIRECTION === 1 ? 1 : 0,
         dimaltrnd: item.DIMALTRND,
@@ -279,8 +286,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
         if (byHex?.name) return byHex.name
       }
     }
-    const numeric =
-      typeof dimTxsty === 'number' ? dimTxsty : Number(dimTxsty)
+    const numeric = typeof dimTxsty === 'number' ? dimTxsty : Number(dimTxsty)
     if (Number.isFinite(numeric) && numeric > 0) {
       const hex = Math.trunc(numeric).toString(16).toUpperCase()
       const match = model.tables.STYLE.entries.find(
@@ -534,17 +540,14 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
 
   protected processBlockTables(model: DwgDatabase, db: AcDbDatabase) {
     const btrs = model.tables.BLOCK_RECORD.entries
-    // Pass 1: register every BTR shell (and metadata) before appending entities.
+    // Register every BTR shell (and metadata) before appending entities.
     // Paper-space INSERTs often appear earlier in BLOCK_RECORD order than the
     // symbol blocks they reference (e.g. *Paper_Space before 注解2). Filling
     // layout entities in the same loop used to fire entityAppended while
     // getAt(blockName) was still undefined, so the viewer committed an empty
     // group and never retried.
-    const pendingEntities: Array<{
-      entities: DwgEntity[]
-      block: AcDbBlockTableRecord
-      isPaperSpace: boolean
-    }> = []
+    const pendingEntities = this.pendingBlockEntities
+    pendingEntities.length = 0
     btrs.forEach(btr => {
       let dbBlock = db.tables.blockTable.getAt(btr.name)
       if (!dbBlock) {
@@ -582,25 +585,31 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
         isPaperSpace: dbBlock.isPaperSapce
       })
     })
+  }
 
-    // Pass 2a: symbol / anonymous block bodies first so paper INSERTs can
-    // resolve nested definitions (and rendering-cache templates stay non-empty).
+  /**
+   * Appends the entities of every non-model-space block registered by
+   * {@link processBlockTables}. Runs after `processObjects`, so extension
+   * dictionaries (fields, spatial filters, …) already resolve when
+   * `entityAppended` fires for paper-space layouts.
+   */
+  protected processBlocks(_model: DwgDatabase, _db: AcDbDatabase) {
+    const pendingEntities = this.pendingBlockEntities
+    // Symbol / anonymous block bodies first so paper INSERTs can resolve
+    // nested definitions (and rendering-cache templates stay non-empty).
     for (const pending of pendingEntities) {
       if (pending.isPaperSpace) continue
       this.processEntitiesInBlock(pending.entities, pending.block)
     }
-    // Pass 2b: paper layouts last — entityAppended converts these into the scene.
+    // Paper layouts last — entityAppended converts these into the scene.
     for (const pending of pendingEntities) {
       if (!pending.isPaperSpace) continue
       this.processEntitiesInBlock(pending.entities, pending.block)
     }
+    pendingEntities.length = 0
   }
 
-  protected processBlocks(_model: DwgDatabase, _db: AcDbDatabase) {
-    // Do nothing because entities are already processsed in method processBlockTables
-  }
-
-  private async processEntitiesInBlock(
+  private processEntitiesInBlock(
     entities: DwgEntity[],
     blockTableRecord: AcDbBlockTableRecord
   ) {
@@ -1218,10 +1227,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   private processScales(model: DwgDatabase, db: AcDbDatabase) {
-    const scales = this.optionalObjectArray<LibreDwgScaleObject>(
-      model,
-      'SCALE'
-    )
+    const scales = this.optionalObjectArray<LibreDwgScaleObject>(model, 'SCALE')
     if (!scales?.length) return
 
     const scaleDict = db.objects.scale

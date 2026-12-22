@@ -6,6 +6,7 @@ import {
   AcDbSystemVariables,
   ACTIVE_VPORT_NAME
 } from '@mlightcad/data-model'
+import type { DwgDatabase } from '@mlightcad/libredwg-web'
 
 import { AcDbLibreDwgConverter } from '../src/AcDbLibreDwgConverter'
 
@@ -32,6 +33,10 @@ class TestLibreDwgConverter extends AcDbLibreDwgConverter {
 
   processBlockTablesPublic(model: any, db: AcDbDatabase) {
     return this.processBlockTables(model, db)
+  }
+
+  processBlocksPublic(model: unknown, db: AcDbDatabase) {
+    return this.processBlocks(model as DwgDatabase, db)
   }
 }
 
@@ -111,10 +116,7 @@ describe('AcDbLibreDwgConverter', () => {
 
     const handleOnly = new AcDbDatabase()
     handleOnly.cmlstyle = 'KeepMe'
-    converter.processHeaderPublic(
-      { header: { CMLSTYLE: 8536424 } },
-      handleOnly
-    )
+    converter.processHeaderPublic({ header: { CMLSTYLE: 8536424 } }, handleOnly)
     // Raw DWG handles are not style names — leave the constructor/default alone.
     expect(handleOnly.cmlstyle).toBe('KeepMe')
   })
@@ -238,7 +240,7 @@ describe('AcDbLibreDwgConverter', () => {
     expect(defaults?.dimblk2).toBe('NOT_A_HANDLE')
   })
 
-  it('registers symbol BTRs before appending paper-space INSERTs', () => {
+  it('registers symbol BTRs before appending paper-space INSERTs', async () => {
     const db = new AcDbDatabase()
     db.createDefaultData()
     const converter = new TestLibreDwgConverter({ useWorker: false })
@@ -258,66 +260,65 @@ describe('AcDbLibreDwgConverter', () => {
 
     // *Paper_Space listed before the referenced symbol — the bug that emptied
     // title-block INSERTs when entities were filled in the same BTR loop.
-    converter.processBlockTablesPublic(
-      {
-        tables: {
-          BLOCK_RECORD: {
-            entries: [
-              {
-                name: '*Model_Space',
-                handle: '1F',
-                ownerHandle: '1',
-                flags: 0,
-                basePoint: { x: 0, y: 0, z: 0 },
-                entities: []
-              },
-              {
-                name: '*Paper_Space',
-                handle: '1B',
-                ownerHandle: '1',
-                flags: 0,
-                basePoint: { x: 0, y: 0, z: 0 },
-                entities: [
-                  {
-                    type: 'INSERT',
-                    handle: '2607',
-                    ownerBlockRecordSoftId: '1B',
-                    name: 'TitleBlock',
-                    insertionPoint: { x: 0, y: 0, z: 0 },
-                    xScale: 1,
-                    yScale: 1,
-                    zScale: 1,
-                    rotation: 0,
-                    extrusionDirection: { x: 0, y: 0, z: 1 },
-                    layer: '0',
-                    attribs: []
-                  }
-                ]
-              },
-              {
-                name: 'TitleBlock',
-                handle: 'B8',
-                ownerHandle: '1',
-                flags: 0,
-                basePoint: { x: 0, y: 0, z: 0 },
-                entities: [
-                  {
-                    type: 'LINE',
-                    handle: 'B9',
-                    ownerBlockRecordSoftId: 'B8',
-                    startPoint: { x: 0, y: 0, z: 0 },
-                    endPoint: { x: 10, y: 0, z: 0 },
-                    extrusionDirection: { x: 0, y: 0, z: 1 },
-                    layer: '0'
-                  }
-                ]
-              }
-            ]
-          }
+    const model = {
+      tables: {
+        BLOCK_RECORD: {
+          entries: [
+            {
+              name: '*Model_Space',
+              handle: '1F',
+              ownerHandle: '1',
+              flags: 0,
+              basePoint: { x: 0, y: 0, z: 0 },
+              entities: []
+            },
+            {
+              name: '*Paper_Space',
+              handle: '1B',
+              ownerHandle: '1',
+              flags: 0,
+              basePoint: { x: 0, y: 0, z: 0 },
+              entities: [
+                {
+                  type: 'INSERT',
+                  handle: '2607',
+                  ownerBlockRecordSoftId: '1B',
+                  name: 'TitleBlock',
+                  insertionPoint: { x: 0, y: 0, z: 0 },
+                  xScale: 1,
+                  yScale: 1,
+                  zScale: 1,
+                  rotation: 0,
+                  extrusionDirection: { x: 0, y: 0, z: 1 },
+                  layer: '0',
+                  attribs: []
+                }
+              ]
+            },
+            {
+              name: 'TitleBlock',
+              handle: 'B8',
+              ownerHandle: '1',
+              flags: 0,
+              basePoint: { x: 0, y: 0, z: 0 },
+              entities: [
+                {
+                  type: 'LINE',
+                  handle: 'B9',
+                  ownerBlockRecordSoftId: 'B8',
+                  startPoint: { x: 0, y: 0, z: 0 },
+                  endPoint: { x: 10, y: 0, z: 0 },
+                  extrusionDirection: { x: 0, y: 0, z: 1 },
+                  layer: '0'
+                }
+              ]
+            }
+          ]
         }
-      },
-      db
-    )
+      }
+    }
+    converter.processBlockTablesPublic(model, db)
+    await converter.processBlocksPublic(model, db)
 
     expect(db.tables.blockTable.getAt('TitleBlock')).toBeDefined()
     const paper = db.tables.blockTable.getAt('*Paper_Space')
@@ -327,9 +328,71 @@ describe('AcDbLibreDwgConverter', () => {
     )
     expect(inserts.length).toBe(1)
     expect(insertSawSymbolBlock).toBe(true)
-    expect([...db.tables.blockTable.getAt('TitleBlock')!.newIterator()].length).toBe(
-      1
-    )
+    expect(
+      [...db.tables.blockTable.getAt('TitleBlock')!.newIterator()].length
+    ).toBe(1)
+  })
+
+  it('appends paper-space entities after their extension dictionaries load', async () => {
+    const db = new AcDbDatabase()
+    db.createDefaultData()
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    const hasFieldsAtAppend: boolean[] = []
+    db.events.entityAppended.addEventListener(args => {
+      const entities = Array.isArray(args.entity) ? args.entity : [args.entity]
+      for (const entity of entities) {
+        if (entity.objectId === 'T1') hasFieldsAtAppend.push(entity.hasFields)
+      }
+    })
+
+    const model = {
+      tables: {
+        BLOCK_RECORD: {
+          entries: [
+            {
+              name: '*Paper_Space',
+              handle: '1B',
+              ownerHandle: '1',
+              flags: 0,
+              basePoint: { x: 0, y: 0, z: 0 },
+              entities: [
+                {
+                  type: 'TEXT',
+                  handle: 'T1',
+                  ownerBlockRecordSoftId: '1B',
+                  ownerDictionaryHardId: 'X1',
+                  text: 'makeall.dwg',
+                  startPoint: { x: 0, y: 0, z: 0 },
+                  textHeight: 1,
+                  rotation: 0,
+                  extrusionDirection: { x: 0, y: 0, z: 1 },
+                  layer: '0'
+                }
+              ]
+            }
+          ]
+        }
+      },
+      objects: {
+        DICTIONARY: [
+          { handle: 'X1', ownerHandle: 'T1', entries: { ACAD_FIELD: 'F1' } },
+          { handle: 'F1', ownerHandle: 'X1', entries: {} }
+        ],
+        XRECORD: [],
+        LAYOUT: [],
+        IMAGEDEF: [],
+        LAYER_FILTER: [],
+        LAYER_INDEX: [],
+        MLEADERSTYLE: [],
+        SPATIAL_FILTER: []
+      }
+    }
+    converter.processBlockTablesPublic(model, db)
+    converter.processObjectsPublic(model, db)
+    await converter.processBlocksPublic(model, db)
+
+    expect(hasFieldsAtAppend).toEqual([true])
   })
 
   it('uses the closed-filled arrow when the block table is missing', () => {
