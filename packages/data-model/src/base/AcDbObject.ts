@@ -14,6 +14,9 @@ export type AcDbObjectId = string
 /** Prefix for temporary object IDs that are not yet committed to the database */
 export const TEMP_OBJECT_ID_PREFIX = 'TEMP_'
 
+/** Extension-dictionary key under which AutoCAD stores an object's fields. */
+const ACAD_FIELD_DICT = 'ACAD_FIELD'
+
 let hostApplicationServicesProvider:
   | (() => { workingDatabase: AcDbDatabase })
   | undefined
@@ -108,6 +111,11 @@ export class AcDbObject<ATTRS extends AcDbObjectAttrs = AcDbObjectAttrs> {
    * `102 {ACAD_REACTORS` group.
    */
   private _persistentReactors?: AcDbObjectId[]
+  /**
+   * Set by importers that know the extension dictionary holds `ACAD_FIELD`
+   * but do not load the dictionary itself (DWG through LibreDWG).
+   */
+  private _hasFieldsHint?: boolean
 
   /**
    * Creates a new AcDbObject instance.
@@ -344,6 +352,30 @@ export class AcDbObject<ATTRS extends AcDbObjectAttrs = AcDbObjectAttrs> {
    */
   set extensionDictionary(value: AcDbObjectId | undefined) {
     this._attrs.set('extensionDictionary', value)
+  }
+
+  /**
+   * Whether fields are attached to this object, i.e. its extension
+   * dictionary holds an `ACAD_FIELD` entry.
+   *
+   * In ObjectARX terms, this is equivalent to `AcDbObject::hasFields()`.
+   * For TEXT / ATTRIB the field is the whole text value.
+   *
+   * Setting `true` records the `ACAD_FIELD` entry for importers that do not
+   * load extension dictionaries; it only takes effect while
+   * {@link extensionDictionary} is set.
+   */
+  get hasFields(): boolean {
+    const extId = this.extensionDictionary
+    if (!extId) return false
+    if (this._hasFieldsHint) return true
+    const dict = this._database?.getObjectById(extId) as
+      | { has?: (name: string) => boolean }
+      | undefined
+    return typeof dict?.has === 'function' && dict.has(ACAD_FIELD_DICT)
+  }
+  set hasFields(value: boolean) {
+    this._hasFieldsHint = value || undefined
   }
 
   /**

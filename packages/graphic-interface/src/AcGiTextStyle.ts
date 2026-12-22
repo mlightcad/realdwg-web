@@ -60,6 +60,12 @@ export interface AcGiMTextData {
    */
   lineSpaceStyle?: number
   widthFactor?: number
+  /**
+   * True when the text is the value of a field (`AcDbObject.hasFields`).
+   * Viewers may shade it like AutoCAD's FIELDDISPLAY; the shading is never
+   * plotted, so print/export renderers should ignore it.
+   */
+  hasFields?: boolean
 }
 
 export interface AcGiTextStyle {

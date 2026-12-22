@@ -1128,6 +1128,7 @@ export class AcDbText extends AcDbEntity {
       drawingDirection: AcGiMTextFlowDirection.BOTTOM_TO_TOP,
       attachmentPoint
     }
+    if (this.hasFields) mtextData.hasFields = true
     const drawable = renderer.mtext(mtextData, this.getTextStyle(), delay)
     if (drawable && annotationScale) {
       const userData = drawable.userData as {

@@ -6,9 +6,14 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcGiMTextAttachmentPoint } from '@mlightcad/graphic-interface'
 
-import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
+import {
+  acdbHostApplicationServices,
+  AcDbDxfFiler,
+  AcDbIdMapping
+} from '../src/base'
 import { AcDbDatabase } from '../src/database'
 import { AcDbOsnapMode } from '../src/misc'
+import { AcDbDictionary } from '../src/object'
 import {
   AcDbText,
   AcDbTextHorizontalMode,
@@ -246,6 +251,61 @@ describe('AcDbText', () => {
     const [mtextData] = renderer.mtext.mock.calls[0]
     expect(mtextData.rotation).toBeCloseTo(Math.PI, 8)
     expect(mtextData.widthFactor).toBeCloseTo(-0.8, 8)
+  })
+
+  describe('hasFields', () => {
+    function textInDatabase() {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = db
+      const text = new AcDbText()
+      text.textString = 'makeall.dwg'
+      text.height = 2
+      db.tables.blockTable.modelSpace.appendEntity(text)
+      return { db, text }
+    }
+
+    function drawnData(text: AcDbText) {
+      const renderer = { mtext: jest.fn(() => ({})) }
+      text.subWorldDraw(renderer as never, true)
+      return (renderer.mtext.mock.calls[0] as unknown[])[0] as {
+        hasFields?: boolean
+      }
+    }
+
+    it('is false without an extension dictionary, even when hinted', () => {
+      const { text } = textInDatabase()
+      text.hasFields = true
+      expect(text.hasFields).toBe(false)
+      expect(drawnData(text)).not.toHaveProperty('hasFields')
+    })
+
+    it('honors the importer hint while the extension dictionary is set', () => {
+      const { text } = textInDatabase()
+      text.extensionDictionary = '755'
+      expect(text.hasFields).toBe(false)
+      text.hasFields = true
+      expect(text.hasFields).toBe(true)
+      expect(drawnData(text).hasFields).toBe(true)
+    })
+
+    it('detects an ACAD_FIELD entry in a loaded extension dictionary', () => {
+      const { db, text } = textInDatabase()
+      const dictId = text.createExtensionDictionary()!
+      const extDict = db.getObjectById(dictId) as AcDbDictionary
+      expect(text.hasFields).toBe(false)
+      extDict.setAt('ACAD_FIELD', new AcDbDictionary(db))
+      expect(text.hasFields).toBe(true)
+      expect(drawnData(text).hasFields).toBe(true)
+    })
+
+    it('is dropped by deepClone together with the extension dictionary', () => {
+      const { text } = textInDatabase()
+      text.extensionDictionary = '755'
+      text.hasFields = true
+      const cloned = text.deepClone(undefined, new AcDbIdMapping()) as AcDbText
+      expect(cloned.hasFields).toBe(false)
+    })
   })
 
   it('applies isUpsideDown as π rotation plus widthFactor flip', () => {
