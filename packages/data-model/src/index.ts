@@ -593,6 +593,7 @@ export {
   AcDbRasterImageDef,
   AcDbScale,
   AcDbSortentsTable,
+  type AcDbSortentsEntry,
   AcDbXrecord,
   ACDB_ASSOC_NETWORK_DICT,
   AcDbAssocStatus,

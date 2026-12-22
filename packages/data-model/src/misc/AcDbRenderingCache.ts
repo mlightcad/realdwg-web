@@ -672,7 +672,10 @@ export class AcDbRenderingCache {
           // Defpoints) produces spurious markers that AutoCAD never shows.
           const skipDimensionDefinitionPoints =
             !!blockName && blockName.startsWith('*D')
-          const entities = blockTableRecord.newIterator()
+          const entities =
+            typeof blockTableRecord.newDrawOrderIterator === 'function'
+              ? blockTableRecord.newDrawOrderIterator()
+              : blockTableRecord.newIterator()
           for (const entity of entities) {
             if (!entity.visibility) {
               continue

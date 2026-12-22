@@ -40,6 +40,7 @@ import {
   AcDbRasterImageDef,
   acdbReadLayerFilterTree,
   acdbRestorePaperSpaceOverallViewportIds,
+  AcDbSortentsTable,
   AcDbSymbolTableRecord,
   AcDbTextStyleTableRecord,
   AcDbTextStyleTableRecordAttrs,
@@ -63,7 +64,8 @@ import {
   DwgDatabase,
   DwgEntity,
   DwgGroupObject,
-  DwgLayoutObject
+  DwgLayoutObject,
+  DwgSortentsTableObject
 } from '@mlightcad/libredwg-web'
 
 import { AcDbEntityConverter } from './AcDbEntitiyConverter.js'
@@ -613,11 +615,17 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     entities: DwgEntity[],
     blockTableRecord: AcDbBlockTableRecord
   ) {
+    const orderedEntities =
+      blockTableRecord.database.sortents !== 0
+        ? (blockTableRecord
+            .getSortentsTable(false)
+            ?.orderItemsByHandle(entities, item => item.handle) ?? entities)
+        : entities
     const converter = new AcDbEntityConverter()
-    const entityCount = entities.length
+    const entityCount = orderedEntities.length
     const dbEntities: AcDbEntity[] = []
     for (let i = 0; i < entityCount; i++) {
-      const entity = entities[i]
+      const entity = orderedEntities[i]
       const dbEntity = converter.convert(entity)
       if (dbEntity) {
         dbEntities.push(dbEntity)
@@ -658,12 +666,17 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       minimumChunkSize
     )
     // Groups entities by their `type` property and flattens the result into a single array.
+    const blockTableRecord = db.tables.blockTable.modelSpace
     if (this.config.convertByEntityType) {
       entities = this.groupAndFlattenByType(entities)
+    } else if (db.sortents !== 0) {
+      const sortents = blockTableRecord.getSortentsTable(false)
+      if (sortents) {
+        entities = sortents.orderItemsByHandle(entities, item => item.handle)
+      }
     }
 
     // Process the ordered entities in chunks
-    const blockTableRecord = db.tables.blockTable.modelSpace
     await batchProcessor.processChunk(async (start, end) => {
       // Logic for processing each chunk of entities
       const dbEntities: AcDbEntity[] = []
@@ -744,6 +757,13 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     db.insunits = header.INSUNITS ?? 1
     db.pdmode = header.PDMODE ?? 0
     db.pdsize = header.PDSIZE ?? 0.0
+    if (
+      header.SORTENTS != null &&
+      header.SORTENTS >= 0 &&
+      header.SORTENTS <= 127
+    ) {
+      db.sortents = Math.trunc(header.SORTENTS)
+    }
     // Match DXF $LWDISPLAY: 0 = hide lineweights, nonzero = show (default off).
     if (header.LWDISPLAY != null) {
       db.lwdisplay = header.LWDISPLAY !== 0
@@ -843,6 +863,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     this.processLayerFilters(model, db)
     this.processLayerIndexes(model, db)
     this.processSpatialFilters(model, db)
+    this.processSortentsTables(model, db)
     this.processLayerFilterTree(model, db)
     this.processMLeaderStyles(model, db)
     // Assoc objects must be resident before dictionaries are materialized so
@@ -898,6 +919,19 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
 
     const dictObjects = model.objects.DICTIONARY
     if (!dictObjects?.length) return
+
+    // Fallback for older DWG parsers that omit BTR extensionDictionary: link any
+    // dictionary owned by a BTR that carries ACAD_SORTENTS.
+    for (const dict of dictObjects) {
+      if (!dict.entries?.ACAD_SORTENTS) continue
+      const ownerId = normalize(dict.ownerHandle)
+      const dictHandle = normalize(dict.handle)
+      if (!ownerId || !dictHandle) continue
+      const dbBlock = db.tables.blockTable.getIdAt(ownerId)
+      if (dbBlock && !dbBlock.extensionDictionary) {
+        dbBlock.extensionDictionary = dictHandle
+      }
+    }
 
     const dictionaries = dictObjects.map(dict => {
       const entries: Array<{ name: string; handle: string }> = []
@@ -1672,5 +1706,36 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       return value as { x: number; y: number; z: number }
     }
     return undefined
+  }
+
+  private processSortentsTables(model: DwgDatabase, db: AcDbDatabase) {
+    const tables = this.optionalObjectArray<DwgSortentsTableObject>(
+      model,
+      'SORTENTSTABLE'
+    )
+    if (!tables?.length) return
+
+    const normalize = (handle?: string) =>
+      handle ? String(handle).trim().toUpperCase() : ''
+
+    for (const raw of tables) {
+      const handle = normalize(raw.handle)
+      if (!handle) continue
+      const sortents = new AcDbSortentsTable()
+      sortents.database = db
+      sortents.objectId = handle
+      sortents.blockId = normalize(raw.blockOwnerHandle)
+      sortents.setEntries(
+        (raw.ents ?? []).map(entry => ({
+          entityId: entry.entityHandle,
+          sortHandle: entry.sortHandle
+        }))
+      )
+      const ownerId = normalize(raw.ownerHandle)
+      db.objects.sortentsTable.setAt(handle, sortents)
+      if (ownerId && ownerId !== '0') {
+        sortents.ownerId = ownerId
+      }
+    }
   }
 }

@@ -12,6 +12,8 @@ import {
 import { AcDbObjectIterator } from '../misc/AcDbObjectIterator.js'
 import { AcDbUnitsValue } from '../misc/AcDbUnitsValue.js'
 import { acdbHexStringsToBytes } from '../misc/proxyGraphic/AcDbProxyGraphicBinaryStream.js'
+import { AcDbDictionary } from '../object/AcDbDictionary.js'
+import { AcDbSortentsTable } from '../object/AcDbSortentsTable.js'
 import {
   AcDbSymbolTableRecord,
   AcDbSymbolTableRecordAttrs
@@ -575,6 +577,80 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
    */
   newIterator(): AcDbObjectIterator<AcDbEntity> {
     return new AcDbObjectIterator(this._entities)
+  }
+
+  /**
+   * Returns the `ACAD_SORTENTS` {@link AcDbSortentsTable} owned by this block's
+   * extension dictionary, optionally creating both the extension dictionary and
+   * table when absent.
+   *
+   * @param createIfNotFound - When `true`, creates and attaches the table if missing.
+   */
+  getSortentsTable(createIfNotFound = false): AcDbSortentsTable | undefined {
+    const db = this.tryGetDatabase()
+    if (!db) return undefined
+
+    const extId = this.extensionDictionary
+    if (extId) {
+      const extDict = db.getObjectById(extId)
+      if (extDict instanceof AcDbDictionary) {
+        const existing = extDict.getAt('ACAD_SORTENTS')
+        if (existing instanceof AcDbSortentsTable) {
+          if (!existing.blockId) existing.blockId = this.objectId
+          return existing
+        }
+      }
+    }
+
+    const myId = this.objectId.trim().toUpperCase()
+    if (myId) {
+      for (const [, candidate] of db.objects.sortentsTable.entries()) {
+        if (candidate.blockId === myId) {
+          return candidate
+        }
+      }
+    }
+
+    if (!createIfNotFound) {
+      return undefined
+    }
+
+    const dictId = this.createExtensionDictionary()
+    if (!dictId) return undefined
+    const extDict = db.getObjectById(dictId)
+    if (!(extDict instanceof AcDbDictionary)) return undefined
+
+    const sortents = new AcDbSortentsTable()
+    sortents.database = db
+    sortents.blockId = this.objectId
+    extDict.setAt('ACAD_SORTENTS', sortents)
+    return sortents
+  }
+
+  /**
+   * Iterates entities in back-to-front draw order, honouring this block's
+   * {@link AcDbSortentsTable} (`ACAD_SORTENTS`) unless `$SORTENTS` disables
+   * object sorting (`0`). Falls back to raw storage order when no sortents
+   * table is present.
+   */
+  newDrawOrderIterator(): AcDbObjectIterator<AcDbEntity> {
+    const db = this.tryGetDatabase()
+    if (db && db.sortents === 0) {
+      return new AcDbObjectIterator(this._entities)
+    }
+    const sortents = this.getSortentsTable(false)
+    if (!sortents || sortents.numEntries === 0) {
+      return new AcDbObjectIterator(this._entities)
+    }
+    return new AcDbObjectIterator(sortents.getFullDrawOrder(this._entities))
+  }
+
+  private tryGetDatabase() {
+    try {
+      return this.database
+    } catch {
+      return undefined
+    }
   }
 
   /**

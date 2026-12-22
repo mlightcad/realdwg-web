@@ -17,6 +17,8 @@ import {
   ACDB_COMPARETOLERANCE_MIN,
   ACDB_MIRRTEXT_MAX,
   ACDB_MIRRTEXT_MIN,
+  ACDB_SORTENTS_MAX,
+  ACDB_SORTENTS_MIN,
   ACDB_UCSFOLLOW_MAX,
   ACDB_UCSFOLLOW_MIN,
   ACDB_UCSICON_MAX,
@@ -306,6 +308,15 @@ function applyHeaderVar(
     case '$PDSIZE':
       db.pdsize = readHeaderNumber(filer) ?? 0
       break
+    case '$SORTENTS': {
+      const n = acdbIntegerSysVarIfInRange(
+        readHeaderNumber(filer),
+        ACDB_SORTENTS_MIN,
+        ACDB_SORTENTS_MAX
+      )
+      if (n != null) db.sortents = n
+      break
+    }
     case '$TEXTSTYLE':
       db.textstyle = readHeaderString(filer) || DEFAULT_TEXT_STYLE
       break

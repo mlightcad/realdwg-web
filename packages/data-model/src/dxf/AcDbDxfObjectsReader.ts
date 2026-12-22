@@ -185,8 +185,15 @@ export class AcDbDxfObjectsReader {
       }
       case 'SORTENTSTABLE': {
         const sortents = new AcDbSortentsTable()
+        sortents.database = this._db
         sortents.dxfIn(filer)
+        const parsedOwnerId = sortents.getAttrWithoutException('ownerId')
         this._db.objects.sortentsTable.setAt(sortents.objectId, sortents)
+        // Keep the DXF ownerId (normally the BTR's extension dictionary) until
+        // materializeBufferedDictionaries links ACAD_SORTENTS.
+        if (parsedOwnerId) {
+          sortents.ownerId = parsedOwnerId
+        }
         break
       }
       case 'DICTIONARY':

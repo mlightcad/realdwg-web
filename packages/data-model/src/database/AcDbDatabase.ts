@@ -47,6 +47,9 @@ import {
   ACDB_COMPARETOLERANCE_MAX,
   ACDB_COMPARETOLERANCE_MIN,
   ACDB_UCSICON_DEFAULT,
+  ACDB_SORTENTS_DEFAULT,
+  ACDB_SORTENTS_MAX,
+  ACDB_SORTENTS_MIN,
   ACDB_WORLDUCS_DEFAULT,
   ACDB_WORLDUCS_MAX,
   ACDB_WORLDUCS_MIN,
@@ -187,6 +190,7 @@ const DXF_HEADER_NATIVE_VARS = new Set([
   '$EXTMAX',
   '$PDMODE',
   '$PDSIZE',
+  '$SORTENTS',
   '$OSMODE',
   '$ORTHOMODE',
   '$MIRRTEXT',
@@ -567,6 +571,8 @@ export class AcDbDatabase extends AcDbObject {
   private _ucsydir: AcGePoint3d
   /** WORLDUCS: whether the current UCS matches the WCS */
   private _worlducs: number
+  /** SORTENTS: object sorting bitflags ($SORTENTS, default 127) */
+  private _sortents: number
   /** Tables in the database */
   private _tables: AcDbTables
   /** Class definitions from DXF CLASSES / DWG class table (needed for proxy entities). */
@@ -757,6 +763,7 @@ export class AcDbDatabase extends AcDbObject {
     this._ucsxdir = new AcGePoint3d(1, 0, 0)
     this._ucsydir = new AcGePoint3d(0, 1, 0)
     this._worlducs = ACDB_WORLDUCS_DEFAULT
+    this._sortents = ACDB_SORTENTS_DEFAULT
     this._maxHandle = 0
     this._tables = {
       appIdTable: new AcDbRegAppTable(this),
@@ -1081,7 +1088,9 @@ export class AcDbDatabase extends AcDbObject {
     this.transactionManager.flushPendingEntityModifiedEvents()
     this.transactionManager.flushPendingLayerModifiedEvents()
 
-    const appended = this._pendingEntityAppended
+    const appended = this.orderAppendedEntitiesByDrawOrder(
+      this._pendingEntityAppended
+    )
     this._pendingEntityAppended = []
     const total = appended.length
     const size = Math.max(1, chunkSize)
@@ -1200,7 +1209,9 @@ export class AcDbDatabase extends AcDbObject {
    */
   private flushEventBatch(): void {
     if (this._pendingEntityAppended.length > 0) {
-      const appended = this._pendingEntityAppended
+      const appended = this.orderAppendedEntitiesByDrawOrder(
+        this._pendingEntityAppended
+      )
       this._pendingEntityAppended = []
       this.events.entityAppended.dispatch({
         database: this,
@@ -1209,6 +1220,68 @@ export class AcDbDatabase extends AcDbObject {
     }
 
     this.flushEventBatchRemainder()
+  }
+
+  /**
+   * Reorders batched `entityAppended` items per owning block record according
+   * to each block's `ACAD_SORTENTS` table so progressive viewer conversion
+   * reserves draw-order bands in true draw order.
+   */
+  private orderAppendedEntitiesByDrawOrder(
+    entities: readonly AcDbEntity[]
+  ): AcDbEntity[] {
+    if (entities.length <= 1 || this._sortents === 0) {
+      return [...entities]
+    }
+    const groupsByOwner = new Map<string, AcDbEntity[]>()
+    for (const entity of entities) {
+      const ownerId = (entity.getAttrWithoutException('ownerId') ?? '')
+        .trim()
+        .toUpperCase()
+      let group = groupsByOwner.get(ownerId)
+      if (!group) {
+        group = []
+        groupsByOwner.set(ownerId, group)
+      }
+      group.push(entity)
+    }
+
+    let anyReordered = false
+    const orderedByOwner = new Map<string, AcDbEntity[]>()
+    for (const [ownerId, group] of groupsByOwner) {
+      if (!ownerId || group.length <= 1) continue
+      let owner = this.getObjectById(ownerId)
+      if (!(owner instanceof AcDbBlockTableRecord)) {
+        owner = undefined
+        for (const btr of this.tables.blockTable.newIterator()) {
+          if ((btr.objectId ?? '').trim().toUpperCase() === ownerId) {
+            owner = btr
+            break
+          }
+        }
+      }
+      if (!(owner instanceof AcDbBlockTableRecord)) continue
+      const sortents = owner.getSortentsTable(false)
+      if (!sortents || sortents.numEntries === 0) continue
+      orderedByOwner.set(ownerId, sortents.getFullDrawOrder(group))
+      anyReordered = true
+    }
+
+    if (!anyReordered) {
+      return [...entities]
+    }
+
+    const cursors = new Map<string, number>()
+    return entities.map(entity => {
+      const ownerId = (entity.getAttrWithoutException('ownerId') ?? '')
+        .trim()
+        .toUpperCase()
+      const ordered = orderedByOwner.get(ownerId)
+      if (!ordered) return entity
+      const idx = cursors.get(ownerId) ?? 0
+      cursors.set(ownerId, idx + 1)
+      return ordered[idx] ?? entity
+    })
   }
 
   /** Flushes non-append batch queues (erase / dictionary) after entity appends. */
@@ -1467,6 +1540,21 @@ export class AcDbDatabase extends AcDbObject {
         for (const layout of this._objects.layout.newIterator()) {
           if (layout.blockTableRecordId === oldId) {
             layout.blockTableRecordId = handle
+          }
+        }
+        const normOld = oldId.trim().toUpperCase()
+        for (const [, sortents] of this._objects.sortentsTable.entries()) {
+          if (sortents.blockId === normOld) {
+            sortents.blockId = handle
+          }
+        }
+        if (object.extensionDictionary) {
+          const extDict = this.getObjectById(object.extensionDictionary)
+          if (
+            extDict &&
+            extDict.getAttrWithoutException('ownerId') === oldId
+          ) {
+            extDict.ownerId = handle
           }
         }
       }
@@ -2950,6 +3038,30 @@ export class AcDbDatabase extends AcDbObject {
   }
 
   /**
+   * Object sorting methods bitmask (**SORTENTS** / `$SORTENTS`, range `0`–`127`,
+   * default `127`). Saved in the drawing header.
+   */
+  get sortents(): number {
+    return this._sortents
+  }
+  set sortents(value: number) {
+    const nextValue = acdbCoerceIntegerSysVar(
+      'SORTENTS',
+      value ?? ACDB_SORTENTS_DEFAULT,
+      ACDB_SORTENTS_MIN,
+      ACDB_SORTENTS_MAX
+    )
+    this.updateSysVar(
+      AcDbSystemVariables.SORTENTS,
+      this._sortents,
+      nextValue,
+      coerced => {
+        this._sortents = coerced
+      }
+    )
+  }
+
+  /**
    * Returns VPORT `*Active`, creating it with AutoCAD UCSICON default (`3`)
    * when missing. ObjectARX keeps **UCSICON** / **UCSFOLLOW** / **UCSVP** on
    * the viewport record, not on {@link AcDbDatabase}.
@@ -4060,6 +4172,10 @@ export class AcDbDatabase extends AcDbObject {
     filer.writeInt32(70, this.pdmode)
     filer.writeString(9, '$PDSIZE')
     filer.writeDouble(40, this.pdsize)
+    if (filer.capabilities.supportsSubclassMarkers) {
+      filer.writeString(9, '$SORTENTS')
+      filer.writeInt8(280, this.sortents)
+    }
     filer.writeString(9, '$OSMODE')
     filer.writeInt32(70, this.osmode)
     filer.writeString(9, '$ORTHOMODE')
@@ -4356,7 +4472,20 @@ export class AcDbDatabase extends AcDbObject {
     ensureRootEntry('ACAD_LAYOUT', this.objects.layout)
     // AutoCAD always expects an ACAD_GROUP dictionary (may be empty).
     ensureRootEntry('ACAD_GROUP', this.objects.group)
-    if (this.objects.sortentsTable.numEntries > 0) {
+    let hasRootSortents = false
+    const sortentsDictId = this.objects.sortentsTable.objectId
+      .trim()
+      .toUpperCase()
+    for (const [, sortents] of this.objects.sortentsTable.entries()) {
+      const ownerId = (sortents.getAttrWithoutException('ownerId') ?? '')
+        .trim()
+        .toUpperCase()
+      if (!ownerId || ownerId === sortentsDictId) {
+        hasRootSortents = true
+        break
+      }
+    }
+    if (hasRootSortents) {
       ensureRootEntry('ACAD_SORTENTS', this.objects.sortentsTable)
     } else {
       dropRootEntry('ACAD_SORTENTS')
@@ -5000,6 +5129,7 @@ export class AcDbDatabase extends AcDbObject {
     this._objects.dictionaryVar.removeAll()
     this._objects.xrecord.removeAll()
     this._objects.sortentsTable.removeAll()
+    this._sortents = ACDB_SORTENTS_DEFAULT
     this._cannoscale = '1:1'
     this._dimStyleAnnotationScales.clear()
     this._annoallvisible = true

@@ -2598,7 +2598,6 @@ export class AcDbHatch extends AcDbEntity {
             }
           : undefined
       }
-      traits.drawOrder = -1
       const areas = this.buildAreasFromLoops()
       const renderArea = (area: AcGeArea2d) =>
         ocsToWcs ? area.clone().transform(ocsToWcs) : area
