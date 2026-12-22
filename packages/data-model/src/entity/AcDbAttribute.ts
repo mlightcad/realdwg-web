@@ -408,6 +408,7 @@ export class AcDbAttribute extends AcDbText {
         lineSpaceFactor: this.mtext.lineSpacingFactor,
         lineSpaceStyle: this.mtext.lineSpacingStyle
       }
+      if (this.hasFields) mtextData.hasFields = true
       const drawable = renderer.mtext(mtextData, this.getTextStyle(), delay)
       if (drawable && presentation.annotationScale) {
         const userData = (drawable.userData ??= {}) as {

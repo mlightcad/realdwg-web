@@ -7,6 +7,7 @@ import {
 
 import { acdbDwgCodePageEnumToName } from './dwgCodePageEnumToName.js'
 import { acdbEnsureDwgThumbnailImage } from './extractDwgThumbnailImage.js'
+import { acdbMarkLibreDwgFieldEntities } from './markLibreDwgFieldEntities.js'
 import { acdbNormalizeLibreDwgLineWeights } from './normalizeLibreDwgLineWeights.js'
 
 type LibreDwgInstance = NonNullable<Awaited<ReturnType<typeof LibreDwg.create>>>
@@ -80,6 +81,7 @@ export async function parseLibreDwgFile(
   attachAcadVersion(libredwg, dwgDataPtr, result.database)
   attachDwgCodePage(libredwg, dwgDataPtr, result.database)
   attachDimStyleAnnotationScales(libredwg, dwgDataPtr, result.database)
+  acdbMarkLibreDwgFieldEntities(result.database)
   acdbNormalizeLibreDwgLineWeights(
     result.database,
     resolvedType === Dwg_File_Type.DWG
