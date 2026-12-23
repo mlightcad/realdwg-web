@@ -191,6 +191,38 @@ export function acdbDecodeDimStyleColor(raw: unknown): AcCmColor {
 }
 
 /**
+ * Converts a dim-style color to the color index stored in DXF.
+ *
+ * DIMCLRD, DIMCLRE, DIMCLRT and DIMTFILLCLR are 16-bit color indexes there,
+ * so a true color is replaced by the closest index.
+ */
+export function acdbDimStyleColorToAci(raw: unknown): number {
+  const color = acdbDecodeDimStyleColor(raw)
+  const index = color.colorIndex
+  if (index != null) return index
+  const rgb = color.RGB
+  if (rgb == null) return 0
+
+  const candidate = new AcCmColor()
+  let closest = 7
+  let closestDistance = Infinity
+  for (let aci = 1; aci < 256; aci++) {
+    candidate.colorIndex = aci
+    const other = candidate.RGB
+    if (other == null) continue
+    const red = ((rgb >> 16) & 0xff) - ((other >> 16) & 0xff)
+    const green = ((rgb >> 8) & 0xff) - ((other >> 8) & 0xff)
+    const blue = (rgb & 0xff) - (other & 0xff)
+    const distance = red * red + green * green + blue * blue
+    if (distance < closestDistance) {
+      closestDistance = distance
+      closest = aci
+    }
+  }
+  return closest
+}
+
+/**
  * Normalizes a dim-style color field to a plain number for
  * {@link AcDbDimStyleTableRecord} storage (`0` / `1..255` / `256`, or packed RGB).
  */

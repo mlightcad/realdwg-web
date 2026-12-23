@@ -160,6 +160,7 @@ export {
   acdbDecodeDimStyleColor,
   acdbDecodeMLeaderStyleRawColor,
   acdbEncodeMLeaderStyleRawColor,
+  acdbDimStyleColorToAci,
   acdbNormalizeDimStyleColorNumber,
   type AcDbDwgColorLike
 } from './AcDbMLeaderStyleColorCodec.js'

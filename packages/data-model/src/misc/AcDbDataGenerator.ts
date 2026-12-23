@@ -168,6 +168,9 @@ export class AcDbDataGenerator {
     const name = blockName.toUpperCase()
     const block = new AcDbBlockTableRecord()
     block.name = blockName
+    // The entities must not end up in the working database when another
+    // database is being exported.
+    block.database = this.db
 
     const add = (entity: AcDbEntity) => this.appendArrowEntity(block, entity)
     const addLine = (x1: number, y1: number, x2: number, y2: number) =>
