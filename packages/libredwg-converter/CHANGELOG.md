@@ -1,5 +1,16 @@
 # @mlightcad/libredwg-converter
 
+## 3.17.0
+
+### Minor Changes
+
+- feat: honors AutoCAD draw order by parsing per-block SORTENTSTABLE sort handles from DXF and DWG, so entities render back-to-front as arranged with DRAWORDER and hatches follow the same order instead of always sitting behind. Adds APIs to reorder entities plus the SORTENTS and HPDRAWORDER system variables, and keeps Node builtin imports runtime-only so Next.js hosts bundle cleanly
+
+### Patch Changes
+
+- Updated dependencies
+  - @mlightcad/data-model@1.17.0
+
 ## 3.16.31
 
 ### Patch Changes
