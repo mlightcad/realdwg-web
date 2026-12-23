@@ -29,4 +29,46 @@ describe('AcDbDataGenerator', () => {
     generator.createArrowBlock()
     expect(db.tables.blockTable.getAt('_CAXARROW')).toBeDefined()
   })
+
+  it('authors generated arrow blocks on layer 0 whatever the current layer is', () => {
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    db.clayer = 'CURRENT'
+    db.hplayer = 'HATCH'
+    const generator = new AcDbDataGenerator(db)
+
+    const arrowBlockNames = [
+      '_CAXARROW',
+      '_CLOSEDFILLED',
+      '_CLOSED',
+      '_CLOSEDBLANK',
+      '_OPEN',
+      '_OPEN30',
+      '_OPEN90',
+      '_OBLIQUE',
+      '_ARCHTICK',
+      '_DOT',
+      '_DOTSMALL',
+      '_SMALL',
+      '_DOTBLANK',
+      '_BOXFILLED',
+      '_BOXBLANK',
+      '_DATUMFILLED',
+      '_DATUMBLANK',
+      '_ORIGIN',
+      '_ORIGIN2',
+      '_INTEGRAL',
+      '_UNKNOWN'
+    ]
+    for (const name of arrowBlockNames) {
+      generator.ensureArrowBlock(name)
+      const entities = db.tables.blockTable.getAt(name)!.newIterator().toArray()
+      expect(entities.length).toBeGreaterThan(0)
+      // Layer 0 inside a block follows the layer of whatever references the
+      // block. Any other layer ties the arrowhead to that layer's state.
+      for (const entity of entities) {
+        expect(entity.layer).toBe('0')
+      }
+    }
+  })
 })

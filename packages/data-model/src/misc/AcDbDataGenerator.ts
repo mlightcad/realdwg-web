@@ -315,12 +315,19 @@ export class AcDbDataGenerator {
    * with the dimension line color (DIMCLRD). Leaving the default ByLayer
    * color makes the arrow follow layer 0 / CECOLOR, which is black when the
    * leader line itself is a style color.
+   *
+   * They are also authored on layer 0, like the entities of generated
+   * dimension blocks, so they follow the layer of the entity that references
+   * the block. An entity without a layer takes the current layer (CLAYER, or
+   * HPLAYER for hatches), which would tie every generated arrowhead to that
+   * layer's state.
    */
   private appendArrowEntity(
     block: AcDbBlockTableRecord,
     entity: AcDbHatch | AcDbLine
   ) {
     entity.color = new AcCmColor().setByBlock()
+    entity.layer = '0'
     block.appendEntity(entity)
   }
 
