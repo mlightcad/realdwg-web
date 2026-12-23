@@ -4,6 +4,7 @@ import {
   AcGePolyline2d
 } from '@mlightcad/geometry-engine'
 
+import { AcDbDxfFiler } from '../src/base/AcDbDxfFiler'
 import { acdbAssignWorkingDatabase } from '../src/base/AcDbObject'
 import { AcDbDatabase } from '../src/database/AcDbDatabase'
 import { AcDbSystemVariables } from '../src/database/AcDbSystemVariables'
@@ -163,6 +164,84 @@ describe('AcDbSortentsTable and draw-order iteration', () => {
         .toArray()
         .map(e => e.objectId)
     ).toEqual(['102', '101', '103', '100'])
+  })
+
+  it('updates entries in place after inserts, removals, and re-adds', () => {
+    const table =
+      createDb().tables.blockTable.modelSpace.getSortentsTable(true)!
+    table.setEntries([
+      { entityId: 'a1', sortHandle: '10' },
+      { entityId: 'A2', sortHandle: '20' },
+      { entityId: 'A3', sortHandle: '30' },
+      { entityId: 'A1', sortHandle: '11' }
+    ])
+    expect(table.entries).toEqual([
+      { entityId: 'A1', sortHandle: '11' },
+      { entityId: 'A2', sortHandle: '20' },
+      { entityId: 'A3', sortHandle: '30' }
+    ])
+
+    // Removal shifts later entries; updates must still hit the right one.
+    expect(table.removeEntity('A1')).toBe(true)
+    table.setSortHandle('A3', '31')
+    table.setSortHandle('A1', '12')
+    expect(table.entries).toEqual([
+      { entityId: 'A2', sortHandle: '20' },
+      { entityId: 'A3', sortHandle: '31' },
+      { entityId: 'A1', sortHandle: '12' }
+    ])
+
+    table.entityIds = ['B1', 'B2']
+    table.setSortHandle('B2', '40')
+    expect(table.entries).toEqual([
+      { entityId: 'B1', sortHandle: '' },
+      { entityId: 'B2', sortHandle: '40' }
+    ])
+
+    table.clear()
+    table.setSortHandle('B2', '50')
+    expect(table.entries).toEqual([{ entityId: 'B2', sortHandle: '50' }])
+  })
+
+  it('keeps updated sort handles for duplicate entity IDs after a removal', () => {
+    const table =
+      createDb().tables.blockTable.modelSpace.getSortentsTable(true)!
+    // Unlike setEntries, DXF input keeps repeated entity IDs.
+    table.dxfInFields(
+      AcDbDxfFiler.fromString(
+        [
+          ...['100', 'AcDbSortentsTable', '330', '1F'],
+          ...['331', 'A1', '5', '10'],
+          ...['331', 'A2', '5', '20'],
+          ...['331', 'A1', '5', '11'],
+          ...['0', 'ENDSEC']
+        ].join('\n') + '\n'
+      )
+    )
+    expect(table.numEntries).toBe(3)
+    expect(table.getSortHandle('A1')).toBe('11')
+
+    table.setSortHandle('A1', '30')
+    expect(table.removeEntity('A2')).toBe(true)
+    expect(table.getSortHandle('A1')).toBe('30')
+  })
+
+  it('does not scan existing entries for each bulk insert', () => {
+    const table =
+      createDb().tables.blockTable.modelSpace.getSortentsTable(true)!
+    const findIndex = jest.spyOn(Array.prototype, 'findIndex')
+    try {
+      table.setEntries(
+        Array.from({ length: 1000 }, (_, i) => ({
+          entityId: (i + 1).toString(16),
+          sortHandle: (i + 2).toString(16)
+        }))
+      )
+      expect(findIndex).not.toHaveBeenCalled()
+    } finally {
+      findIndex.mockRestore()
+    }
+    expect(table.numEntries).toBe(1000)
   })
 
   it('round-trips BTR ACAD_SORTENTS and $SORTENTS through DXF and emits batched appends in draw order', async () => {
