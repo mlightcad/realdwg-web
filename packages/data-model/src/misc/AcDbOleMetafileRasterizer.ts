@@ -124,12 +124,17 @@ let acdbHostCanvasModulePromise: Promise<AcDbHostCanvasModule | undefined> |
 /**
  * Dynamic `import()` of a Node builtin without a string-literal `node:…`
  * specifier — dualRuntime forbids those in library source / browser bundles.
+ * `webpackIgnore` / Turbopack leave the call as a runtime import so hosts
+ * (e.g. Next.js) do not fail with "Can't resolve <dynamic>".
  */
 async function acdbImportNodeBuiltin(
   name: string
 ): Promise<Record<string, unknown>> {
   const specifier = ['node', name].join(':')
-  return (await import(specifier)) as Record<string, unknown>
+  return (await import(/* webpackIgnore: true */ specifier)) as Record<
+    string,
+    unknown
+  >
 }
 
 /**
