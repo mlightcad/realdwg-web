@@ -1,5 +1,6 @@
-import { AcCmColor } from '@mlightcad/common'
+import { AcCmColor, AcCmTransparency } from '@mlightcad/common'
 import { AcGeLine2d, AcGeLoop2d } from '@mlightcad/geometry-engine'
+import { AcGiLineWeight } from '@mlightcad/graphic-interface'
 
 import { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
 import { AcDbDatabase } from '../database/AcDbDatabase.js'
@@ -10,7 +11,11 @@ import { AcDbTextStyleTableRecord } from '../database/AcDbTextStyleTableRecord.j
 import { AcDbHatch } from '../entity/AcDbHatch.js'
 import { AcDbLine } from '../entity/AcDbLine.js'
 import { AcDbLayout } from '../object/layout/AcDbLayout.js'
-import { DEFAULT_TEXT_STYLE, HATCH_PATTERN_SOLID } from './AcDbConstants.js'
+import {
+  ByBlock,
+  DEFAULT_TEXT_STYLE,
+  HATCH_PATTERN_SOLID
+} from './AcDbConstants.js'
 
 export class AcDbDataGenerator {
   readonly db: AcDbDatabase
@@ -315,12 +320,28 @@ export class AcDbDataGenerator {
    * with the dimension line color (DIMCLRD). Leaving the default ByLayer
    * color makes the arrow follow layer 0 / CECOLOR, which is black when the
    * leader line itself is a style color.
+   *
+   * They are also authored on layer 0, like the entities of generated
+   * dimension blocks, so they follow the layer of the entity that references
+   * the block. An entity without a layer takes the current layer (CLAYER, or
+   * HPLAYER for hatches), which would tie every generated arrowhead to that
+   * layer's state.
+   *
+   * The remaining common properties are assigned for the same reason: left
+   * unset they are seeded from CELTYPE, CELWEIGHT, CELTSCALE and
+   * HPTRANSPARENCY. Linetype and lineweight are ByBlock, linetype scale is 1
+   * and transparency is ByLayer, as in arrow blocks stored by AutoCAD.
    */
   private appendArrowEntity(
     block: AcDbBlockTableRecord,
     entity: AcDbHatch | AcDbLine
   ) {
     entity.color = new AcCmColor().setByBlock()
+    entity.layer = '0'
+    entity.lineType = ByBlock
+    entity.lineWeight = AcGiLineWeight.ByBlock
+    entity.linetypeScale = 1
+    entity.transparency = new AcCmTransparency()
     block.appendEntity(entity)
   }
 

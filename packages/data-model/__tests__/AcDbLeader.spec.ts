@@ -19,7 +19,8 @@ import {
 import {
   AcDbBlockTableRecord,
   AcDbDatabase,
-  AcDbDimStyleTableRecord
+  AcDbDimStyleTableRecord,
+  AcDbLayerTableRecord
 } from '../src/database'
 import {
   AcDbLeader,
@@ -847,6 +848,51 @@ describe('AcDbLeader', () => {
         expect(arrowEntity?.color.isByBlock).toBe(true)
         expect(lineRgb).toBe(0xff0000)
         expect(fillRgb).toBe(lineRgb)
+      } finally {
+        AcDbRenderingCache.instance.clear()
+      }
+    })
+
+    it('draws a generated arrowhead when the current layer is a no-plot layer', () => {
+      const db = createWorkingDb()
+      const noPlotLayer = new AcDbLayerTableRecord()
+      noPlotLayer.name = 'NOPLOT'
+      noPlotLayer.isPlottable = false
+      db.tables.layerTable.add(noPlotLayer)
+      // The arrow block is generated on demand and must not pick up CLAYER.
+      db.clayer = 'NOPLOT'
+      ;(db as unknown as { _drawNoPlotLayers: boolean })._drawNoPlotLayers =
+        false
+
+      const style = new AcDbDimStyleTableRecord()
+      style.name = 'GENERATED_ARROW'
+      style.dimldrblk = ''
+      db.tables.dimStyleTable.add(style)
+
+      const leader = createLeader(true)
+      leader.dimensionStyle = 'GENERATED_ARROW'
+      leader.layer = '0'
+      db.tables.blockTable.modelSpace.appendEntity(leader)
+
+      const renderer = createArrowRenderer()
+      renderer.context = new AcGiContext()
+      renderer.group = jest.fn((entities: unknown[]) => ({
+        kind: 'group',
+        entities,
+        userData: {} as { blockCacheKey?: string },
+        fastDeepClone() {
+          return this
+        },
+        applyMatrix() {
+          return this
+        }
+      }))
+      AcDbRenderingCache.instance.clear()
+      try {
+        leader.subWorldDraw(renderer as never)
+
+        expect(renderer.lines).toHaveBeenCalledTimes(1)
+        expect(renderer.area).toHaveBeenCalledTimes(1)
       } finally {
         AcDbRenderingCache.instance.clear()
       }
