@@ -37,6 +37,7 @@ describe('AcDbDwgVersion', () => {
         supportsMLeader: boolean
         supportsHatchHeaderVars: boolean
         supportsVportExtendedFields: boolean
+        supportsDimStyleLinetypes: boolean
       }
     }> = [
       {
@@ -55,7 +56,8 @@ describe('AcDbDwgVersion', () => {
           supportsBlockRecordUnitsFlags: false,
           supportsMLeader: false,
           supportsHatchHeaderVars: false,
-          supportsVportExtendedFields: false
+          supportsVportExtendedFields: false,
+          supportsDimStyleLinetypes: false
         }
       },
       {
@@ -74,7 +76,8 @@ describe('AcDbDwgVersion', () => {
           supportsBlockRecordUnitsFlags: false,
           supportsMLeader: false,
           supportsHatchHeaderVars: false,
-          supportsVportExtendedFields: false
+          supportsVportExtendedFields: false,
+          supportsDimStyleLinetypes: false
         }
       },
       {
@@ -93,7 +96,8 @@ describe('AcDbDwgVersion', () => {
           supportsBlockRecordUnitsFlags: false,
           supportsMLeader: false,
           supportsHatchHeaderVars: false,
-          supportsVportExtendedFields: false
+          supportsVportExtendedFields: false,
+          supportsDimStyleLinetypes: false
         }
       },
       {
@@ -112,7 +116,8 @@ describe('AcDbDwgVersion', () => {
           supportsBlockRecordUnitsFlags: true,
           supportsMLeader: true,
           supportsHatchHeaderVars: false,
-          supportsVportExtendedFields: true
+          supportsVportExtendedFields: true,
+          supportsDimStyleLinetypes: true
         }
       },
       {
@@ -131,7 +136,8 @@ describe('AcDbDwgVersion', () => {
           supportsBlockRecordUnitsFlags: true,
           supportsMLeader: true,
           supportsHatchHeaderVars: true,
-          supportsVportExtendedFields: true
+          supportsVportExtendedFields: true,
+          supportsDimStyleLinetypes: true
         }
       }
     ]

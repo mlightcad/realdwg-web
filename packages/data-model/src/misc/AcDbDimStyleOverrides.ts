@@ -4,6 +4,7 @@ import { AcDbResultBuffer } from '../base/AcDbResultBuffer.js'
 import type { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
 import type { AcDbDatabase } from '../database/AcDbDatabase.js'
 import { AcDbDimStyleTableRecord } from '../database/AcDbDimStyleTableRecord.js'
+import type { AcDbLinetypeTableRecord } from '../database/AcDbLinetypeTableRecord.js'
 import type { AcDbTextStyleTableRecord } from '../database/AcDbTextStyleTableRecord.js'
 
 /** Registered application name that carries the `DSTYLE` override block. */
@@ -108,6 +109,9 @@ const DIMSTYLE_CODE_TO_PROPERTY: Readonly<Record<number, string>> = {
   342: 'dimblk',
   343: 'dimblk1',
   344: 'dimblk2',
+  345: 'dimltype',
+  346: 'dimltex1',
+  347: 'dimltex2',
   // Lineweights
   371: 'dimlwd',
   372: 'dimlwe'
@@ -119,7 +123,9 @@ const DIMSTYLE_CODE_TO_PROPERTY: Readonly<Record<number, string>> = {
  * Their XData value is stored as a 1005 handle and must be resolved to the
  * referenced object's name before it can be written onto a style record.
  */
-const HANDLE_REFERENCE_CODES = new Set([340, 341, 342, 343, 344])
+const HANDLE_REFERENCE_CODES = new Set([
+  340, 341, 342, 343, 344, 345, 346, 347
+])
 
 /** Returns the DIMSTYLE property name for a group code, if supported. */
 export function acdbDimStylePropertyForCode(code: number): string | undefined {
@@ -140,7 +146,7 @@ export function acdbDimStylePropertyForCode(code: number): string | undefined {
  * 1002 }
  * ```
  *
- * Handle-valued overrides (340–344) keep their raw handle string here; use
+ * Handle-valued overrides (340–347) keep their raw handle string here; use
  * {@link acdbResolveDimStyleOverrides} to turn them into record names.
  *
  * The read path is allocation-free on the compact import form: it never
@@ -222,6 +228,9 @@ function acdbOverrideValueFromXData(
 /** Arrow-block override codes; an empty name means the closed-filled arrow. */
 const ARROW_BLOCK_CODES = new Set([341, 342, 343, 344])
 
+/** Linetype override codes; an empty name means ByBlock. */
+const LINETYPE_CODES = new Set([345, 346, 347])
+
 /**
  * DIMSTYLE variables whose value is text rather than a number.
  *
@@ -236,7 +245,10 @@ const STRING_DIMSTYLE_PROPERTIES = new Set([
   'dimldrblk',
   'dimblk',
   'dimblk1',
-  'dimblk2'
+  'dimblk2',
+  'dimltype',
+  'dimltex1',
+  'dimltex2'
 ])
 
 /**
@@ -271,7 +283,8 @@ function acdbCoerceOverrideValue(
 }
 
 /**
- * Resolves handle-valued overrides (DIMTXSTY / DIMLDRBLK / DIMBLK*) to names.
+ * Resolves handle-valued overrides (DIMTXSTY / DIMLDRBLK / DIMBLK* /
+ * DIMLTYPE / DIMLTEX*) to names.
  *
  * AutoCAD only records an override when the entity value differs from the
  * style, so the very common `(1070 . 341) (1005 . 0)` is meaningful: it clears
@@ -279,6 +292,7 @@ function acdbCoerceOverrideValue(
  * instead of the block referenced by the style. A zero arrow handle is turned
  * into an empty name (satisfying that), while DIMTXSTY = 0 is ignored because an
  * empty text style would leave the dimension text without a style at all.
+ * A zero linetype handle means ByBlock.
  *
  * @param overrides - Raw overrides from {@link acdbReadDimStyleOverrides}
  * @param database - Database used to look up the referenced records
@@ -304,6 +318,19 @@ export function acdbResolveDimStyleOverrides(
       const style = database.getObjectById(handle)
       const name = (style as AcDbTextStyleTableRecord | undefined)?.name
       if (name) resolved.push({ code: override.code, value: name })
+      continue
+    }
+
+    if (LINETYPE_CODES.has(override.code)) {
+      // A dangling handle keeps the linetype of the style.
+      const name = cleared
+        ? ''
+        : (
+            database?.getObjectById(handle) as
+              | AcDbLinetypeTableRecord
+              | undefined
+          )?.name
+      if (name != null) resolved.push({ code: override.code, value: name })
       continue
     }
 
@@ -393,7 +420,7 @@ export function acdbResolveEffectiveDimStyle(
  *
  * @param object - Entity receiving the overrides
  * @param overrides - Overrides to store; values may be numbers, strings or
- *   handle strings for the 340–344 group codes
+ *   handle strings for the 340–347 group codes
  */
 export function acdbWriteDimStyleOverrides(
   object: AcDbObject,

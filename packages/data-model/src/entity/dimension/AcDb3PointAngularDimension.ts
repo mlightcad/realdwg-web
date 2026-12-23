@@ -275,13 +275,13 @@ export class AcDb3PointAngularDimension extends AcDbDimension {
     if (style.dimse1 === 0) {
       const extEnd = acdbPointAt(this.centerPoint, a1, radius)
       block.appendEntity(
-        acdbCreateDimLineEntity(this.xLine1Point, extEnd, style, 'extension')
+        acdbCreateDimLineEntity(this.xLine1Point, extEnd, style, 'extension1')
       )
     }
     if (style.dimse2 === 0) {
       const extEnd = acdbPointAt(this.centerPoint, a2, radius)
       block.appendEntity(
-        acdbCreateDimLineEntity(this.xLine2Point, extEnd, style, 'extension')
+        acdbCreateDimLineEntity(this.xLine2Point, extEnd, style, 'extension2')
       )
     }
 
@@ -325,13 +325,15 @@ export class AcDb3PointAngularDimension extends AcDbDimension {
       pStart,
       start - Math.PI / 2,
       scale,
-      arrow1
+      arrow1,
+      style
     )
     const aEnd = acdbCreateDimArrowInsert(
       pEnd,
       end + Math.PI / 2,
       scale,
-      arrow2
+      arrow2,
+      style
     )
     if (aStart) block.appendEntity(aStart)
     if (aEnd) block.appendEntity(aEnd)

@@ -348,9 +348,16 @@ export class AcDbDiametricDimension extends AcDbDimension {
       this.farChordPoint,
       angle + Math.PI,
       scale,
-      arrow1
+      arrow1,
+      style
     )
-    const a2 = acdbCreateDimArrowInsert(this.chordPoint, angle, scale, arrow2)
+    const a2 = acdbCreateDimArrowInsert(
+      this.chordPoint,
+      angle,
+      scale,
+      arrow2,
+      style
+    )
     if (a1) block.appendEntity(a1)
     if (a2) block.appendEntity(a2)
 
@@ -421,7 +428,8 @@ export class AcDbDiametricDimension extends AcDbDimension {
         end,
         inside ? outward : outward + Math.PI,
         scale,
-        nearChord ? arrow2 : arrow1
+        nearChord ? arrow2 : arrow1,
+        style
       )
       if (arrow) block.appendEntity(arrow)
       const direction = inside
@@ -437,9 +445,16 @@ export class AcDbDiametricDimension extends AcDbDimension {
         this.farChordPoint,
         angle + Math.PI,
         scale,
-        arrow1
+        arrow1,
+        style
       )
-      const a2 = acdbCreateDimArrowInsert(this.chordPoint, angle, scale, arrow2)
+      const a2 = acdbCreateDimArrowInsert(
+        this.chordPoint,
+        angle,
+        scale,
+        arrow2,
+        style
+      )
       if (a1) block.appendEntity(a1)
       if (a2) block.appendEntity(a2)
     }

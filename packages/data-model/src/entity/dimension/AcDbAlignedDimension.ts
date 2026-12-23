@@ -536,7 +536,7 @@ export class AcDbAlignedDimension extends AcDbDimension {
           lines[1].startPoint,
           lines[1].endPoint,
           style,
-          'extension'
+          'extension1'
         )
       )
     }
@@ -546,7 +546,7 @@ export class AcDbAlignedDimension extends AcDbDimension {
           lines[2].startPoint,
           lines[2].endPoint,
           style,
-          'extension'
+          'extension2'
         )
       )
     }
@@ -565,9 +565,10 @@ export class AcDbAlignedDimension extends AcDbDimension {
       arrowStart,
       angle + Math.PI,
       scale,
-      arrow1
+      arrow1,
+      style
     )
-    const a2 = acdbCreateDimArrowInsert(arrowEnd, angle, scale, arrow2)
+    const a2 = acdbCreateDimArrowInsert(arrowEnd, angle, scale, arrow2, style)
     if (a1) block.appendEntity(a1)
     if (a2) block.appendEntity(a2)
 

@@ -1,4 +1,4 @@
-import { AcCmColor, AcCmColorMethod } from '@mlightcad/common'
+import { AcCmColor } from '@mlightcad/common'
 import {
   AcGeLine3d,
   AcGePoint3d,
@@ -8,6 +8,7 @@ import {
 } from '@mlightcad/geometry-engine'
 import {
   AcGiArrowType,
+  AcGiLineWeight,
   AcGiMTextAttachmentPoint
 } from '@mlightcad/graphic-interface'
 
@@ -18,10 +19,12 @@ import {
   AcDbDimStyleTableRecord,
   AcDbDimTextVertical
 } from '../../database/AcDbDimStyleTableRecord.js'
+import { ByBlock, ByLayer } from '../../misc/AcDbConstants.js'
 import { AcDbDataGenerator } from '../../misc/AcDbDataGenerator.js'
 import { acdbDecodeDimStyleColor } from '../../misc/AcDbMLeaderStyleColorCodec.js'
 import { AcDbArc } from '../AcDbArc.js'
 import { AcDbBlockReference } from '../AcDbBlockReference.js'
+import type { AcDbEntity } from '../AcDbEntity.js'
 import { AcDbLine } from '../AcDbLine.js'
 import { AcDbMText } from '../AcDbMText.js'
 import { acdbDimFeatureScale } from './AcDbDimFeatureScale.js'
@@ -95,25 +98,78 @@ function colorFromDimAci(aci: unknown): AcCmColor {
   return acdbDecodeDimStyleColor(aci)
 }
 
+/**
+ * Line drawn by a dimension. `extension` stands for center marks, which use
+ * the extension line color and lineweight but no DIMLTEX1 / DIMLTEX2.
+ */
+export type AcDbDimLineKind =
+  | 'dimension'
+  | 'extension'
+  | 'extension1'
+  | 'extension2'
+
+/**
+ * Resolves the linetype and lineweight a dimension style gives to a line.
+ *
+ * @param style - Effective dimension style
+ * @param kind - Line being drawn
+ * @returns Linetype name (or `ByLayer` / `ByBlock`) and lineweight
+ */
+export function acdbResolveDimLineProperties(
+  style: AcDbDimStyleTableRecord,
+  kind: AcDbDimLineKind = 'dimension'
+): { lineType: string; lineWeight: AcGiLineWeight } {
+  let lineType = ''
+  if (kind === 'dimension') lineType = style.dimltype
+  else if (kind === 'extension1') lineType = style.dimltex1
+  else if (kind === 'extension2') lineType = style.dimltex2
+
+  const upperName = lineType?.toUpperCase()
+  if (!upperName || upperName === 'BYBLOCK') lineType = ByBlock
+  else if (upperName === 'BYLAYER') lineType = ByLayer
+
+  const lineWeight = kind === 'dimension' ? style.dimlwd : style.dimlwe
+  return { lineType, lineWeight: lineWeight ?? AcGiLineWeight.ByBlock }
+}
+
+/**
+ * Sets the line properties of an entity in a generated dimension block, so
+ * that it does not pick up CELTYPE, CELWEIGHT or CELTSCALE.
+ */
+function applyDimLineProperties(
+  entity: AcDbEntity,
+  properties: { lineType: string; lineWeight: AcGiLineWeight }
+) {
+  entity.lineType = properties.lineType
+  entity.lineWeight = properties.lineWeight
+  entity.linetypeScale = 1
+}
+
 export function acdbCreateDimLineEntity(
   start: AcGePoint3dLike,
   end: AcGePoint3dLike,
   style: AcDbDimStyleTableRecord,
-  kind: 'dimension' | 'extension' = 'dimension'
+  kind: AcDbDimLineKind = 'dimension'
 ): AcDbLine {
   const line = new AcDbLine(start, end)
   line.layer = '0'
   line.color = colorFromDimAci(
     kind === 'dimension' ? style.dimclrd : style.dimclre
   )
+  applyDimLineProperties(line, acdbResolveDimLineProperties(style, kind))
   return line
 }
 
+/**
+ * Creates the INSERT of an arrowhead or tick. It takes the color and
+ * lineweight of the dimension line, but not its linetype.
+ */
 export function acdbCreateDimArrowInsert(
   pos: AcGePoint3dLike,
   rotation: number,
   scale: number,
-  blockName: string
+  blockName: string,
+  style: AcDbDimStyleTableRecord
 ): AcDbBlockReference | null {
   if (!blockName) return null
   const insert = new AcDbBlockReference(blockName)
@@ -121,7 +177,11 @@ export function acdbCreateDimArrowInsert(
   insert.rotation = rotation
   insert.scaleFactors = { x: scale, y: scale, z: scale }
   insert.layer = '0'
-  insert.color = new AcCmColor(AcCmColorMethod.ByBlock)
+  insert.color = colorFromDimAci(style.dimclrd)
+  applyDimLineProperties(insert, {
+    lineType: ByBlock,
+    lineWeight: acdbResolveDimLineProperties(style).lineWeight
+  })
   return insert
 }
 
@@ -170,6 +230,10 @@ export function acdbCreateDimMText(options: {
   const mtext = new AcDbMText()
   mtext.layer = '0'
   mtext.color = colorFromDimAci(options.style.dimclrt)
+  applyDimLineProperties(mtext, {
+    lineType: ByBlock,
+    lineWeight: AcGiLineWeight.ByBlock
+  })
   mtext.location = options.position
   mtext.contents = options.contents
   mtext.height = acdbTextHeightFromStyle(options.style, options.entity)
@@ -301,6 +365,7 @@ export function acdbCreateDimArcEntity(
   const arc = new AcDbArc(center, radius, startAngle, endAngle)
   arc.layer = '0'
   arc.color = colorFromDimAci(style.dimclrd)
+  applyDimLineProperties(arc, acdbResolveDimLineProperties(style))
   return arc
 }
 
