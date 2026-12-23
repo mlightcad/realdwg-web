@@ -7,18 +7,21 @@ import {
 } from '@mlightcad/geometry-engine'
 
 import { AcDbDxfFiler } from '../../base/index.js'
+import type { AcDbDimStyleTableRecord } from '../../database/AcDbDimStyleTableRecord.js'
 import { AcDbEntityProperties } from '../AcDbEntityProperties.js'
 import { acdbUniformScaleFactor } from '../AcDbTransformHelpers.js'
 import {
   acdbAngleOfPoints,
   acdbAppendCenterMark,
   acdbAppendRadialTextLanding,
+  acdbApplyDimLinetypeScale,
   acdbArrowScaleFromStyle,
   acdbBuildAnnotationText,
   acdbCreateDimArrowInsert,
   acdbCreateDimLineEntity,
   acdbCreateDimMText,
   acdbCreateEmptyDimBlock,
+  acdbDimArrowLength,
   acdbDimFeatureScale,
   acdbEnsureDimArrowBlocks,
   acdbLeaderLengthToText,
@@ -430,7 +433,7 @@ export class AcDbRadialDimension extends AcDbDimension {
     if (!this.isUsingDefaultTextPosition) {
       this.appendUserTextGeometry(block, radius, angle)
       acdbAppendCenterMark(block, this.center, style, this)
-      return block
+      return acdbApplyDimLinetypeScale(block, this)
     }
 
     // Dimension line from center through chord, optionally extended by leader
@@ -439,7 +442,17 @@ export class AcDbRadialDimension extends AcDbDimension {
         ? acdbPointAt(this.chordPoint, angle, leaderLen)
         : this.chordPoint.clone()
 
-    block.appendEntity(acdbCreateDimLineEntity(this.center, outer, style))
+    const scale = acdbArrowScaleFromStyle(style, this)
+    const arrowName = this.arrowBlockName(style)
+    const lineEnd = this.lineEndAtArrow(
+      radius,
+      angle,
+      acdbDimArrowLength(arrowName, scale)
+    )
+    block.appendEntity(acdbCreateDimLineEntity(this.center, lineEnd, style))
+    if (leaderLen > 0) {
+      block.appendEntity(acdbCreateDimLineEntity(this.chordPoint, outer, style))
+    }
 
     if (leaderLen > 0) {
       // Horizontal dogleg toward text
@@ -490,11 +503,6 @@ export class AcDbRadialDimension extends AcDbDimension {
       if (mtext) block.appendEntity(mtext)
     }
 
-    const scale = acdbArrowScaleFromStyle(style, this)
-    const arrowName = acdbResolveDimTerminatorBlockName(
-      style,
-      style.dimsah === 0 ? style.dimblk : style.dimblk2
-    )
     const arrow = acdbCreateDimArrowInsert(
       this.chordPoint,
       angle,
@@ -505,7 +513,24 @@ export class AcDbRadialDimension extends AcDbDimension {
     if (arrow) block.appendEntity(arrow)
 
     acdbAppendCenterMark(block, this.center, style, this)
-    return block
+    return acdbApplyDimLinetypeScale(block, this)
+  }
+
+  private arrowBlockName(style: AcDbDimStyleTableRecord) {
+    return acdbResolveDimTerminatorBlockName(
+      style,
+      style.dimsah === 0 ? style.dimblk : style.dimblk2
+    )
+  }
+
+  /**
+   * End of the line from the center: the back of the arrowhead, or the chord
+   * point when the arrowhead is longer than the radius.
+   */
+  private lineEndAtArrow(radius: number, angle: number, arrowLength: number) {
+    return arrowLength > 0 && arrowLength < radius
+      ? acdbPointAt(this.center, angle, radius - arrowLength)
+      : this.chordPoint.clone()
   }
 
   /**
@@ -524,6 +549,9 @@ export class AcDbRadialDimension extends AcDbDimension {
     const text = this.textPosition.clone()
     const inside = this.center.distanceTo(text) <= radius
     const horizontal = (inside ? style.dimtih : style.dimtoh) === 1
+    const scale = acdbArrowScaleFromStyle(style, this)
+    const arrowName = this.arrowBlockName(style)
+    const arrowLength = acdbDimArrowLength(arrowName, scale)
 
     if (horizontal) {
       // Inside text: the line runs in toward the text; outside text: out.
@@ -536,22 +564,25 @@ export class AcDbRadialDimension extends AcDbDimension {
         direction,
         text,
         style,
-        this
+        this,
+        arrowLength
       )
     } else {
+      // For outside text the arrowhead lies beyond the end of this line.
       block.appendEntity(
-        acdbCreateDimLineEntity(this.center, this.chordPoint, style)
+        acdbCreateDimLineEntity(
+          this.center,
+          this.lineEndAtArrow(radius, angle, inside ? arrowLength : 0),
+          style
+        )
       )
     }
 
     const arrow = acdbCreateDimArrowInsert(
       this.chordPoint,
       inside ? angle : angle + Math.PI,
-      acdbArrowScaleFromStyle(style, this),
-      acdbResolveDimTerminatorBlockName(
-        style,
-        style.dimsah === 0 ? style.dimblk : style.dimblk2
-      ),
+      scale,
+      arrowName,
       style
     )
     if (arrow) block.appendEntity(arrow)

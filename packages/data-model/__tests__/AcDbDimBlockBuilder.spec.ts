@@ -378,8 +378,9 @@ describe('AcDbDimBlockBuilder / radius and diameter user text', () => {
     const lines = linesOf(block)
     expect(lines).toHaveLength(2)
     const [leader, landing] = lines
-    expect(leader.startPoint.x).toBeCloseTo(6083.82, 2)
-    expect(leader.startPoint.y).toBeCloseTo(464.1, 2)
+    // The line starts at the back of the arrowhead, 12 units from its point.
+    expect(leader.startPoint.x).toBeCloseTo(6089.06, 2)
+    expect(leader.startPoint.y).toBeCloseTo(474.9, 2)
     expect(leader.endPoint.x).toBeCloseTo(6105.91, 1)
     expect(leader.endPoint.y).toBeCloseTo(509.55, 2)
     expect(landing.startPoint.x).toBeCloseTo(leader.endPoint.x, 6)
@@ -412,7 +413,7 @@ describe('AcDbDimBlockBuilder / radius and diameter user text', () => {
       ...db.tables.blockTable.getAt(dim.dimBlockId!)!.newIterator()
     ]
     const [leader, landing] = linesOf(block)
-    expect(leader.startPoint.x).toBeCloseTo(6167.64, 2)
+    expect(leader.startPoint.x).toBeCloseTo(6172.88, 2)
     expect(leader.endPoint.y).toBeCloseTo(419.1, 2)
     // Landing keeps the dimension-style size; only the geometry is scaled.
     expect(landing.endPoint.x - landing.startPoint.x).toBeCloseTo(12, 6)

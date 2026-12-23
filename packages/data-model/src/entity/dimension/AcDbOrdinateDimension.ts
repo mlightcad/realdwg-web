@@ -8,6 +8,7 @@ import {
 import { AcDbDxfFiler } from '../../base/index.js'
 import { AcDbEntityProperties } from '../AcDbEntityProperties.js'
 import {
+  acdbApplyDimLinetypeScale,
   acdbBuildAnnotationText,
   acdbCreateDimLineEntity,
   acdbCreateDimMText,
@@ -278,7 +279,7 @@ export class AcDbOrdinateDimension extends AcDbDimension {
     })
     if (mtext) block.appendEntity(mtext)
 
-    return block
+    return acdbApplyDimLinetypeScale(block, this)
   }
 
   /**
