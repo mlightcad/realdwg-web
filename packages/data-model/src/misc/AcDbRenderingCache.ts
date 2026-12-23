@@ -1,9 +1,25 @@
 import { AcCmColor, AcCmUiYieldGate, accmYieldToUi } from '@mlightcad/common'
 import { AcGeMatrix3d, AcGeVector3d } from '@mlightcad/geometry-engine'
-import { AcGiEntity, AcGiRenderer } from '@mlightcad/graphic-interface'
+import {
+  AcGiEntity,
+  AcGiLineWeight,
+  AcGiRenderer
+} from '@mlightcad/graphic-interface'
 
 import { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
 import { AcDbEntity } from '../entity/AcDbEntity.js'
+import { ByBlock } from './AcDbConstants.js'
+
+/**
+ * Line properties that ByBlock entities inherit from the entity referencing
+ * their block. Every {@link AcDbEntity} satisfies this interface.
+ */
+export interface AcDbByBlockLineStyle {
+  /** Linetype name, with ByLayer already resolved. */
+  readonly resolvedLineType: string
+  /** Lineweight, with ByLayer already resolved. */
+  readonly resolvedLineWeight: AcGiLineWeight
+}
 
 /**
  * Optional timing counters for one cache-miss block build during
@@ -108,7 +124,8 @@ const emptyProfileStats = (): AcDbRenderingCacheProfileStats => ({
  * This class can be used to improve performance when rendering block references.
  * Blocks without ByBlock-colored entities share one color-independent template.
  * Blocks that contain ByBlock entities still key by block name and color because
- * different INSERT colors produce different materials.
+ * different INSERT colors produce different materials. Blocks with a ByBlock
+ * linetype or lineweight add those inherited values to the key as well.
  *
  * Templates may be compacted (same-material leaves merged) before or on first
  * reuse so each INSERT clones O(material) geometries instead of O(entity)
@@ -252,6 +269,25 @@ export class AcDbRenderingCache {
       return name
     }
     return this.createKey(name, color)
+  }
+
+  /**
+   * Creates a cache key for a block with ByBlock linetypes or lineweights.
+   *
+   * @param name - The scoped block name
+   * @param color - The resolved INSERT color
+   * @param lineType - Linetype inherited by ByBlock entities
+   * @param lineWeight - Lineweight inherited by ByBlock entities
+   * @returns The {@link createKey} result followed by the line properties
+   */
+  createLineStyleKey(
+    name: string,
+    color: AcCmColor,
+    lineType: string,
+    lineWeight: AcGiLineWeight
+  ) {
+    const lineTypeKey = escapeScopeComponent(lineType.toUpperCase())
+    return `${this.createKey(name, color)}_LT:${lineTypeKey}_LW:${lineWeight}`
   }
 
   /**
@@ -598,6 +634,8 @@ export class AcDbRenderingCache {
    * @param cache - Whether to cache the rendering result (default: true)
    * @param transform - Optional block-reference transformation matrix
    * @param normal - Optional extrusion / normal vector
+   * @param owner - Entity referencing the block, which supplies the linetype and
+   *   lineweight of ByBlock entities. When omitted they stay ByBlock.
    * @returns The rendered entity
    *
    * @example
@@ -620,7 +658,8 @@ export class AcDbRenderingCache {
     attributes: AcGiEntity[] = [],
     cache: boolean = true,
     transform?: AcGeMatrix3d,
-    normal?: AcGeVector3d
+    normal?: AcGeVector3d,
+    owner?: AcDbByBlockLineStyle
   ) {
     const profile = AcDbRenderingCache.profiling
     if (profile) {
@@ -632,13 +671,17 @@ export class AcDbRenderingCache {
     try {
       if (blockTableRecord != null) {
         const blockRgb = blockColor.RGB ?? 0
+        const blockLineType = owner?.resolvedLineType ?? ByBlock
+        const blockLineWeight =
+          owner?.resolvedLineWeight ?? AcGiLineWeight.ByBlock
         const blockName = blockTableRecord.name
         const scopedName = blockName
           ? this.createScopedName(renderer, blockTableRecord)
           : blockName
         // Resolve cache hits without scanning block entities for ByBlock color.
         // Color-independent templates are keyed by name; ByBlock templates use
-        // name+color. Miss path discovers ByBlock while building (one walk).
+        // name+color, plus linetype and lineweight when those are ByBlock too.
+        // Miss path discovers ByBlock while building (one walk).
         let key: string | undefined
         if (scopedName && this.has(scopedName)) {
           key = scopedName
@@ -646,6 +689,16 @@ export class AcDbRenderingCache {
           const colorKey = this.createKey(scopedName, blockColor)
           if (this.has(colorKey)) {
             key = colorKey
+          } else {
+            const lineStyleKey = this.createLineStyleKey(
+              scopedName,
+              blockColor,
+              blockLineType,
+              blockLineWeight
+            )
+            if (this.has(lineStyleKey)) {
+              key = lineStyleKey
+            }
           }
         }
 
@@ -665,6 +718,7 @@ export class AcDbRenderingCache {
         } else {
           const tBuild0 = profile ? performance.now() : 0
           let sawByBlockColor = false
+          let sawByBlockLineStyle = false
           // AutoCAD does not display POINT entities stored in anonymous
           // dimension blocks (*D*). Those are definition-point placeholders
           // for grips / DXF; isolating Defpoints shows a blank canvas. Drawing
@@ -683,24 +737,39 @@ export class AcDbRenderingCache {
             if (skipDimensionDefinitionPoints && entity.type === 'Point') {
               continue
             }
+            const isByBlockLineType = entity.lineType === ByBlock
+            const isByBlockLineWeight =
+              entity.lineWeight === AcGiLineWeight.ByBlock
+            if (isByBlockLineType || isByBlockLineWeight) {
+              sawByBlockLineStyle = true
+            }
             // ByBlock entities temporarily inherit the INSERT color for material
             // creation. Scratch stack is nest-safe across recursive draw().
-            if (entity.color.isByBlock) {
-              sawByBlockColor = true
-              const savedColor = pushByBlockColorScratch(entity.color)
-              try {
+            // Linetype and lineweight are inherited the same way.
+            const savedColor = entity.color.isByBlock
+              ? pushByBlockColorScratch(entity.color)
+              : undefined
+            try {
+              if (savedColor) {
+                sawByBlockColor = true
                 if (blockColor.isForeground) {
                   entity.color.setForeground()
                 } else {
                   entity.color.setRGBValue(blockRgb)
                 }
-                this.addEntity(entity, results, renderer)
-              } finally {
+              }
+              if (isByBlockLineType) entity.lineType = blockLineType
+              if (isByBlockLineWeight) entity.lineWeight = blockLineWeight
+              this.addEntity(entity, results, renderer)
+            } finally {
+              if (savedColor) {
                 entity.color.copy(savedColor)
                 popByBlockColorScratch(savedColor)
               }
-            } else {
-              this.addEntity(entity, results, renderer)
+              if (isByBlockLineType) entity.lineType = ByBlock
+              if (isByBlockLineWeight) {
+                entity.lineWeight = AcGiLineWeight.ByBlock
+              }
             }
           }
           block = renderer.group(results)
@@ -731,7 +800,14 @@ export class AcDbRenderingCache {
               }
             }
           }
-          key = this.createCacheKey(scopedName, blockColor, sawByBlockColor)
+          key = sawByBlockLineStyle
+            ? this.createLineStyleKey(
+                scopedName,
+                blockColor,
+                blockLineType,
+                blockLineWeight
+              )
+            : this.createCacheKey(scopedName, blockColor, sawByBlockColor)
           const setCloneBefore = profile ? stats.setCloneMs : 0
           // Never cache an empty miss. Streaming imports can draw an INSERT
           // before its block body is appended; caching that empty group would
@@ -813,8 +889,8 @@ export class AcDbRenderingCache {
   /**
    * Returns whether `block` should be excluded from {@link prebuildAll}.
    *
-   * Skips layout blocks, anonymous `*U` blocks, blocks with ByBlock colors
-   * (key depends on INSERT color), and blocks with no visible entities.
+   * Skips layout blocks, anonymous `*U` blocks, blocks with ByBlock
+   * properties (key depends on the INSERT), and blocks with no visible entities.
    *
    * @param block - Block table record to evaluate.
    * @returns `true` when the block should not be prebuilt.
@@ -830,7 +906,7 @@ export class AcDbRenderingCache {
     if (name.startsWith('*U')) {
       return true
     }
-    if (this.blockHasByBlockColor(block)) {
+    if (this.blockHasByBlockProperties(block)) {
       return true
     }
     // Empty blocks produce nothing useful to cache.
@@ -843,16 +919,22 @@ export class AcDbRenderingCache {
   }
 
   /**
-   * Returns whether any visible entity in the block uses ByBlock color.
+   * Returns whether any visible entity in the block uses a ByBlock color,
+   * linetype or lineweight.
    *
    * @param blockTableRecord - Block whose entities are scanned.
-   * @returns `true` when at least one visible ByBlock-colored entity exists.
+   * @returns `true` when at least one such entity exists.
    */
-  private blockHasByBlockColor(
+  private blockHasByBlockProperties(
     blockTableRecord: AcDbBlockTableRecord
   ): boolean {
     for (const entity of blockTableRecord.newIterator()) {
-      if (entity.visibility && entity.color.isByBlock) {
+      if (
+        entity.visibility &&
+        (entity.color.isByBlock ||
+          entity.lineType === ByBlock ||
+          entity.lineWeight === AcGiLineWeight.ByBlock)
+      ) {
         return true
       }
     }

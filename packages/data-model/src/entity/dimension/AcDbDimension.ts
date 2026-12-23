@@ -716,7 +716,8 @@ export abstract class AcDbDimension extends AcDbEntity {
         [],
         false,
         matrix,
-        this._normal
+        this._normal,
+        this
       )
       this.attachAnnotationScaleDrawInfo(group, presentation.annotationScale)
       return group

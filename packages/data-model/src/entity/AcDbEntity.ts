@@ -270,6 +270,30 @@ export abstract class AcDbEntity extends AcDbObject {
   }
 
   /**
+   * Linetype name that ByBlock entities inherit when this entity draws a block.
+   *
+   * ByLayer resolves to the linetype of this entity's layer. ByBlock is
+   * returned unchanged, because this entity then has no owner to inherit from.
+   */
+  get resolvedLineType(): string {
+    if (this.lineType !== ByLayer) return this.lineType
+    const layer = this.database.tables.layerTable.getAt(this.layer)
+    return layer?.linetype || DEFAULT_LINE_TYPE
+  }
+
+  /**
+   * Lineweight that ByBlock entities inherit when this entity draws a block.
+   *
+   * ByLayer resolves to the lineweight of this entity's layer. ByBlock is
+   * returned unchanged, because this entity then has no owner to inherit from.
+   */
+  get resolvedLineWeight(): AcGiLineWeight {
+    if (this.lineWeight !== AcGiLineWeight.ByLayer) return this.lineWeight
+    const layer = this.database.tables.layerTable.getAt(this.layer)
+    return layer?.lineWeight ?? AcGiLineWeight.ByLineWeightDefault
+  }
+
+  /**
    * Gets the line type scale factor of this entity.
    *
    * When an entity is first instantiated, its line type scale is initialized
@@ -1344,7 +1368,9 @@ export abstract class AcDbEntity extends AcDbObject {
         }
       }
     } else if (this.lineType == ByBlock) {
-      // TODO: Get line type correctly
+      // ByBlock without a referencing entity displays as Continuous. Inside a
+      // block, AcDbRenderingCache.draw substitutes the referencing entity's
+      // linetype before this runs.
       return {
         type: 'ByBlock',
         name: DEFAULT_LINE_TYPE

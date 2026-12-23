@@ -1016,7 +1016,8 @@ export class AcDbBlockReference extends AcDbEntity {
               attribs,
               true,
               matrices[0],
-              this._normal
+              this._normal,
+              this
             ),
             presentation.annotationScale
           ),
@@ -1034,7 +1035,8 @@ export class AcDbBlockReference extends AcDbEntity {
           index === 0 ? attribs : [],
           true,
           matrix,
-          this._normal
+          this._normal,
+          this
         )
         if (drawn) instances.push(drawn)
       })
