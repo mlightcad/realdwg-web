@@ -188,6 +188,17 @@ describe('acdbResolveLayoutSheet matches limits saved in drawings', () => {
       limits: [-0.752334687, -0.502243141, 35.247666274, 23.497755898]
     },
     {
+      // About zero from the paper edge, still stored from the printable area.
+      name: 'plot offset set relative to the paper edge',
+      size: [840.994018555, 1189.016357422],
+      margins: [3.174999952, 3.174999952, 3.174987793, 3.175048828],
+      units: mm,
+      rotation: r90,
+      origin: [-3.179173761, -3.168034556],
+      image: [-1104.773747504, 367.51913783],
+      limits: [1104.766696635, -367.514933385, 2293.783054057, 473.47908517]
+    },
+    {
       name: 'plot scale 1:1.0086',
       size: [594.063659668, 841.036315918],
       margins: [3.174999952, 3.174999952, 3.174987793, 3.174987793],

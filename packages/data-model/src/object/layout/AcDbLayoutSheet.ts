@@ -104,8 +104,9 @@ export function acdbResolveLayoutSheet(
  * The plot scale enlarges the sheet, and the paper image origin (DXF 148/149),
  * which is already in layout axes, is subtracted unscaled.
  *
- * This assumes PLOTOFFSET = 0, the AutoCAD default. PLOTOFFSET is stored in the
- * registry, not in the drawing.
+ * PLOTOFFSET is deliberately not read here. It only changes the reference of the
+ * offset values a page setup shows; the stored plot origin is always relative to
+ * the printable area.
  */
 function pageSetupBox(
   layout: AcDbLayout,

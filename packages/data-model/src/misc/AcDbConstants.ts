@@ -191,6 +191,15 @@ export const ACDB_PICKBOX_MIN = 0
 export const ACDB_PICKBOX_MAX = 50
 
 /**
+ * AutoCAD default for PLOTOFFSET: plot offset relative to the printable area.
+ *
+ * @see https://help.autodesk.com/view/ACD/2027/ENU/?guid=GUID-6890E492-8774-4DFA-B808-9E179431E84B
+ */
+export const ACDB_PLOTOFFSET_DEFAULT = 0
+export const ACDB_PLOTOFFSET_MIN = 0
+export const ACDB_PLOTOFFSET_MAX = 1
+
+/**
  * COMPAREPROPS bit: include color property changes in drawing comparison.
  *
  * @see https://help.autodesk.com/view/ACD/2025/ENU/?guid=GUID-FC52193A-3801-42D1-B5C3-873B192B36B2
