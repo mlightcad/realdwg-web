@@ -47,6 +47,7 @@ import {
   AcDbViewportTableRecord,
   AcGePoint2d,
   AcGiDefaultLightingType,
+  AcGiLineWeight,
   AcGiOrthographicType,
   AcGiRenderMode,
   ByLayer,
@@ -86,7 +87,6 @@ import {
   type LibreDwgScaleObject,
   type LibreDwgTextObjectContextDataObject
 } from './AcDbObjectConverter.js'
-import { acdbLineWeightFromDwgIndex } from './normalizeLibreDwgLineWeights.js'
 
 const MODEL_SPACE = '*MODEL_SPACE'
 
@@ -249,8 +249,13 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
         dimblk: this.resolveDimBlockName(model, item.DIMBLK),
         dimblk1: this.resolveDimBlockName(model, item.DIMBLK1),
         dimblk2: this.resolveDimBlockName(model, item.DIMBLK2),
-        dimlwd: item.DIMLWD,
-        dimlwe: item.DIMLWE
+        // Unset for drawings older than R2000, which have no lineweights.
+        dimlwd: item.DIMLWD ?? AcGiLineWeight.ByBlock,
+        dimlwe: item.DIMLWE ?? AcGiLineWeight.ByBlock,
+        // Linetype names; empty means ByBlock.
+        dimltype: item.DIMLTYPE ?? '',
+        dimltex1: item.DIMLTEX1 ?? '',
+        dimltex2: item.DIMLTEX2 ?? ''
       }
       const record = new AcDbDimStyleTableRecord(attrs)
       this.processCommonTableEntryAttrs(item, record)
@@ -775,10 +780,11 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     if (header.ORTHOMODE != null) {
       db.orthomode = header.ORTHOMODE !== 0 ? 1 : 0
     }
-    // CELWEIGHT is a DWG 5-bit index (29 ByLayer / 30 ByBlock / 31 Default).
-    // LibreDWG's convert() sometimes leaves it unset even when FLAGS packed it.
+    // LibreDWG already decodes the DWG lineweight index of CELWEIGHT, so this is
+    // the DXF 370 value (-1 ByLayer, 25 = 0.25 mm). It is unset for drawings
+    // older than R2000, which have no lineweights.
     if (header.CELWEIGHT != null) {
-      db.celweight = acdbLineWeightFromDwgIndex(header.CELWEIGHT)
+      db.celweight = header.CELWEIGHT
     }
     if (header.CLAYER != null) {
       const clayer = this.normalizeHeaderStringValue(header.CLAYER)

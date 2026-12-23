@@ -102,7 +102,7 @@ describe('AcDbLibreDwgConverter', () => {
           CLAYER: 'Lines',
           CMLSCALE: 20,
           CMLSTYLE: 'Standard',
-          CELWEIGHT: 7 // DWG index → 0.25 mm
+          CELWEIGHT: 25 // 0.25 mm, already decoded by LibreDWG
         }
       },
       mapped
@@ -238,6 +238,47 @@ describe('AcDbLibreDwgConverter', () => {
     expect(defaults?.dimblk).toBe('')
     expect(defaults?.dimblk1).toBe('')
     expect(defaults?.dimblk2).toBe('NOT_A_HANDLE')
+  })
+
+  it('maps the lineweights and linetypes of dimension styles', () => {
+    const db = new AcDbDatabase()
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+    const base = { ownerHandle: '0' }
+    converter.processDimStylesPublic(
+      {
+        tables: {
+          DIMSTYLE: {
+            entries: [
+              {
+                ...base,
+                name: 'Lines',
+                handle: 'C38',
+                DIMLWD: -1,
+                DIMLWE: 13,
+                DIMLTYPE: 'CENTER',
+                DIMLTEX1: 'ByLayer',
+                DIMLTEX2: 'HIDDEN'
+              },
+              // Drawings older than R2000 have none of these fields.
+              { ...base, name: 'Missing', handle: 'C39' }
+            ]
+          }
+        }
+      },
+      db
+    )
+
+    const lines = db.tables.dimStyleTable.getAt('Lines')
+    expect(lines?.dimlwd).toBe(-1)
+    expect(lines?.dimlwe).toBe(13)
+    expect(lines?.dimltype).toBe('CENTER')
+    expect(lines?.dimltex1).toBe('ByLayer')
+    expect(lines?.dimltex2).toBe('HIDDEN')
+
+    const missing = db.tables.dimStyleTable.getAt('Missing')
+    expect(missing?.dimlwd).toBe(-2)
+    expect(missing?.dimlwe).toBe(-2)
+    expect(missing?.dimltype).toBe('')
   })
 
   it('registers symbol BTRs before appending paper-space INSERTs', async () => {
