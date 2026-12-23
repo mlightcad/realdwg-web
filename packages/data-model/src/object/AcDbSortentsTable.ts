@@ -42,6 +42,12 @@ export class AcDbSortentsTable extends AcDbObject {
   private _blockId: AcDbObjectId = ''
   private _entries: AcDbSortentsEntry[] = []
   private _sortByEntityId = new Map<string, string>()
+  /**
+   * Last `_entries` index per normalized entity ID. Large drawings hold
+   * 100k+ entries per block, so upserts must not scan the array. DXF input may
+   * repeat an entity ID; the last entry wins, matching `_sortByEntityId`.
+   */
+  private _indexByEntityId = new Map<string, number>()
 
   /**
    * Soft-pointer ID of the owning {@link AcDbBlockTableRecord} (DXF group 330).
@@ -98,6 +104,7 @@ export class AcDbSortentsTable extends AcDbObject {
   setEntries(entries: Iterable<AcDbSortentsEntry>): void {
     this._entries = []
     this._sortByEntityId.clear()
+    this._indexByEntityId.clear()
     for (const entry of entries) {
       const entityKey = normalizeHandle(entry.entityId)
       if (!entityKey || entityKey === '0') continue
@@ -152,7 +159,7 @@ export class AcDbSortentsTable extends AcDbObject {
       return false
     }
     this._entries = next
-    this._sortByEntityId.delete(key)
+    this.rebuildMap()
     return true
   }
 
@@ -162,6 +169,7 @@ export class AcDbSortentsTable extends AcDbObject {
   clear(): void {
     this._entries = []
     this._sortByEntityId.clear()
+    this._indexByEntityId.clear()
   }
 
   /**
@@ -370,12 +378,11 @@ export class AcDbSortentsTable extends AcDbObject {
   }
 
   private upsertInternal(entityId: string, sortHandle: string): void {
-    const existingIdx = this._entries.findIndex(
-      entry => normalizeHandle(entry.entityId) === entityId
-    )
-    if (existingIdx >= 0) {
+    const existingIdx = this._indexByEntityId.get(entityId)
+    if (existingIdx !== undefined) {
       this._entries[existingIdx] = { entityId, sortHandle }
     } else {
+      this._indexByEntityId.set(entityId, this._entries.length)
       this._entries.push({ entityId, sortHandle })
     }
     if (sortHandle) {
@@ -387,9 +394,14 @@ export class AcDbSortentsTable extends AcDbObject {
 
   private rebuildMap(): void {
     this._sortByEntityId.clear()
-    for (const entry of this._entries) {
+    this._indexByEntityId.clear()
+    for (let i = 0; i < this._entries.length; i++) {
+      const entry = this._entries[i]
       const entityKey = normalizeHandle(entry.entityId)
       const sortKey = normalizeHandle(entry.sortHandle)
+      if (entityKey) {
+        this._indexByEntityId.set(entityKey, i)
+      }
       if (entityKey && sortKey) {
         this._sortByEntityId.set(entityKey, sortKey)
       }
