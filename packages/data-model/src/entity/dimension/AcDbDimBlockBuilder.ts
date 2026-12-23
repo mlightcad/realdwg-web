@@ -1,6 +1,5 @@
 import { AcCmColor } from '@mlightcad/common'
 import {
-  AcGeLine3d,
   AcGePoint3d,
   AcGePoint3dLike,
   AcGeVector3d,
@@ -142,6 +141,7 @@ function applyDimLineProperties(
 ) {
   entity.lineType = properties.lineType
   entity.lineWeight = properties.lineWeight
+  // Replaced by the scale of the dimension once the block is complete.
   entity.linetypeScale = 1
 }
 
@@ -406,7 +406,7 @@ export function acdbResolveAngularSweep(options: {
   xLine1: AcGePoint3dLike
   xLine2: AcGePoint3dLike
   arcPoint: AcGePoint3dLike
-}): { start: number; end: number; sweep: number } {
+}): { start: number; end: number; sweep: number; swapped: boolean } {
   const a1 = acdbAngleOfPoints(options.center, options.xLine1)
   const a2 = acdbAngleOfPoints(options.center, options.xLine2)
   const arcAngle = acdbAngleOfPoints(options.center, options.arcPoint)
@@ -415,14 +415,15 @@ export function acdbResolveAngularSweep(options: {
   const ns = acdbNormalizeAngle0To2Pi(start)
   const ne = acdbNormalizeAngle0To2Pi(end)
   const na = acdbNormalizeAngle0To2Pi(arcAngle)
-  if (!acdbCcwContainsAngle(ns, ne, na)) {
+  const swapped = !acdbCcwContainsAngle(ns, ne, na)
+  if (swapped) {
     start = a2
     end = a1
   }
   let sweep = end - start
   while (sweep < 0) sweep += Math.PI * 2
   while (sweep > Math.PI * 2) sweep -= Math.PI * 2
-  return { start, end, sweep }
+  return { start, end, sweep, swapped }
 }
 
 export function acdbPointAt(
@@ -448,16 +449,182 @@ export function acdbMidPoint(
   )
 }
 
-export function acdbExtendLineByDimDle(
-  line: AcGeLine3d,
+/** Arrow blocks that the dimension line runs through to the arrow point. */
+const ARROWS_ON_FULL_LINE = new Set([
+  '',
+  '_ARCHTICK',
+  '_DOTSMALL',
+  '_INTEGRAL',
+  '_NONE',
+  '_OBLIQUE',
+  '_SMALL'
+])
+
+/**
+ * Returns the length an arrowhead takes up on the dimension line. AutoCAD
+ * ends the line at the back of the arrowhead, except for ticks and other
+ * small symbols centered on the arrow point.
+ *
+ * @param blockName - Resolved arrow block name; empty when there is no arrow
+ * @param scale - Insert scale of the arrow block
+ */
+export function acdbDimArrowLength(blockName: string, scale: number): number {
+  return ARROWS_ON_FULL_LINE.has(blockName.toUpperCase()) ? 0 : scale
+}
+
+/** One end of a dimension line. */
+export interface AcDbDimLineEnd {
+  /** Resolved arrow block name. */
+  arrow: string
+  /** DIMSD1 / DIMSD2: this half of the line and its arrowhead are not drawn. */
+  suppressed: boolean
+}
+
+/**
+ * Appends a straight dimension line with its arrowheads. The line ends at
+ * the back of an arrowhead, but runs through ticks.
+ *
+ * @param extension - Length the line continues beyond ticks (DIMDLE)
+ */
+export function acdbAppendDimLineWithArrows(
+  block: AcDbBlockTableRecord,
+  start: AcGePoint3dLike,
+  end: AcGePoint3dLike,
+  ends: { start: AcDbDimLineEnd; end: AcDbDimLineEnd },
+  scale: number,
   style: AcDbDimStyleTableRecord,
-  entity?: AcDbObject
+  extension = 0
 ) {
-  const dle = style.dimdle * acdbDimFeatureScale(style, entity)
-  if (dle !== 0) {
-    line.extend(dle)
-    line.extend(dle, true)
+  const from = new AcGePoint3d().copy(start)
+  const to = new AcGePoint3d().copy(end)
+  const direction = new AcGeVector3d().subVectors(to, from)
+  const length = direction.length()
+  if (length > 0) direction.multiplyScalar(1 / length)
+
+  const inset = (arrow: string) => {
+    const arrowLength = acdbDimArrowLength(arrow, scale)
+    return arrowLength > 0 ? arrowLength : -extension
   }
+  let startInset = inset(ends.start.arrow)
+  let endInset = inset(ends.end.arrow)
+  if (Math.max(startInset, 0) + Math.max(endInset, 0) >= length) {
+    // The arrowheads overlap, so there is no room for a shorter line.
+    startInset = Math.min(startInset, 0)
+    endInset = Math.min(endInset, 0)
+  }
+  const lineStart = from
+    .clone()
+    .add(direction.clone().multiplyScalar(startInset))
+  const lineEnd = to.clone().add(direction.clone().multiplyScalar(-endInset))
+  const mid = acdbMidPoint(from, to)
+  const addLine = (a: AcGePoint3d, b: AcGePoint3d) =>
+    block.appendEntity(acdbCreateDimLineEntity(a, b, style))
+  if (!ends.start.suppressed && !ends.end.suppressed) {
+    addLine(lineStart, lineEnd)
+  } else if (!ends.start.suppressed) {
+    addLine(lineStart, mid)
+  } else if (!ends.end.suppressed) {
+    addLine(mid, lineEnd)
+  }
+
+  const angle = Math.atan2(direction.y, direction.x)
+  const addArrow = (
+    dimEnd: AcDbDimLineEnd,
+    position: AcGePoint3d,
+    rotation: number
+  ) => {
+    if (dimEnd.suppressed) return
+    const arrow = acdbCreateDimArrowInsert(
+      position,
+      rotation,
+      scale,
+      dimEnd.arrow,
+      style
+    )
+    if (arrow) block.appendEntity(arrow)
+  }
+  addArrow(ends.start, from, angle + Math.PI)
+  addArrow(ends.end, to, angle)
+}
+
+/**
+ * Appends the dimension arc of an angular or arc length dimension with its
+ * arrowheads. The arc ends at the back of the arrowheads, which lie on the
+ * chord between that point and the arrow point.
+ *
+ * @param arc - Arc between the arrow points, counterclockwise
+ * @param ends - Its ends; `start` belongs to the start angle
+ */
+export function acdbAppendDimArcWithArrows(
+  block: AcDbBlockTableRecord,
+  arc: {
+    center: AcGePoint3dLike
+    radius: number
+    start: number
+    end: number
+    sweep: number
+  },
+  ends: { start: AcDbDimLineEnd; end: AcDbDimLineEnd },
+  scale: number,
+  style: AcDbDimStyleTableRecord
+) {
+  const { center, radius, start, end, sweep } = arc
+  const inset = (arrow: string) => {
+    const half = acdbDimArrowLength(arrow, scale) / (2 * radius)
+    return half < 1 ? 2 * Math.asin(half) : Infinity
+  }
+  let startInset = inset(ends.start.arrow)
+  let endInset = inset(ends.end.arrow)
+  if (startInset + endInset >= sweep) {
+    startInset = 0
+    endInset = 0
+  }
+
+  const mid = start + sweep / 2
+  const addArc = (from: number, to: number) =>
+    block.appendEntity(acdbCreateDimArcEntity(center, radius, from, to, style))
+  if (!ends.start.suppressed && !ends.end.suppressed) {
+    addArc(start + startInset, end - endInset)
+  } else if (!ends.start.suppressed) {
+    addArc(start + startInset, mid)
+  } else if (!ends.end.suppressed) {
+    addArc(mid, end - endInset)
+  }
+
+  const addArrow = (
+    dimEnd: AcDbDimLineEnd,
+    angle: number,
+    rotation: number
+  ) => {
+    if (dimEnd.suppressed) return
+    const arrow = acdbCreateDimArrowInsert(
+      acdbPointAt(center, angle, radius),
+      rotation,
+      scale,
+      dimEnd.arrow,
+      style
+    )
+    if (arrow) block.appendEntity(arrow)
+  }
+  addArrow(ends.start, start, start - Math.PI / 2 + startInset / 2)
+  addArrow(ends.end, end, end + Math.PI / 2 - endInset / 2)
+}
+
+/**
+ * Gives the entities of a generated dimension block the linetype scale of the
+ * dimension, like AutoCAD, so that changing it changes the dash spacing.
+ *
+ * @returns The block
+ */
+export function acdbApplyDimLinetypeScale(
+  block: AcDbBlockTableRecord,
+  dimension: AcDbEntity
+): AcDbBlockTableRecord {
+  const scale = dimension.linetypeScale
+  for (const entity of block.newIterator()) {
+    entity.linetypeScale = scale
+  }
+  return block
 }
 
 /**
@@ -585,6 +752,8 @@ export function acdbAppendLeaderToText(
  * @param text - User text position.
  * @param style - Effective dimension style.
  * @param entity - Dimension owning the block (annotation scale lookup).
+ * @param arrowLength - Length of the arrowhead at `arrowPoint`, which the
+ *   line leaves free.
  */
 export function acdbAppendRadialTextLanding(
   block: AcDbBlockTableRecord,
@@ -592,7 +761,8 @@ export function acdbAppendRadialTextLanding(
   direction: AcGeVector3dLike,
   text: AcGePoint3dLike,
   style: AcDbDimStyleTableRecord,
-  entity?: AcDbObject
+  entity?: AcDbObject,
+  arrowLength = 0
 ) {
   const start = new AcGePoint3d().copy(arrowPoint)
   const dir = new AcGeVector3d(direction.x, direction.y, 0)
@@ -610,7 +780,8 @@ export function acdbAppendRadialTextLanding(
       along = alongY
     }
   }
-  const knee = start.clone().add(dir.multiplyScalar(along))
+  const knee = start.clone().add(dir.clone().multiplyScalar(along))
+  if (along > arrowLength) start.add(dir.multiplyScalar(arrowLength))
   if (start.distanceTo(knee) > 1e-9) {
     block.appendEntity(acdbCreateDimLineEntity(start, knee, style))
   }

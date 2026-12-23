@@ -10,11 +10,11 @@ import { AcDbDxfFiler } from '../../base/index.js'
 import { AcDbEntityProperties } from '../AcDbEntityProperties.js'
 import {
   acdbAngleOfPoints,
+  acdbAppendDimArcWithArrows,
   acdbAppendLeaderToText,
+  acdbApplyDimLinetypeScale,
   acdbArrowheadScaleFromStyle,
   acdbBuildAnnotationText,
-  acdbCreateDimArcEntity,
-  acdbCreateDimArrowInsert,
   acdbCreateDimLineEntity,
   acdbCreateDimMText,
   acdbCreateEmptyDimBlock,
@@ -308,7 +308,7 @@ export class AcDbArcDimension extends AcDbDimension {
     const a1 = acdbAngleOfPoints(this.centerPoint, this.xLine1Point)
     const a2 = acdbAngleOfPoints(this.centerPoint, this.xLine2Point)
     const dimRadius = Math.max(this.centerPoint.distanceTo(this.arcPoint), 1e-9)
-    const { start, end, sweep } = acdbResolveAngularSweep({
+    const { start, end, sweep, swapped } = acdbResolveAngularSweep({
       center: this.centerPoint,
       xLine1: this.xLine1Point,
       xLine2: this.xLine2Point,
@@ -337,58 +337,26 @@ export class AcDbArcDimension extends AcDbDimension {
     }
 
     const midAngle = start + sweep / 2
-    if (style.dimsd1 === 0 && style.dimsd2 === 0) {
-      block.appendEntity(
-        acdbCreateDimArcEntity(this.centerPoint, dimRadius, start, end, style)
-      )
-    } else if (style.dimsd1 === 0 || style.dimsd2 === 0) {
-      if (style.dimsd1 === 0) {
-        block.appendEntity(
-          acdbCreateDimArcEntity(
-            this.centerPoint,
-            dimRadius,
-            start,
-            midAngle,
-            style
-          )
-        )
-      }
-      if (style.dimsd2 === 0) {
-        block.appendEntity(
-          acdbCreateDimArcEntity(
-            this.centerPoint,
-            dimRadius,
-            midAngle,
-            end,
-            style
-          )
-        )
-      }
+    const first = {
+      arrow: acdbResolveArrowBlockName(
+        style.dimsah === 0 ? style.dimblk : style.dimblk1
+      ),
+      suppressed: style.dimsd1 !== 0
     }
-
-    const scale = acdbArrowheadScaleFromStyle(style, this)
-    const arrow1 = acdbResolveArrowBlockName(
-      style.dimsah === 0 ? style.dimblk : style.dimblk1
-    )
-    const arrow2 = acdbResolveArrowBlockName(
-      style.dimsah === 0 ? style.dimblk : style.dimblk2
-    )
-    const aStart = acdbCreateDimArrowInsert(
-      acdbPointAt(this.centerPoint, start, dimRadius),
-      start - Math.PI / 2,
-      scale,
-      arrow1,
+    const second = {
+      arrow: acdbResolveArrowBlockName(
+        style.dimsah === 0 ? style.dimblk : style.dimblk2
+      ),
+      suppressed: style.dimsd2 !== 0
+    }
+    acdbAppendDimArcWithArrows(
+      block,
+      { center: this.centerPoint, radius: dimRadius, start, end, sweep },
+      // The first end is the one at the first extension line.
+      swapped ? { start: second, end: first } : { start: first, end: second },
+      acdbArrowheadScaleFromStyle(style, this),
       style
     )
-    const aEnd = acdbCreateDimArrowInsert(
-      acdbPointAt(this.centerPoint, end, dimRadius),
-      end + Math.PI / 2,
-      scale,
-      arrow2,
-      style
-    )
-    if (aStart) block.appendEntity(aStart)
-    if (aEnd) block.appendEntity(aEnd)
 
     const textPos = this.resolveBlockTextPosition(
       acdbPointAt(this.centerPoint, midAngle, dimRadius + this.textRadialOffset)
@@ -417,7 +385,7 @@ export class AcDbArcDimension extends AcDbDimension {
     })
     if (mtext) block.appendEntity(mtext)
 
-    return block
+    return acdbApplyDimLinetypeScale(block, this)
   }
 
   /**

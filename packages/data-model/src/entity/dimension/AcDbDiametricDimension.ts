@@ -11,13 +11,16 @@ import { AcDbEntityProperties } from '../AcDbEntityProperties.js'
 import { acdbUniformScaleFactor } from '../AcDbTransformHelpers.js'
 import {
   acdbAngleOfPoints,
+  acdbAppendDimLineWithArrows,
   acdbAppendRadialTextLanding,
+  acdbApplyDimLinetypeScale,
   acdbArrowScaleFromStyle,
   acdbBuildAnnotationText,
   acdbCreateDimArrowInsert,
   acdbCreateDimLineEntity,
   acdbCreateDimMText,
   acdbCreateEmptyDimBlock,
+  acdbDimArrowLength,
   acdbDimFeatureScale,
   acdbEnsureDimArrowBlocks,
   acdbLeaderLengthToText,
@@ -332,7 +335,7 @@ export class AcDbDiametricDimension extends AcDbDimension {
 
     if (!this.isUsingDefaultTextPosition) {
       this.appendUserTextGeometry(block, contents, angle, arrow1, arrow2)
-      return block
+      return acdbApplyDimLinetypeScale(block, this)
     }
 
     const outer =
@@ -340,26 +343,10 @@ export class AcDbDiametricDimension extends AcDbDimension {
         ? acdbPointAt(this.chordPoint, angle, leaderLen)
         : this.chordPoint.clone()
 
-    block.appendEntity(
-      acdbCreateDimLineEntity(this.farChordPoint, outer, style)
-    )
-
-    const a1 = acdbCreateDimArrowInsert(
-      this.farChordPoint,
-      angle + Math.PI,
-      scale,
-      arrow1,
-      style
-    )
-    const a2 = acdbCreateDimArrowInsert(
-      this.chordPoint,
-      angle,
-      scale,
-      arrow2,
-      style
-    )
-    if (a1) block.appendEntity(a1)
-    if (a2) block.appendEntity(a2)
+    this.appendLineWithArrows(block, scale, arrow1, arrow2)
+    if (leaderLen > 0) {
+      block.appendEntity(acdbCreateDimLineEntity(this.chordPoint, outer, style))
+    }
 
     let textAnchor = acdbMidPoint(this.chordPoint, this.farChordPoint)
     let textRotation = angle
@@ -391,7 +378,27 @@ export class AcDbDiametricDimension extends AcDbDimension {
     })
     if (mtext) block.appendEntity(mtext)
 
-    return block
+    return acdbApplyDimLinetypeScale(block, this)
+  }
+
+  /** Appends the line across the circle with an arrowhead at both ends. */
+  private appendLineWithArrows(
+    block: ReturnType<typeof acdbCreateEmptyDimBlock>,
+    scale: number,
+    arrow1: string,
+    arrow2: string
+  ) {
+    acdbAppendDimLineWithArrows(
+      block,
+      this.farChordPoint,
+      this.chordPoint,
+      {
+        start: { arrow: arrow1, suppressed: false },
+        end: { arrow: arrow2, suppressed: false }
+      },
+      scale,
+      this.dimensionStyle
+    )
   }
 
   /**
@@ -424,39 +431,30 @@ export class AcDbDiametricDimension extends AcDbDimension {
       const outward = acdbAngleOfPoints(center, end)
       // Inside text: the arrowhead points out at the curve and the line runs
       // in toward the text; outside text: it points in and the line runs out.
+      const arrowName = nearChord ? arrow2 : arrow1
       const arrow = acdbCreateDimArrowInsert(
         end,
         inside ? outward : outward + Math.PI,
         scale,
-        nearChord ? arrow2 : arrow1,
+        arrowName,
         style
       )
       if (arrow) block.appendEntity(arrow)
       const direction = inside
         ? new AcGeVector3d().subVectors(center, end)
         : new AcGeVector3d().subVectors(end, center)
-      acdbAppendRadialTextLanding(block, end, direction, text, style, this)
+      acdbAppendRadialTextLanding(
+        block,
+        end,
+        direction,
+        text,
+        style,
+        this,
+        acdbDimArrowLength(arrowName, scale)
+      )
       textRotation = 0
     } else {
-      block.appendEntity(
-        acdbCreateDimLineEntity(this.farChordPoint, this.chordPoint, style)
-      )
-      const a1 = acdbCreateDimArrowInsert(
-        this.farChordPoint,
-        angle + Math.PI,
-        scale,
-        arrow1,
-        style
-      )
-      const a2 = acdbCreateDimArrowInsert(
-        this.chordPoint,
-        angle,
-        scale,
-        arrow2,
-        style
-      )
-      if (a1) block.appendEntity(a1)
-      if (a2) block.appendEntity(a2)
+      this.appendLineWithArrows(block, scale, arrow1, arrow2)
     }
 
     const mtext = acdbCreateDimMText({

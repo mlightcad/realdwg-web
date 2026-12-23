@@ -11,14 +11,15 @@ import {
 import { AcDbDxfFiler } from '../../base/index.js'
 import { AcDbEntityProperties } from '../AcDbEntityProperties.js'
 import {
+  acdbAppendDimLineWithArrows,
+  acdbApplyDimLinetypeScale,
   acdbArrowScaleFromStyle,
   acdbBuildAnnotationText,
-  acdbCreateDimArrowInsert,
   acdbCreateDimLineEntity,
   acdbCreateDimMText,
   acdbCreateEmptyDimBlock,
+  acdbDimFeatureScale,
   acdbEnsureDimArrowBlocks,
-  acdbExtendLineByDimDle,
   acdbLeaderEndBeforeText,
   acdbMidPoint,
   acdbOffsetTextAlongNormal,
@@ -507,28 +508,32 @@ export class AcDbAlignedDimension extends AcDbDimension {
     const block = acdbCreateEmptyDimBlock(blockName)
     const lines = this.createLines()
     const dimLine = lines[0]
-    // Capture arrow anchors before DIMDLE extends the line past the heads.
     const arrowStart = dimLine.startPoint.clone()
     const arrowEnd = dimLine.endPoint.clone()
-    acdbExtendLineByDimDle(dimLine, style, this)
-
-    if (style.dimsd1 === 0 && style.dimsd2 === 0) {
-      block.appendEntity(
-        acdbCreateDimLineEntity(dimLine.startPoint, dimLine.endPoint, style)
-      )
-    } else if (style.dimsd1 === 0 || style.dimsd2 === 0) {
-      const mid = acdbMidPoint(dimLine.startPoint, dimLine.endPoint)
-      if (style.dimsd1 === 0) {
-        block.appendEntity(
-          acdbCreateDimLineEntity(dimLine.startPoint, mid, style)
-        )
-      }
-      if (style.dimsd2 === 0) {
-        block.appendEntity(
-          acdbCreateDimLineEntity(mid, dimLine.endPoint, style)
-        )
-      }
-    }
+    acdbAppendDimLineWithArrows(
+      block,
+      arrowStart,
+      arrowEnd,
+      {
+        start: {
+          arrow: acdbResolveDimTerminatorBlockName(
+            style,
+            style.dimsah === 0 ? style.dimblk : style.dimblk1
+          ),
+          suppressed: style.dimsd1 !== 0
+        },
+        end: {
+          arrow: acdbResolveDimTerminatorBlockName(
+            style,
+            style.dimsah === 0 ? style.dimblk : style.dimblk2
+          ),
+          suppressed: style.dimsd2 !== 0
+        }
+      },
+      acdbArrowScaleFromStyle(style, this),
+      style,
+      style.dimdle * acdbDimFeatureScale(style, this)
+    )
 
     if (style.dimse1 === 0 && lines[1]) {
       block.appendEntity(
@@ -551,27 +556,7 @@ export class AcDbAlignedDimension extends AcDbDimension {
       )
     }
 
-    const scale = acdbArrowScaleFromStyle(style, this)
-    const arrow1 = acdbResolveDimTerminatorBlockName(
-      style,
-      style.dimsah === 0 ? style.dimblk : style.dimblk1
-    )
-    const arrow2 = acdbResolveDimTerminatorBlockName(
-      style,
-      style.dimsah === 0 ? style.dimblk : style.dimblk2
-    )
     const angle = this.dimLineAngle
-    const a1 = acdbCreateDimArrowInsert(
-      arrowStart,
-      angle + Math.PI,
-      scale,
-      arrow1,
-      style
-    )
-    const a2 = acdbCreateDimArrowInsert(arrowEnd, angle, scale, arrow2, style)
-    if (a1) block.appendEntity(a1)
-    if (a2) block.appendEntity(a2)
-
     const measured = this.measurement ?? this.computeMeasurement()
     const contents = acdbBuildAnnotationText(
       measured,
@@ -596,7 +581,7 @@ export class AcDbAlignedDimension extends AcDbDimension {
     })
     if (mtext) block.appendEntity(mtext)
 
-    return block
+    return acdbApplyDimLinetypeScale(block, this)
   }
 
   /**
