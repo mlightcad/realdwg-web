@@ -321,7 +321,7 @@ export class AcDbArcDimension extends AcDbDimension {
           this.xLine1Point,
           acdbPointAt(this.centerPoint, a1, dimRadius),
           style,
-          'extension'
+          'extension1'
         )
       )
     }
@@ -331,7 +331,7 @@ export class AcDbArcDimension extends AcDbDimension {
           this.xLine2Point,
           acdbPointAt(this.centerPoint, a2, dimRadius),
           style,
-          'extension'
+          'extension2'
         )
       )
     }
@@ -377,13 +377,15 @@ export class AcDbArcDimension extends AcDbDimension {
       acdbPointAt(this.centerPoint, start, dimRadius),
       start - Math.PI / 2,
       scale,
-      arrow1
+      arrow1,
+      style
     )
     const aEnd = acdbCreateDimArrowInsert(
       acdbPointAt(this.centerPoint, end, dimRadius),
       end + Math.PI / 2,
       scale,
-      arrow2
+      arrow2,
+      style
     )
     if (aStart) block.appendEntity(aStart)
     if (aEnd) block.appendEntity(aEnd)

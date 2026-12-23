@@ -23,6 +23,9 @@ const DIMSTYLE_BLOCK_ATTRS = [
   'dimldrblk'
 ] as const
 
+/** Dimension style attributes that hold linetype names. */
+const DIMSTYLE_LINETYPE_ATTRS = ['dimltype', 'dimltex1', 'dimltex2'] as const
+
 /**
  * Controls the horizontal positioning of dimension text relative to the dimension line.
  * This setting affects how dimension text is aligned when it's placed outside the extension lines.
@@ -251,6 +254,12 @@ export interface AcDbDimStyleTableRecordAttrs
   dimlwd: number
   /** Extension line weight */
   dimlwe: number
+  /** Dimension line linetype name; empty means ByBlock */
+  dimltype?: string
+  /** First extension line linetype name; empty means ByBlock */
+  dimltex1?: string
+  /** Second extension line linetype name; empty means ByBlock */
+  dimltex2?: string
 }
 
 /**
@@ -342,7 +351,10 @@ export class AcDbDimStyleTableRecord extends AcDbSymbolTableRecord<AcDbDimStyleT
     dimblk1: '',
     dimblk2: '',
     dimlwd: -2,
-    dimlwe: -2
+    dimlwe: -2,
+    dimltype: '',
+    dimltex1: '',
+    dimltex2: ''
   }
 
   constructor(
@@ -1300,6 +1312,33 @@ export class AcDbDimStyleTableRecord extends AcDbSymbolTableRecord<AcDbDimStyleT
   }
 
   /**
+   * Linetype name of the dimension line and of leader lines. An empty name
+   * means ByBlock.
+   */
+  get dimltype(): string {
+    return this.getAttrWithoutException('dimltype') ?? ''
+  }
+  set dimltype(value: string) {
+    this.setAttr('dimltype', value)
+  }
+
+  /** Linetype name of the first extension line. An empty name means ByBlock. */
+  get dimltex1(): string {
+    return this.getAttrWithoutException('dimltex1') ?? ''
+  }
+  set dimltex1(value: string) {
+    this.setAttr('dimltex1', value)
+  }
+
+  /** Linetype name of the second extension line. An empty name means ByBlock. */
+  get dimltex2(): string {
+    return this.getAttrWithoutException('dimltex2') ?? ''
+  }
+  set dimltex2(value: string) {
+    this.setAttr('dimltex2', value)
+  }
+
+  /**
    * Writes this object to the DXF output.
    *
    * DIMSTYLE table records use group code **105** for the handle (not 5).
@@ -1319,7 +1358,7 @@ export class AcDbDimStyleTableRecord extends AcDbSymbolTableRecord<AcDbDimStyleT
   }
 
   /**
-   * Adds the text style and arrow blocks this dimension style references.
+   * Adds the text style, arrow blocks and linetypes this dimension style references.
    *
    * @param deps - Dependency collector.
    */
@@ -1329,10 +1368,13 @@ export class AcDbDimStyleTableRecord extends AcDbSymbolTableRecord<AcDbDimStyleT
     for (const key of DIMSTYLE_BLOCK_ATTRS) {
       deps.addName('block', this.getAttrWithoutException(key))
     }
+    for (const key of DIMSTYLE_LINETYPE_ATTRS) {
+      deps.addName('linetype', this.getAttrWithoutException(key))
+    }
   }
 
   /**
-   * Translates the text style and arrow block names of a cloned style.
+   * Translates the text style, arrow block and linetype names of a cloned style.
    *
    * @param idMap - Id mapping of the current clone operation.
    */
@@ -1348,6 +1390,14 @@ export class AcDbDimStyleTableRecord extends AcDbSymbolTableRecord<AcDbDimStyleT
       const blockName = this.getAttrWithoutException(key)
       if (blockName) {
         this.attrs.set(key, idMap.translateName('block', blockName), {
+          silent: true
+        })
+      }
+    }
+    for (const key of DIMSTYLE_LINETYPE_ATTRS) {
+      const lineType = this.getAttrWithoutException(key)
+      if (lineType) {
+        this.attrs.set(key, idMap.translateName('linetype', lineType), {
           silent: true
         })
       }
@@ -1392,8 +1442,19 @@ export class AcDbDimStyleTableRecord extends AcDbSymbolTableRecord<AcDbDimStyleT
     filer.writeObjectId(342, dimblk?.objectId)
     filer.writeObjectId(343, dimblk1?.objectId)
     filer.writeObjectId(344, dimblk2?.objectId)
-    filer.writeInt16(371, this.dimlwd)
-    filer.writeInt16(372, this.dimlwe)
+    if (filer.capabilities.supportsDimStyleLinetypes) {
+      const { linetypeTable } = this.database.tables
+      DIMSTYLE_LINETYPE_ATTRS.forEach((key, index) => {
+        const lineType = this.getAttrWithoutException(key)
+        if (!lineType) return
+        filer.writeObjectId(
+          345 + index,
+          linetypeTable.getAt(lineType)?.objectId
+        )
+      })
+    }
+    filer.writeLineWeight(371, this.dimlwd)
+    filer.writeLineWeight(372, this.dimlwe)
     return this
   }
 
@@ -1645,6 +1706,15 @@ export class AcDbDimStyleTableRecord extends AcDbSymbolTableRecord<AcDbDimStyleT
         case 344:
           this.dimblk2 = String(item.value)
           break
+        case 345:
+          this.dimltype = String(item.value)
+          break
+        case 346:
+          this.dimltex1 = String(item.value)
+          break
+        case 347:
+          this.dimltex2 = String(item.value)
+          break
         case 371:
           this.dimlwd = n
           break
@@ -1659,4 +1729,3 @@ export class AcDbDimStyleTableRecord extends AcDbSymbolTableRecord<AcDbDimStyleT
     return this
   }
 }
-

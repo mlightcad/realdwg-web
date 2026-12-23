@@ -12,7 +12,11 @@ import {
   AcGeVector3d,
   AcGeVector3dLike
 } from '@mlightcad/geometry-engine'
-import { AcGiEntity, AcGiRenderer } from '@mlightcad/graphic-interface'
+import {
+  AcGiEntity,
+  AcGiLineWeight,
+  AcGiRenderer
+} from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import type {
@@ -23,6 +27,7 @@ import {
   AcDbBlockTableRecord,
   AcDbDimStyleTableRecord
 } from '../database/index.js'
+import { ByBlock } from '../misc/AcDbConstants.js'
 import {
   ACDB_DSTYLE_XDATA_APP,
   acdbResolveEffectiveDimStyle
@@ -68,6 +73,7 @@ import {
 import {
   acdbEnsureDimArrowBlocks,
   acdbResolveArrowBlockName,
+  acdbResolveDimLineProperties,
   CLOSED_FILLED_ARROW_BLOCK
 } from './dimension/AcDbDimBlockBuilder.js'
 import { acdbDimFeatureScale } from './dimension/AcDbDimFeatureScale.js'
@@ -816,14 +822,21 @@ export class AcDbLeader extends AcDbCurve {
    *
    * An arrowhead (DXF 71) adds a second primitive. A DIMCLRD or group 77 color
    * that differs from the entity color is applied inside `subWorldDraw`, and a
-   * geometry-only batch would keep the entity color instead. Either case falls
+   * geometry-only batch would keep the entity color instead. The same goes for
+   * a DIMLTYPE or DIMLWD that differs from the entity. Each case falls
    * back to the legacy draw path. The style lookup is memoized on the leader.
    *
    * @internal
    */
   override get directBatchPrimitive() {
     const mayDrawArrowHead = this._hasArrowHead && this._vertices.length >= 2
-    if (mayDrawArrowHead || this.leaderLineColorDiffersFromEntity()) return null
+    if (
+      mayDrawArrowHead ||
+      this.leaderLineColorDiffersFromEntity() ||
+      this.leaderLinePropertiesDifferFromEntity()
+    ) {
+      return null
+    }
     return 'lineStrip' as const
   }
 
@@ -834,10 +847,24 @@ export class AcDbLeader extends AcDbCurve {
     const entities: AcGiEntity[] = []
     const points = this.collectDrawPoints(renderer)
     const leaderColor = this.resolveLeaderLineColor()
+    const { lineType, lineWeight } = this.resolveLeaderLineProperties()
     const traits = renderer.subEntityTraits
     const drawGeometry = () => {
       if (points.length > 0) {
-        entities.push(renderer.lines(points))
+        const previousLineType = traits?.lineType
+        const previousLineWeight = traits?.lineWeight
+        if (traits && lineType != null) {
+          traits.lineType = this.resolveLineStyle(lineType)
+        }
+        if (traits && lineWeight != null) traits.lineWeight = lineWeight
+        try {
+          entities.push(renderer.lines(points))
+        } finally {
+          if (traits && lineType != null) traits.lineType = previousLineType
+          if (traits && lineWeight != null) {
+            traits.lineWeight = previousLineWeight
+          }
+        }
       }
       const arrowHead = this.drawArrowHead(renderer, points, leaderColor)
       if (arrowHead) entities.push(arrowHead)
@@ -870,7 +897,8 @@ export class AcDbLeader extends AcDbCurve {
    *
    * The associated annotation is a separate entity and is not included. The
    * parts take the leader's properties; when the dimension style assigns the
-   * leader a color (DIMCLRD), the parts use that color.
+   * leader a color (DIMCLRD), linetype (DIMLTYPE) or lineweight (DIMLWD), the
+   * parts use those. DIMLTYPE does not apply to the arrowhead.
    */
   protected override subExplode(): AcDbEntity[] {
     const parts: AcDbEntity[] = []
@@ -896,9 +924,12 @@ export class AcDbLeader extends AcDbCurve {
     if (arrow) parts.push(arrow)
 
     const leaderColor = this.resolveExplodedLeaderLineColor()
+    const { lineType, lineWeight } = this.resolveLeaderLineProperties()
     return parts.map(part => {
       part.setPropertiesFrom(this)
       if (leaderColor) part.color = leaderColor
+      if (lineType != null && part !== arrow) part.lineType = lineType
+      if (lineWeight != null) part.lineWeight = lineWeight
       return part
     })
   }
@@ -1003,6 +1034,33 @@ export class AcDbLeader extends AcDbCurve {
   }
 
   /**
+   * Linetype (DIMLTYPE) and lineweight (DIMLWD) the dimension style gives to
+   * the leader line. A value is `undefined` when it is ByBlock, or without a
+   * dimension style: the leader then keeps its own.
+   */
+  private resolveLeaderLineProperties(): {
+    lineType?: string
+    lineWeight?: AcGiLineWeight
+  } {
+    const style = this.resolveDimensionStyle()
+    if (!style) return {}
+    const { lineType, lineWeight } = acdbResolveDimLineProperties(style)
+    return {
+      lineType: lineType === ByBlock ? undefined : lineType,
+      lineWeight: lineWeight === AcGiLineWeight.ByBlock ? undefined : lineWeight
+    }
+  }
+
+  /** Whether the dimension style replaces the leader's own line properties. */
+  private leaderLinePropertiesDifferFromEntity(): boolean {
+    const { lineType, lineWeight } = this.resolveLeaderLineProperties()
+    return (
+      (lineType != null && lineType !== this.lineType) ||
+      (lineWeight != null && lineWeight !== this.lineWeight)
+    )
+  }
+
+  /**
    * Whether {@link resolveLeaderLineColor} would paint something other than
    * the color `worldDraw` already stored on the renderer, including whether
    * that color follows the layer.
@@ -1064,6 +1122,15 @@ export class AcDbLeader extends AcDbCurve {
     }
   }
 
+  /** Lineweight inherited by the arrowhead: DIMLWD, else the leader's own. */
+  private resolveArrowHeadLineWeight(): AcGiLineWeight {
+    const { lineWeight } = this.resolveLeaderLineProperties()
+    if (lineWeight == null) return this.resolvedLineWeight
+    if (lineWeight !== AcGiLineWeight.ByLayer) return lineWeight
+    const layer = this.database.tables.layerTable.getAt(this.layer)
+    return layer?.lineWeight ?? AcGiLineWeight.ByLineWeightDefault
+  }
+
   /**
    * Draws the arrowhead (DXF group code 71) at the first leader vertex.
    *
@@ -1121,7 +1188,10 @@ export class AcDbLeader extends AcDbCurve {
         true,
         matrix,
         new AcGeVector3d(this.normal),
-        this
+        {
+          resolvedLineType: this.resolvedLineType,
+          resolvedLineWeight: this.resolveArrowHeadLineWeight()
+        }
       )
     }
 

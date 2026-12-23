@@ -1330,7 +1330,16 @@ export abstract class AcDbEntity extends AcDbObject {
    * ```
    */
   get lineStyle(): AcGiLineStyle {
-    const { type, name } = this.getLineType()
+    return this.resolveLineStyle(this.lineType)
+  }
+
+  /**
+   * Resolves a linetype name to the line style this entity draws it with.
+   *
+   * @param lineType - Linetype name, `ByLayer` or `ByBlock`
+   */
+  protected resolveLineStyle(lineType: string): AcGiLineStyle {
+    const { type, name } = this.getLineType(lineType)
     const lineTypeRecord = this.database?.tables.linetypeTable.getAt(name)
     if (lineTypeRecord) {
       return { type, ...lineTypeRecord.linetype }
@@ -1346,20 +1355,22 @@ export abstract class AcDbEntity extends AcDbObject {
   }
 
   /**
-   * Gets the line type for this entity.
+   * Resolves a linetype name, handling ByLayer and ByBlock references as
+   * needed.
    *
-   * This method resolves the line type, handling ByLayer and ByBlock
-   * references as needed.
-   *
+   * @param lineType - Linetype name, `ByLayer` or `ByBlock`
    * @returns The resolved line type
    *
    * @example
    * ```typescript
-   * const lineType = entity.getLineType();
+   * const lineType = entity.getLineType(entity.lineType);
    * ```
    */
-  private getLineType(): { type: AcGiStyleType; name: string } {
-    if (this.lineType == ByLayer) {
+  private getLineType(lineType: string): {
+    type: AcGiStyleType
+    name: string
+  } {
+    if (lineType == ByLayer) {
       const layer = this.database.tables.layerTable.getAt(this.layer)
       if (layer && layer.linetype) {
         return {
@@ -1367,7 +1378,7 @@ export abstract class AcDbEntity extends AcDbObject {
           name: layer.linetype
         }
       }
-    } else if (this.lineType == ByBlock) {
+    } else if (lineType == ByBlock) {
       // ByBlock without a referencing entity displays as Continuous. Inside a
       // block, AcDbRenderingCache.draw substitutes the referencing entity's
       // linetype before this runs.
@@ -1378,7 +1389,7 @@ export abstract class AcDbEntity extends AcDbObject {
     } else {
       return {
         type: 'UserSpecified',
-        name: this.lineType
+        name: lineType
       }
     }
     return {

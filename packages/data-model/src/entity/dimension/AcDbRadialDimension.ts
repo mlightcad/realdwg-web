@@ -499,7 +499,8 @@ export class AcDbRadialDimension extends AcDbDimension {
       this.chordPoint,
       angle,
       scale,
-      arrowName
+      arrowName,
+      style
     )
     if (arrow) block.appendEntity(arrow)
 
@@ -550,7 +551,8 @@ export class AcDbRadialDimension extends AcDbDimension {
       acdbResolveDimTerminatorBlockName(
         style,
         style.dimsah === 0 ? style.dimblk : style.dimblk2
-      )
+      ),
+      style
     )
     if (arrow) block.appendEntity(arrow)
 

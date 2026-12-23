@@ -358,16 +358,17 @@ export class AcDbDxfDocumentReader {
   }
 
   /**
-   * DIMSTYLE groups 340–344 are handles (text style / arrow block records),
-   * but {@link AcDbDimStyleTableRecord} stores names. BLOCK_RECORD follows
-   * DIMSTYLE in the TABLES section, so resolve once the section is read.
+   * DIMSTYLE groups 340–347 are handles (text style / arrow block / linetype
+   * records), but {@link AcDbDimStyleTableRecord} stores names. BLOCK_RECORD
+   * follows DIMSTYLE in the TABLES section, so resolve once the section is read.
    * Handles that resolve to nothing fall back to the defaults.
    */
   private resolveDimStyleHandles() {
-    const { textStyleTable, blockTable, dimStyleTable } = this._db.tables
+    const { textStyleTable, blockTable, dimStyleTable, linetypeTable } =
+      this._db.tables
     const resolve = (
       value: string,
-      table: typeof textStyleTable | typeof blockTable
+      table: typeof textStyleTable | typeof blockTable | typeof linetypeTable
     ): string | undefined => {
       if (!value || table.getAt(value)) return undefined
       const record = table.getIdAt(value)
@@ -391,6 +392,12 @@ export class AcDbDxfDocumentReader {
       if (blk1 != null) dimStyle.dimblk1 = blk1
       const blk2 = resolve(dimStyle.dimblk2, blockTable)
       if (blk2 != null) dimStyle.dimblk2 = blk2
+      const ltype = resolve(dimStyle.dimltype, linetypeTable)
+      if (ltype != null) dimStyle.dimltype = ltype
+      const ltex1 = resolve(dimStyle.dimltex1, linetypeTable)
+      if (ltex1 != null) dimStyle.dimltex1 = ltex1
+      const ltex2 = resolve(dimStyle.dimltex2, linetypeTable)
+      if (ltex2 != null) dimStyle.dimltex2 = ltex2
     }
   }
 
