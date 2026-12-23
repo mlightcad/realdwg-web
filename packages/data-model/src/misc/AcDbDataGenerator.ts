@@ -1,5 +1,10 @@
 import { AcCmColor, AcCmTransparency } from '@mlightcad/common'
-import { AcGeLine2d, AcGeLoop2d } from '@mlightcad/geometry-engine'
+import {
+  AcGeLine2d,
+  AcGeLoop2d,
+  AcGePoint2d,
+  AcGePoint2dLike
+} from '@mlightcad/geometry-engine'
 import { AcGiLineWeight } from '@mlightcad/graphic-interface'
 
 import { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
@@ -8,14 +13,29 @@ import { AcDbDimStyleTableRecord } from '../database/AcDbDimStyleTableRecord.js'
 import { AcDbLayerTableRecord } from '../database/AcDbLayerTableRecord.js'
 import { AcDbLinetypeTableRecord } from '../database/AcDbLinetypeTableRecord.js'
 import { AcDbTextStyleTableRecord } from '../database/AcDbTextStyleTableRecord.js'
+import { AcDbArc } from '../entity/AcDbArc.js'
+import { AcDbCircle } from '../entity/AcDbCircle.js'
+import type { AcDbEntity } from '../entity/AcDbEntity.js'
 import { AcDbHatch } from '../entity/AcDbHatch.js'
 import { AcDbLine } from '../entity/AcDbLine.js'
+import { AcDbPolyline } from '../entity/AcDbPolyline.js'
 import { AcDbLayout } from '../object/layout/AcDbLayout.js'
 import {
   ByBlock,
   DEFAULT_TEXT_STYLE,
   HATCH_PATTERN_SOLID
 } from './AcDbConstants.js'
+
+/** Half width of the closed and open arrowheads at unit length. */
+const ARROW_HALF_WIDTH = 1 / 6
+/** Half width of the 30 degree open arrowhead at unit length: tan(15). */
+const OPEN30_HALF_WIDTH = 0.26794919
+/** Half width of the datum triangle at unit length: tan(30). */
+const DATUM_HALF_WIDTH = 0.57735027
+/** Radius of the two arcs of the integral arrowhead. */
+const INTEGRAL_RADIUS = 0.35355339
+/** Stroke width of the architectural tick. */
+const ARCH_TICK_WIDTH = 0.15
 
 export class AcDbDataGenerator {
   readonly db: AcDbDatabase
@@ -137,8 +157,8 @@ export class AcDbDataGenerator {
 
   /**
    * Ensure a standard AutoCAD-style arrowhead block exists in the block table.
-   * Arrow geometry is authored in unit size with tip at the origin pointing +X
-   * when rotated 0; inserts typically rotate so the tip points along the
+   * Arrow geometry is authored in unit size with the insertion point at the
+   * origin and the body along -X; inserts rotate it so +X points along the
    * dimension line toward the outside.
    */
   ensureArrowBlock(blockName: string) {
@@ -149,166 +169,142 @@ export class AcDbDataGenerator {
     const block = new AcDbBlockTableRecord()
     block.name = blockName
 
-    const addFilledTriangle = (halfWidth = 0.125) => {
+    const add = (entity: AcDbEntity) => this.appendArrowEntity(block, entity)
+    const addLine = (x1: number, y1: number, x2: number, y2: number) =>
+      add(new AcDbLine({ x: x1, y: y1, z: 0 }, { x: x2, y: y2, z: 0 }))
+    const addCircle = (radius: number) =>
+      add(new AcDbCircle({ x: 0, y: 0, z: 0 }, radius))
+    const addOutline = (points: AcGePoint2dLike[]) => {
+      const outline = new AcDbPolyline()
+      points.forEach((point, index) =>
+        outline.addVertexAt(index, new AcGePoint2d(point.x, point.y))
+      )
+      outline.closed = true
+      add(outline)
+    }
+    const addFilled = (points: AcGePoint2dLike[]) => {
       const hatch = new AcDbHatch()
       hatch.patternName = HATCH_PATTERN_SOLID
       const loop = new AcGeLoop2d()
-      loop.add(new AcGeLine2d({ x: 0, y: 0 }, { x: -1, y: halfWidth }))
-      loop.add(
-        new AcGeLine2d({ x: -1, y: halfWidth }, { x: -1, y: -halfWidth })
+      points.forEach((point, index) =>
+        loop.add(new AcGeLine2d(point, points[(index + 1) % points.length]))
       )
-      loop.add(new AcGeLine2d({ x: -1, y: -halfWidth }, { x: 0, y: 0 }))
       hatch.add(loop)
-      this.appendArrowEntity(block, hatch)
+      add(hatch)
+    }
+    // AutoCAD stores filled dots as a donut: two half circles whose width
+    // equals their diameter, which leaves no hole.
+    const addFilledDot = (radius: number) => {
+      const dot = new AcDbPolyline()
+      const half = radius / 2
+      dot.addVertexAt(0, new AcGePoint2d(-half, 0), 1, radius, radius)
+      dot.addVertexAt(1, new AcGePoint2d(half, 0), 1, radius, radius)
+      dot.closed = true
+      add(dot)
     }
 
-    const addOpenTriangle = (halfWidth = 0.125) => {
-      this.appendArrowEntity(
-        block,
-        this.lineEntity({ x: 0, y: 0, z: 0 }, { x: -1, y: halfWidth, z: 0 })
-      )
-      this.appendArrowEntity(
-        block,
-        this.lineEntity({ x: 0, y: 0, z: 0 }, { x: -1, y: -halfWidth, z: 0 })
-      )
+    const triangle = [
+      { x: 0, y: 0 },
+      { x: -1, y: ARROW_HALF_WIDTH },
+      { x: -1, y: -ARROW_HALF_WIDTH }
+    ]
+    const box = [
+      { x: -0.5, y: -0.5 },
+      { x: 0.5, y: -0.5 },
+      { x: 0.5, y: 0.5 },
+      { x: -0.5, y: 0.5 }
+    ]
+    // The datum triangle sits with its base on the insertion point.
+    const datum = [
+      { x: 0, y: DATUM_HALF_WIDTH },
+      { x: 0, y: -DATUM_HALF_WIDTH },
+      { x: -1, y: 0 }
+    ]
+    const addOpenArrow = (x: number, halfWidth: number) => {
+      addLine(x, halfWidth, 0, 0)
+      addLine(0, 0, x, -halfWidth)
+      addLine(0, 0, -1, 0)
     }
-
-    const addCircle = (radius: number, filled: boolean) => {
-      if (filled) {
-        const hatch = new AcDbHatch()
-        hatch.patternName = HATCH_PATTERN_SOLID
-        // Approximate filled dot with a small diamond loop around origin
-        const loop = new AcGeLoop2d()
-        const r = radius
-        loop.add(new AcGeLine2d({ x: r, y: 0 }, { x: 0, y: r }))
-        loop.add(new AcGeLine2d({ x: 0, y: r }, { x: -r, y: 0 }))
-        loop.add(new AcGeLine2d({ x: -r, y: 0 }, { x: 0, y: -r }))
-        loop.add(new AcGeLine2d({ x: 0, y: -r }, { x: r, y: 0 }))
-        hatch.add(loop)
-        this.appendArrowEntity(block, hatch)
-      } else {
-        // Cross-hair circle approximation with two diameters
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: -radius, y: 0, z: 0 }, { x: radius, y: 0, z: 0 })
-        )
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: 0, y: -radius, z: 0 }, { x: 0, y: radius, z: 0 })
-        )
-      }
-    }
+    // Connects shapes centered on the insertion point to the dimension line.
+    const addTail = () => addLine(-0.5, 0, -1, 0)
 
     switch (name) {
-      case '_CAXARROW':
-      case '_CLOSEDFILLED':
-      case '':
-        addFilledTriangle()
-        break
       case '_CLOSED':
-        addOpenTriangle()
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: -1, y: 0.125, z: 0 }, { x: -1, y: -0.125, z: 0 })
-        )
+        addOutline(triangle)
+        addLine(0, 0, -1, 0)
         break
       case '_CLOSEDBLANK':
-        addOpenTriangle()
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: -1, y: 0.125, z: 0 }, { x: -1, y: -0.125, z: 0 })
-        )
+        addOutline(triangle)
         break
       case '_OPEN':
-        addOpenTriangle(0.1667)
+        addOpenArrow(-1, ARROW_HALF_WIDTH)
         break
       case '_OPEN30':
-        addOpenTriangle(0.2679)
+        addOpenArrow(-1, OPEN30_HALF_WIDTH)
         break
       case '_OPEN90':
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: 0, y: 0, z: 0 }, { x: -0.5, y: 0.5, z: 0 })
-        )
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: 0, y: 0, z: 0 }, { x: -0.5, y: -0.5, z: 0 })
-        )
+        addOpenArrow(-0.5, 0.5)
         break
       case '_OBLIQUE':
-      case '_ARCHTICK':
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: -0.5, y: -0.5, z: 0 }, { x: 0.5, y: 0.5, z: 0 })
-        )
+        addLine(-0.5, -0.5, 0.5, 0.5)
         break
+      case '_ARCHTICK': {
+        const tick = new AcDbPolyline()
+        const width = ARCH_TICK_WIDTH
+        tick.addVertexAt(0, new AcGePoint2d(-0.5, -0.5), 0, width, width)
+        tick.addVertexAt(1, new AcGePoint2d(0.5, 0.5), 0, width, width)
+        add(tick)
+        break
+      }
       case '_DOT':
-        addCircle(0.25, true)
+        addFilledDot(0.5)
+        addTail()
         break
       case '_DOTSMALL':
-      case '_SMALL':
-        addCircle(0.125, true)
+        addFilledDot(0.125)
         break
       case '_DOTBLANK':
-        addCircle(0.25, false)
+        addCircle(0.5)
+        addTail()
         break
-      case '_BOXFILLED':
-        {
-          const hatch = new AcDbHatch()
-          hatch.patternName = HATCH_PATTERN_SOLID
-          const loop = new AcGeLoop2d()
-          loop.add(new AcGeLine2d({ x: -1, y: -0.5 }, { x: 0, y: -0.5 }))
-          loop.add(new AcGeLine2d({ x: 0, y: -0.5 }, { x: 0, y: 0.5 }))
-          loop.add(new AcGeLine2d({ x: 0, y: 0.5 }, { x: -1, y: 0.5 }))
-          loop.add(new AcGeLine2d({ x: -1, y: 0.5 }, { x: -1, y: -0.5 }))
-          hatch.add(loop)
-          this.appendArrowEntity(block, hatch)
-        }
-        break
-      case '_BOXBLANK':
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: -1, y: -0.5, z: 0 }, { x: 0, y: -0.5, z: 0 })
-        )
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: 0, y: -0.5, z: 0 }, { x: 0, y: 0.5, z: 0 })
-        )
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: 0, y: 0.5, z: 0 }, { x: -1, y: 0.5, z: 0 })
-        )
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: -1, y: 0.5, z: 0 }, { x: -1, y: -0.5, z: 0 })
-        )
-        break
-      case '_DATUMFILLED':
-        addFilledTriangle(0.5)
-        break
-      case '_DATUMBLANK':
-        addOpenTriangle(0.5)
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: -1, y: 0.5, z: 0 }, { x: -1, y: -0.5, z: 0 })
-        )
+      case '_SMALL':
+        addCircle(0.25)
         break
       case '_ORIGIN':
+        addCircle(0.5)
+        addLine(0, 0, -1, 0)
+        break
       case '_ORIGIN2':
-        addCircle(0.5, false)
-        addCircle(0.125, true)
+        addCircle(0.5)
+        addCircle(0.25)
+        addTail()
         break
-      case '_INTEGRAL':
-        this.appendArrowEntity(
-          block,
-          this.lineEntity({ x: 0, y: -0.5, z: 0 }, { x: 0, y: 0.5, z: 0 })
-        )
+      case '_BOXFILLED':
+        addFilled(box)
+        addTail()
         break
+      case '_BOXBLANK':
+        addOutline(box)
+        addTail()
+        break
+      case '_DATUMFILLED':
+        addFilled(datum)
+        break
+      case '_DATUMBLANK':
+        addOutline(datum)
+        break
+      case '_INTEGRAL': {
+        const r = INTEGRAL_RADIUS
+        add(new AcDbArc({ x: -r, y: 0, z: 0 }, r, -Math.PI / 2, 0))
+        add(new AcDbArc({ x: r, y: 0, z: 0 }, r, Math.PI / 2, Math.PI))
+        break
+      }
       case '_NONE':
         // empty block
         break
       default:
-        addFilledTriangle()
+        // _CLOSEDFILLED, the legacy _CAXARROW and unknown names
+        addFilled(triangle)
         break
     }
 
@@ -332,10 +328,7 @@ export class AcDbDataGenerator {
    * HPTRANSPARENCY. Linetype and lineweight are ByBlock, linetype scale is 1
    * and transparency is ByLayer, as in arrow blocks stored by AutoCAD.
    */
-  private appendArrowEntity(
-    block: AcDbBlockTableRecord,
-    entity: AcDbHatch | AcDbLine
-  ) {
+  private appendArrowEntity(block: AcDbBlockTableRecord, entity: AcDbEntity) {
     entity.color = new AcCmColor().setByBlock()
     entity.layer = '0'
     entity.lineType = ByBlock
@@ -343,12 +336,5 @@ export class AcDbDataGenerator {
     entity.linetypeScale = 1
     entity.transparency = new AcCmTransparency()
     block.appendEntity(entity)
-  }
-
-  private lineEntity(
-    start: { x: number; y: number; z: number },
-    end: { x: number; y: number; z: number }
-  ) {
-    return new AcDbLine(start, end)
   }
 }

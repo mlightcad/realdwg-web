@@ -25,7 +25,7 @@ import {
   acdbOffsetTextAlongNormal,
   acdbPointAt,
   acdbReadableTextAngle,
-  acdbResolveArrowBlockName,
+  acdbResolveDimTerminatorBlockName,
   acdbRotatePointAroundCenter
 } from './AcDbDimBlockBuilder.js'
 import { AcDbDimension } from './AcDbDimension.js'
@@ -491,7 +491,8 @@ export class AcDbRadialDimension extends AcDbDimension {
     }
 
     const scale = acdbArrowScaleFromStyle(style, this)
-    const arrowName = acdbResolveArrowBlockName(
+    const arrowName = acdbResolveDimTerminatorBlockName(
+      style,
       style.dimsah === 0 ? style.dimblk : style.dimblk2
     )
     const arrow = acdbCreateDimArrowInsert(
@@ -546,7 +547,8 @@ export class AcDbRadialDimension extends AcDbDimension {
       this.chordPoint,
       inside ? angle : angle + Math.PI,
       acdbArrowScaleFromStyle(style, this),
-      acdbResolveArrowBlockName(
+      acdbResolveDimTerminatorBlockName(
+        style,
         style.dimsah === 0 ? style.dimblk : style.dimblk2
       )
     )

@@ -2,6 +2,7 @@ import { AcCmTransparency } from '@mlightcad/common'
 import { AcGiLineWeight } from '@mlightcad/graphic-interface'
 
 import { AcDbDatabase } from '../src/database/AcDbDatabase'
+import { AcDbPolyline } from '../src/entity'
 import { AcDbDataGenerator } from '../src/misc/AcDbDataGenerator'
 import { acdbHostApplicationServices } from '../src/base/AcDbHostApplicationServices'
 
@@ -82,5 +83,81 @@ describe('AcDbDataGenerator', () => {
         expect(entity.transparency.isByLayer).toBe(true)
       }
     }
+  })
+
+  it.each([
+    // name, entity types, extents [minX, minY, maxX, maxY]
+    ['_CLOSEDFILLED', ['Hatch'], [-1, -1 / 6, 0, 1 / 6]],
+    ['_CLOSED', ['Polyline', 'Line'], [-1, -1 / 6, 0, 1 / 6]],
+    ['_CLOSEDBLANK', ['Polyline'], [-1, -1 / 6, 0, 1 / 6]],
+    ['_OPEN', ['Line', 'Line', 'Line'], [-1, -1 / 6, 0, 1 / 6]],
+    // Same lines as the _Open30 block stored in AutoCAD drawings.
+    ['_OPEN30', ['Line', 'Line', 'Line'], [-1, -0.26794919, 0, 0.26794919]],
+    ['_OPEN90', ['Line', 'Line', 'Line'], [-1, -0.5, 0, 0.5]],
+    ['_OBLIQUE', ['Line'], [-0.5, -0.5, 0.5, 0.5]],
+    ['_DOTBLANK', ['Circle', 'Line'], [-1, -0.5, 0.5, 0.5]],
+    ['_SMALL', ['Circle'], [-0.25, -0.25, 0.25, 0.25]],
+    ['_ORIGIN', ['Circle', 'Line'], [-1, -0.5, 0.5, 0.5]],
+    ['_ORIGIN2', ['Circle', 'Circle', 'Line'], [-1, -0.5, 0.5, 0.5]],
+    ['_BOXFILLED', ['Hatch', 'Line'], [-1, -0.5, 0.5, 0.5]],
+    ['_BOXBLANK', ['Polyline', 'Line'], [-1, -0.5, 0.5, 0.5]],
+    ['_DATUMFILLED', ['Hatch'], [-1, -0.57735, 0, 0.57735]],
+    ['_DATUMBLANK', ['Polyline'], [-1, -0.57735, 0, 0.57735]],
+    ['_INTEGRAL', ['Arc', 'Arc'], [-0.35355, -0.35355, 0.35355, 0.35355]]
+  ])('generates the %s geometry', (name, types, extents) => {
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    new AcDbDataGenerator(db).ensureArrowBlock(name)
+
+    const entities = db.tables.blockTable.getAt(name)!.newIterator().toArray()
+    expect(entities.map(entity => entity.type)).toEqual(types)
+    const box = entities[0].geometricExtents.clone()
+    entities.slice(1).forEach(entity => box.union(entity.geometricExtents))
+    const actual = [box.min.x, box.min.y, box.max.x, box.max.y]
+    extents.forEach((value, index) =>
+      expect(actual[index]).toBeCloseTo(value, 4)
+    )
+  })
+
+  it('generates dots and the architectural tick as wide polylines', () => {
+    const db = new AcDbDatabase()
+    acdbHostApplicationServices().workingDatabase = db
+    const generator = new AcDbDataGenerator(db)
+
+    const widePolyline = (name: string) => {
+      generator.ensureArrowBlock(name)
+      const entities = db.tables.blockTable.getAt(name)!.newIterator().toArray()
+      return entities[0] as AcDbPolyline
+    }
+
+    // A width equal to the centerline diameter fills the dot completely.
+    for (const [name, radius] of [
+      ['_DOT', 0.5],
+      ['_DOTSMALL', 0.125]
+    ] as const) {
+      const dot = widePolyline(name)
+      expect(dot).toBeInstanceOf(AcDbPolyline)
+      expect(dot.closed).toBe(true)
+      expect(dot.getPoint2dAt(0).x).toBeCloseTo(-radius / 2)
+      expect(dot.getPoint2dAt(1).x).toBeCloseTo(radius / 2)
+
+      const area = jest.fn((_: unknown) => ({}))
+      const offsetRing = jest.fn()
+      dot.subWorldDraw({
+        subEntityTraits: {},
+        area,
+        offsetRing,
+        lines: () => ({}),
+        group: () => ({})
+      } as never)
+      expect(offsetRing).not.toHaveBeenCalled()
+      expect(area).toHaveBeenCalled()
+    }
+
+    const tick = widePolyline('_ARCHTICK')
+    expect(tick).toBeInstanceOf(AcDbPolyline)
+    expect(tick.closed).toBe(false)
+    expect(tick.getPoint2dAt(0)).toMatchObject({ x: -0.5, y: -0.5 })
+    expect(tick.getPoint2dAt(1)).toMatchObject({ x: 0.5, y: 0.5 })
   })
 })
