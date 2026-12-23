@@ -6,6 +6,11 @@ export type {
   AcDbLayoutRenamedEventArgs
 } from './AcDbLayoutManager.js'
 export {
+  acdbResolveLayoutPaper,
+  acdbResolveLayoutSheet
+} from './AcDbLayoutSheet.js'
+export type { AcDbLayoutPaper, AcDbLayoutSheet } from './AcDbLayoutSheet.js'
+export {
   AcDbPlotPaperUnits,
   AcDbPlotRotation,
   AcDbPlotSettings,

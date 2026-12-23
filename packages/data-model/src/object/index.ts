@@ -8,11 +8,15 @@ export {
   AcDbPlotShadePlotResLevel,
   AcDbPlotShadePlotType,
   AcDbPlotStdScaleType,
-  AcDbPlotType
+  AcDbPlotType,
+  acdbResolveLayoutPaper,
+  acdbResolveLayoutSheet
 } from './layout/index.js'
 export type {
   AcDbLayoutEventArgs,
+  AcDbLayoutPaper,
   AcDbLayoutRenamedEventArgs,
+  AcDbLayoutSheet,
   AcDbPlotPaperMargins,
   AcDbPlotScale
 } from './layout/index.js'
