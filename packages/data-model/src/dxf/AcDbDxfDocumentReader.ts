@@ -445,7 +445,10 @@ export class AcDbDxfDocumentReader {
         this.readNamedTable(
           filer,
           'DIMSTYLE',
-          () => new AcDbDimStyleTableRecord(),
+          () =>
+            new AcDbDimStyleTableRecord({
+              ...AcDbDimStyleTableRecord.DXF_INITIAL_DIM_VALUES
+            }),
           r => {
             if (r.name) this._db.tables.dimStyleTable.add(r)
           }

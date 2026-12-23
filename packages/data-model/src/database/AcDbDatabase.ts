@@ -126,7 +126,7 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcDbDwgVersion } from './AcDbDwgVersion.js'
 import type { AcDbClass } from './AcDbClass.js'
-import { AcGiLineWeight } from '@mlightcad/graphic-interface'
+import { AcGiArrowType, AcGiLineWeight } from '@mlightcad/graphic-interface'
 import { AcDbRegAppTable } from './AcDbRegAppTable.js'
 import { AcDbRegAppTableRecord } from './AcDbRegAppTableRecord.js'
 import { AcDbSysVarManager, AcDbSysVarType } from './AcDbSysVarManager.js'
@@ -3459,6 +3459,7 @@ export class AcDbDatabase extends AcDbObject {
       | { saveThumbnailImage?: boolean; format?: 'ascii' | 'binary' } = false
   ): string | Uint8Array {
     this.ensureDatabaseDefaults()
+    this.ensureDimStyleArrowBlocks()
     if (
       this._layerFilters.root.getNestedFilters().length > 0 &&
       !this.tables.layerTable.extensionDictionary
@@ -3857,6 +3858,24 @@ export class AcDbDatabase extends AcDbObject {
     }
 
     return false
+  }
+
+  /**
+   * Creates the predefined arrow blocks named by dimension styles. They are
+   * otherwise only created when a dimension is generated, and DXF references
+   * them by handle, so the arrowhead of an unused style would be lost.
+   */
+  private ensureDimStyleArrowBlocks() {
+    const predefined = new Set<string>(Object.values(AcGiArrowType))
+    const generator = new AcDbDataGenerator(this)
+    for (const style of this.tables.dimStyleTable.newIterator()) {
+      const { dimblk, dimblk1, dimblk2, dimldrblk } = style
+      for (const name of [dimblk, dimblk1, dimblk2, dimldrblk]) {
+        if (name && predefined.has(name.toUpperCase())) {
+          generator.ensureArrowBlock(name)
+        }
+      }
+    }
   }
 
   /**

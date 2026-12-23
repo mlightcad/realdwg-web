@@ -145,8 +145,11 @@ export interface AcDbDxfVersionCapabilities {
    * handles (332/333/348). LibreDWG rejects these on AC1015 VPORT records.
    */
   supportsVportExtendedFields: boolean
-  /** AutoCAD 2007+: DIMSTYLE linetype handles (345/346/347). */
-  supportsDimStyleLinetypes: boolean
+  /**
+   * AutoCAD 2007+: DIMSTYLE text fill (69/70), fixed length extension lines
+   * (49/290), jog angle (50), arc symbol (90) and linetypes (345/346/347).
+   */
+  supportsDimStyleExtendedFields: boolean
 }
 
 export class AcDbDwgVersion {
@@ -220,7 +223,7 @@ export class AcDbDwgVersion {
       supportsMLeader: value >= 27,
       supportsHatchHeaderVars: value >= 29,
       supportsVportExtendedFields: value >= 27,
-      supportsDimStyleLinetypes: value >= 27
+      supportsDimStyleExtendedFields: value >= 27
     }
   }
 }

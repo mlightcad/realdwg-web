@@ -1,8 +1,5 @@
 import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
-import {
-  AcDbDatabase,
-  AcDbDimStyleTableRecord
-} from '../src/database'
+import { AcDbDatabase, AcDbDimStyleTableRecord } from '../src/database'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 describe('AcDbDimStyleTableRecord', () => {
@@ -23,7 +20,7 @@ describe('AcDbDimStyleTableRecord', () => {
     written.objectId = 'FF01'
     db.tables.dimStyleTable.add(written)
 
-    const outFiler = new AcDbDxfFiler({ database: db })
+    const outFiler = new AcDbDxfFiler({ database: db, version: 'AC1032' })
     written.dxfOut(outFiler)
     const dxf = outFiler.toString()
 
