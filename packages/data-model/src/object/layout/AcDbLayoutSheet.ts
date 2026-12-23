@@ -22,6 +22,11 @@ export interface AcDbLayoutPaper {
 export interface AcDbLayoutSheet {
   /** Sheet rectangle in paper-space drawing units. */
   box: AcGeBox2d
+  /**
+   * Plot scale in drawing units per paper unit, already applied to {@link box}.
+   * Plot output divides by it to fit the sheet on the paper.
+   */
+  scale: number
   /** `undefined` when only the layout limits describe the sheet. */
   paper?: AcDbLayoutPaper
 }
@@ -74,18 +79,19 @@ export function acdbResolveLayoutSheet(
 
   const limits = finiteBox(layout.limits)
   const paper = acdbResolveLayoutPaper(layout)
-  if (!paper) return limits ? { box: limits } : undefined
+  if (!paper) return limits ? { box: limits, scale: 1 } : undefined
 
-  const box = pageSetupBox(layout, paper)
+  const scale = plotScale(layout)
+  const box = pageSetupBox(layout, paper, scale)
   if (limits) {
-    const tolerance = (paper.units === 'inch' ? 0.08 : 2) * plotScale(layout)
+    const tolerance = (paper.units === 'inch' ? 0.08 : 2) * scale
     const widthDiff = limits.max.x - limits.min.x - (box.max.x - box.min.x)
     const heightDiff = limits.max.y - limits.min.y - (box.max.y - box.min.y)
     if (Math.abs(widthDiff) <= tolerance && Math.abs(heightDiff) <= tolerance) {
-      return { box: limits, paper }
+      return { box: limits, scale, paper }
     }
   }
-  return { box, paper }
+  return { box, scale, paper }
 }
 
 /**
@@ -101,7 +107,11 @@ export function acdbResolveLayoutSheet(
  * This assumes PLOTOFFSET = 0, the AutoCAD default. PLOTOFFSET is stored in the
  * registry, not in the drawing.
  */
-function pageSetupBox(layout: AcDbLayout, paper: AcDbLayoutPaper): AcGeBox2d {
+function pageSetupBox(
+  layout: AcDbLayout,
+  paper: AcDbLayoutPaper,
+  scale: number
+): AcGeBox2d {
   const { rotation, widthMm, heightMm } = paper
   const margins = layout.plotPaperMargins
   const left = finiteOrZero(margins?.left)
@@ -122,7 +132,6 @@ function pageSetupBox(layout: AcDbLayout, paper: AcDbLayoutPaper): AcGeBox2d {
   const offsetY = turned ? originX : originY
 
   const toDrawing = paper.units === 'inch' ? 1 / 25.4 : 1
-  const scale = plotScale(layout)
   const imageX = finiteOrZero(layout.paperImageOrigin?.x)
   const imageY = finiteOrZero(layout.paperImageOrigin?.y)
   const minX = (0 - (marginX + offsetX) * scale - imageX) * toDrawing

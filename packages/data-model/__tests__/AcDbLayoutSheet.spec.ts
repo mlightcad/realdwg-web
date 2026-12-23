@@ -119,6 +119,7 @@ describe('acdbResolveLayoutSheet', () => {
   it('ignores an unusable plot scale', () => {
     const layout = a4Layout()
     layout.customPrintScale = { numerator: 0, denominator: 1 }
+    expect(acdbResolveLayoutSheet(layout)!.scale).toBe(1)
     expect(rect(layout)).toEqual([0, 0, 297, 210])
   })
 
@@ -217,6 +218,7 @@ describe('acdbResolveLayoutSheet matches limits saved in drawings', () => {
       denominator: sample.denominator ?? 1
     }
     const actual = rect(layout)!
+    expect(acdbResolveLayoutSheet(layout)!.scale).toBe(sample.denominator ?? 1)
     sample.limits.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 4))
   })
 })
