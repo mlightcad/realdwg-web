@@ -32,6 +32,9 @@ export { acdbDimFeatureScale }
 /** Closed filled uses empty dimblk in AutoCAD; we store geometry under this BTR name. */
 export const CLOSED_FILLED_ARROW_BLOCK = '_CLOSEDFILLED'
 
+/** Block inserted at the dimension line ends when DIMTSZ asks for ticks. */
+export const OBLIQUE_TICK_BLOCK = '_OBLIQUE'
+
 export function acdbResolveArrowBlockName(
   dimblk: string | undefined | null
 ): string {
@@ -48,6 +51,20 @@ export function acdbResolveArrowBlockName(
   return dimblk
 }
 
+/**
+ * Resolves the block drawn at an end of a linear, radius or diameter
+ * dimension line. A non-zero DIMTSZ replaces the arrowheads, including custom
+ * arrow blocks, with oblique strokes.
+ */
+export function acdbResolveDimTerminatorBlockName(
+  style: AcDbDimStyleTableRecord,
+  dimblk: string | undefined | null
+): string {
+  return style.dimtsz > 0
+    ? OBLIQUE_TICK_BLOCK
+    : acdbResolveArrowBlockName(dimblk)
+}
+
 export function acdbEnsureDimArrowBlocks(
   db: AcDbDatabase,
   style: AcDbDimStyleTableRecord
@@ -61,6 +78,7 @@ export function acdbEnsureDimArrowBlocks(
     names.add(acdbResolveArrowBlockName(style.dimblk2))
   }
   names.add(acdbResolveArrowBlockName(style.dimldrblk))
+  if (style.dimtsz > 0) names.add(OBLIQUE_TICK_BLOCK)
   for (const name of names) {
     if (name) generator.ensureArrowBlock(name)
   }
@@ -107,15 +125,30 @@ export function acdbCreateDimArrowInsert(
   return insert
 }
 
+/**
+ * Insert scale of the blocks at the ends of linear, radius and diameter
+ * dimension lines. DIMTSZ measures half the extent of the oblique stroke,
+ * so the unit sized tick block is inserted at twice that size.
+ */
 export function acdbArrowScaleFromStyle(
   style: AcDbDimStyleTableRecord,
   entity?: AcDbObject
 ): number {
-  const scale = acdbDimFeatureScale(style, entity)
   if (style.dimtsz > 0) {
-    return style.dimtsz * scale
+    return style.dimtsz * 2 * acdbDimFeatureScale(style, entity)
   }
-  return style.dimasz * scale
+  return acdbArrowheadScaleFromStyle(style, entity)
+}
+
+/**
+ * Insert scale of arrowheads on angular and arc length dimensions, which
+ * DIMTSZ does not apply to.
+ */
+export function acdbArrowheadScaleFromStyle(
+  style: AcDbDimStyleTableRecord,
+  entity?: AcDbObject
+): number {
+  return style.dimasz * acdbDimFeatureScale(style, entity)
 }
 
 export function acdbTextHeightFromStyle(

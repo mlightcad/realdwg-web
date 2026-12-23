@@ -25,7 +25,7 @@ import {
   acdbOffsetTextAlongNormal,
   acdbPointAt,
   acdbReadableTextAngle,
-  acdbResolveArrowBlockName,
+  acdbResolveDimTerminatorBlockName,
   acdbRotatePointAroundCenter
 } from './AcDbDimBlockBuilder.js'
 import { AcDbDimension } from './AcDbDimension.js'
@@ -321,10 +321,12 @@ export class AcDbDiametricDimension extends AcDbDimension {
     )
 
     const scale = acdbArrowScaleFromStyle(style, this)
-    const arrow1 = acdbResolveArrowBlockName(
+    const arrow1 = acdbResolveDimTerminatorBlockName(
+      style,
       style.dimsah === 0 ? style.dimblk : style.dimblk1
     )
-    const arrow2 = acdbResolveArrowBlockName(
+    const arrow2 = acdbResolveDimTerminatorBlockName(
+      style,
       style.dimsah === 0 ? style.dimblk : style.dimblk2
     )
 

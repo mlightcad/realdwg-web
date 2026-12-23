@@ -10,7 +10,7 @@ import { AcDbEntityProperties } from '../AcDbEntityProperties.js'
 import {
   acdbAngleOfPoints,
   acdbAppendLeaderToText,
-  acdbArrowScaleFromStyle,
+  acdbArrowheadScaleFromStyle,
   acdbBuildAnnotationText,
   acdbCreateDimArcEntity,
   acdbCreateDimArrowInsert,
@@ -311,7 +311,7 @@ export class AcDb3PointAngularDimension extends AcDbDimension {
       }
     }
 
-    const scale = acdbArrowScaleFromStyle(style, this)
+    const scale = acdbArrowheadScaleFromStyle(style, this)
     const arrow1 = acdbResolveArrowBlockName(
       style.dimsah === 0 ? style.dimblk : style.dimblk1
     )

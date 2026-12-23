@@ -23,7 +23,7 @@ import {
   acdbMidPoint,
   acdbOffsetTextAlongNormal,
   acdbReadableTextAngle,
-  acdbResolveArrowBlockName
+  acdbResolveDimTerminatorBlockName
 } from './AcDbDimBlockBuilder.js'
 import { AcDbDimension } from './AcDbDimension.js'
 
@@ -552,40 +552,24 @@ export class AcDbAlignedDimension extends AcDbDimension {
     }
 
     const scale = acdbArrowScaleFromStyle(style, this)
-    const arrow1 = acdbResolveArrowBlockName(
+    const arrow1 = acdbResolveDimTerminatorBlockName(
+      style,
       style.dimsah === 0 ? style.dimblk : style.dimblk1
     )
-    const arrow2 = acdbResolveArrowBlockName(
+    const arrow2 = acdbResolveDimTerminatorBlockName(
+      style,
       style.dimsah === 0 ? style.dimblk : style.dimblk2
     )
     const angle = this.dimLineAngle
-    if (style.dimtsz <= 0) {
-      const a1 = acdbCreateDimArrowInsert(
-        arrowStart,
-        angle + Math.PI,
-        scale,
-        arrow1
-      )
-      const a2 = acdbCreateDimArrowInsert(arrowEnd, angle, scale, arrow2)
-      if (a1) block.appendEntity(a1)
-      if (a2) block.appendEntity(a2)
-    } else {
-      // Architectural tick: short oblique strokes at each end
-      const tick = acdbCreateDimArrowInsert(
-        arrowStart,
-        angle + Math.PI / 4,
-        scale,
-        '_ARCHTICK'
-      )
-      const tick2 = acdbCreateDimArrowInsert(
-        arrowEnd,
-        angle + Math.PI / 4,
-        scale,
-        '_ARCHTICK'
-      )
-      if (tick) block.appendEntity(tick)
-      if (tick2) block.appendEntity(tick2)
-    }
+    const a1 = acdbCreateDimArrowInsert(
+      arrowStart,
+      angle + Math.PI,
+      scale,
+      arrow1
+    )
+    const a2 = acdbCreateDimArrowInsert(arrowEnd, angle, scale, arrow2)
+    if (a1) block.appendEntity(a1)
+    if (a2) block.appendEntity(a2)
 
     const measured = this.measurement ?? this.computeMeasurement()
     const contents = acdbBuildAnnotationText(

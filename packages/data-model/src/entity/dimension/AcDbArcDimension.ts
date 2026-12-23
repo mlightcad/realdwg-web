@@ -11,7 +11,7 @@ import { AcDbEntityProperties } from '../AcDbEntityProperties.js'
 import {
   acdbAngleOfPoints,
   acdbAppendLeaderToText,
-  acdbArrowScaleFromStyle,
+  acdbArrowheadScaleFromStyle,
   acdbBuildAnnotationText,
   acdbCreateDimArcEntity,
   acdbCreateDimArrowInsert,
@@ -366,29 +366,27 @@ export class AcDbArcDimension extends AcDbDimension {
       }
     }
 
-    const scale = acdbArrowScaleFromStyle(style, this)
+    const scale = acdbArrowheadScaleFromStyle(style, this)
     const arrow1 = acdbResolveArrowBlockName(
       style.dimsah === 0 ? style.dimblk : style.dimblk1
     )
     const arrow2 = acdbResolveArrowBlockName(
       style.dimsah === 0 ? style.dimblk : style.dimblk2
     )
-    if (style.dimtsz <= 0) {
-      const aStart = acdbCreateDimArrowInsert(
-        acdbPointAt(this.centerPoint, start, dimRadius),
-        start - Math.PI / 2,
-        scale,
-        arrow1
-      )
-      const aEnd = acdbCreateDimArrowInsert(
-        acdbPointAt(this.centerPoint, end, dimRadius),
-        end + Math.PI / 2,
-        scale,
-        arrow2
-      )
-      if (aStart) block.appendEntity(aStart)
-      if (aEnd) block.appendEntity(aEnd)
-    }
+    const aStart = acdbCreateDimArrowInsert(
+      acdbPointAt(this.centerPoint, start, dimRadius),
+      start - Math.PI / 2,
+      scale,
+      arrow1
+    )
+    const aEnd = acdbCreateDimArrowInsert(
+      acdbPointAt(this.centerPoint, end, dimRadius),
+      end + Math.PI / 2,
+      scale,
+      arrow2
+    )
+    if (aStart) block.appendEntity(aStart)
+    if (aEnd) block.appendEntity(aEnd)
 
     const textPos = this.resolveBlockTextPosition(
       acdbPointAt(this.centerPoint, midAngle, dimRadius + this.textRadialOffset)

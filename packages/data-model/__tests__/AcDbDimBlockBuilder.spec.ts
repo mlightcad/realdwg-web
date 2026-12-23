@@ -4,6 +4,7 @@ import { AcDbDimStyleTableRecord, AcDbDatabase } from '../src/database'
 import {
   AcDb3PointAngularDimension,
   AcDbAlignedDimension,
+  AcDbArcDimension,
   AcDbDiametricDimension,
   AcDbMText,
   AcDbRadialDimension,
@@ -99,6 +100,95 @@ describe('AcDbDimBlockBuilder / createDimBlock', () => {
     const texts = [...block.newIterator()].filter(e => e instanceof AcDbMText)
     expect(texts).toHaveLength(1)
     expect(texts[0].height).toBeCloseTo(48, 5)
+  })
+
+  describe('DIMTSZ', () => {
+    const point = (x: number, y: number) => new AcGePoint3d(x, y, 0)
+    const insertsOf = (
+      dim:
+        | AcDb3PointAngularDimension
+        | AcDbAlignedDimension
+        | AcDbArcDimension
+        | AcDbDiametricDimension
+        | AcDbRadialDimension
+    ) => {
+      const db = createDb()
+      db.tables.dimStyleTable.add(
+        new AcDbDimStyleTableRecord({
+          name: 'Ticks',
+          dimtsz: 1.5,
+          dimasz: 4,
+          dimscale: 2,
+          dimblk: '_DOT'
+        })
+      )
+      dim.dimensionStyleName = 'Ticks'
+      db.tables.blockTable.modelSpace.appendEntity(dim)
+      const inserts = [...dim.createDimBlock('*DT').newIterator()].filter(
+        e => e instanceof AcDbBlockReference
+      ) as AcDbBlockReference[]
+      return { db, inserts }
+    }
+
+    it.each([
+      [
+        'aligned',
+        () =>
+          new AcDbAlignedDimension(point(0, 0), point(100, 0), point(50, 20)),
+        2
+      ],
+      [
+        'radial',
+        () => new AcDbRadialDimension(point(0, 0), point(50, 0), 0),
+        1
+      ],
+      [
+        'diametric',
+        () => new AcDbDiametricDimension(point(50, 0), point(-50, 0), 0),
+        2
+      ]
+    ] as const)('draws oblique ticks on %s dimensions', (_, create, count) => {
+      const { db, inserts } = insertsOf(create())
+      expect(inserts).toHaveLength(count)
+      for (const insert of inserts) {
+        expect(insert.blockName).toBe('_OBLIQUE')
+        expect(insert.scaleFactors.x).toBeCloseTo(6) // 2 * dimtsz * dimscale
+        // The block already holds a 45 degree stroke, so the insert has to
+        // stay parallel to the dimension line.
+        expect(Math.sin(insert.rotation)).toBeCloseTo(0)
+      }
+      expect(db.tables.blockTable.getAt('_OBLIQUE')).toBeTruthy()
+    })
+
+    it.each([
+      [
+        'angular',
+        () =>
+          new AcDb3PointAngularDimension(
+            point(0, 0),
+            point(10, 0),
+            point(0, 10),
+            point(7, 7)
+          )
+      ],
+      [
+        'arc length',
+        () =>
+          new AcDbArcDimension(
+            point(0, 0),
+            point(10, 0),
+            point(0, 10),
+            point(9, 9)
+          )
+      ]
+    ] as const)('keeps DIMASZ arrowheads on %s dimensions', (_, create) => {
+      const { inserts } = insertsOf(create())
+      expect(inserts).toHaveLength(2)
+      for (const insert of inserts) {
+        expect(insert.blockName).toBe('_DOT')
+        expect(insert.scaleFactors.x).toBeCloseTo(8) // dimasz * dimscale
+      }
+    })
   })
 
   it('rotated createDimBlock inherits aligned builder', () => {
