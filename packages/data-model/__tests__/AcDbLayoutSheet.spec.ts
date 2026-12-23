@@ -97,10 +97,126 @@ describe('acdbResolveLayoutSheet', () => {
     expect(rect(layout)).toEqual([0, 0, 200, 280])
   })
 
+  it('offsets the paper by its margins when limits are stale', () => {
+    const layout = a4Layout({ limits: [0, 0, 12, 9] })
+    layout.plotPaperMargins = { left: 7.5, bottom: 20, right: 8, top: 21 }
+    expect(rect(layout)).toEqual([-7.5, -20, 289.5, 190])
+  })
+
+  it.each<[AcDbPlotRotation, Rect]>([
+    [AcDbPlotRotation.k0degrees, [-6, -22, 291, 188]],
+    [AcDbPlotRotation.k90degrees, [-6, -6, 204, 291]],
+    [AcDbPlotRotation.k180degrees, [-8, -6, 289, 204]],
+    [AcDbPlotRotation.k270degrees, [-22, -8, 188, 289]]
+  ])('turns margins and plot offset with rotation %s', (rotation, expected) => {
+    const layout = a4Layout()
+    layout.plotRotation = rotation
+    layout.plotPaperMargins = { left: 7, bottom: 20, right: 9, top: 4 }
+    layout.plotOrigin = new AcGePoint2d(-1, 2)
+    expect(rect(layout)).toEqual(expected)
+  })
+
+  it('ignores an unusable plot scale', () => {
+    const layout = a4Layout()
+    layout.customPrintScale = { numerator: 0, denominator: 1 }
+    expect(rect(layout)).toEqual([0, 0, 297, 210])
+  })
+
   it('has no sheet for Model layouts, which still expose their paper', () => {
     const layout = a4Layout({ limits: [0, 0, 297, 210] })
     layout.modelType = true
     expect(acdbResolveLayoutSheet(layout)).toBeUndefined()
     expect(acdbResolveLayoutPaper(layout)).toMatchObject({ widthMm: 297 })
+  })
+})
+
+/**
+ * Page setups and the LIMMIN/LIMMAX saved with them in real drawings. Limits
+ * are cleared before resolving, so the page setup alone must reproduce them.
+ */
+describe('acdbResolveLayoutSheet matches limits saved in drawings', () => {
+  const inch = AcDbPlotPaperUnits.kInches
+  const mm = AcDbPlotPaperUnits.kMillimeters
+  const r0 = AcDbPlotRotation.k0degrees
+  const r90 = AcDbPlotRotation.k90degrees
+
+  it.each([
+    {
+      name: 'asymmetric margins, 90 degrees',
+      size: [209.973327637, 296.968322754],
+      margins: [4.815416336, 4.815429688, 4.815414429, 4.773071289],
+      units: mm,
+      rotation: r90,
+      limits: [-4.773071289, -4.815416336, 292.195251465, 205.157911301]
+    },
+    {
+      name: 'plot offset, 0 degrees',
+      size: [863.599975586, 558.799987793],
+      margins: [6.349999905, 19.049999237, 6.349975586, 19.049987793],
+      units: inch,
+      rotation: r0,
+      origin: [0, -12.699999332],
+      limits: [-0.249999996, -0.249999996, 33.749999043, 21.749999523]
+    },
+    {
+      name: 'plot offset, 90 degrees',
+      size: [215.899993896, 279.399993896],
+      margins: [6.349999905, 19.049999237, 6.350006104, 19.049987793],
+      units: inch,
+      rotation: r90,
+      origin: [0, -12.699999332],
+      limits: [-0.249999546, -0.249999996, 10.750000214, 8.249999763]
+    },
+    {
+      name: 'paper image origin',
+      size: [215.899993896, 279.399993896],
+      margins: [5.793749809, 17.793750763, 5.793746948, 17.793762207],
+      units: inch,
+      rotation: r90,
+      image: [-46.266077193, -24.142740196],
+      limits: [1.120957283, 0.722401196, 12.120957043, 9.222400956]
+    },
+    {
+      name: 'plot offset and paper image origin',
+      size: [609.599975586, 914.400024414],
+      margins: [6.4, 19.1, 6.4, 19.1],
+      units: inch,
+      rotation: r90,
+      origin: [6.35, 0],
+      image: [0.009301048, 0.006975786],
+      limits: [-0.752334687, -0.502243141, 35.247666274, 23.497755898]
+    },
+    {
+      name: 'plot scale 1:1.0086',
+      size: [594.063659668, 841.036315918],
+      margins: [3.174999952, 3.174999952, 3.174987793, 3.174987793],
+      units: mm,
+      rotation: r90,
+      origin: [0, 1.095371351],
+      image: [-29.37867035, -33.775267926],
+      denominator: 1.008568675,
+      limits: [25.071719885, 30.57306243, 873.314602909, 629.727060704]
+    }
+  ])('$name', sample => {
+    const layout = new AcDbLayout()
+    const [left, bottom, right, top] = sample.margins
+    layout.plotPaperSize = new AcGePoint2d(sample.size[0], sample.size[1])
+    layout.plotPaperMargins = { left, bottom, right, top }
+    layout.plotPaperUnits = sample.units
+    layout.plotRotation = sample.rotation
+    layout.plotOrigin = new AcGePoint2d(
+      sample.origin?.[0] ?? 0,
+      sample.origin?.[1] ?? 0
+    )
+    layout.paperImageOrigin = new AcGePoint2d(
+      sample.image?.[0] ?? 0,
+      sample.image?.[1] ?? 0
+    )
+    layout.customPrintScale = {
+      numerator: 1,
+      denominator: sample.denominator ?? 1
+    }
+    const actual = rect(layout)!
+    sample.limits.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 4))
   })
 })

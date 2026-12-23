@@ -56,11 +56,10 @@ export function acdbResolveLayoutPaper(
  * This is the single source of truth for on-screen paper background and plot
  * output, so both always show the same area:
  *
- * 1. LIMMIN/LIMMAX when they match the page-setup paper. They carry the sheet
- *    origin, which is often offset by the printable margins.
- * 2. The page-setup paper placed at (0,0). Other limits are ignored, even when
- *    they are a multiple of the paper: AutoCAD still shows a 297 x 210 sheet for
- *    an A4 page setup with 2970 x 2100 limits.
+ * 1. LIMMIN/LIMMAX when their size matches the page-setup paper. AutoCAD saves
+ *    the sheet rectangle there.
+ * 2. The rectangle AutoCAD derives from the page setup, when the limits are
+ *    stale or were never initialized. See {@link pageSetupBox}.
  * 3. LIMMIN/LIMMAX alone when the page setup has no paper size.
  *
  * Plot Area (Extents / Display / ...) does not affect the sheet.
@@ -77,36 +76,74 @@ export function acdbResolveLayoutSheet(
   const paper = acdbResolveLayoutPaper(layout)
   if (!paper) return limits ? { box: limits } : undefined
 
-  const size = paperSizeInDrawingUnits(paper)
+  const box = pageSetupBox(layout, paper)
   if (limits) {
-    const width = limits.max.x - limits.min.x
-    const height = limits.max.y - limits.min.y
-    const tolerance = paper.units === 'inch' ? 0.08 : 2
-    if (
-      Math.abs(width - size.width) <= tolerance &&
-      Math.abs(height - size.height) <= tolerance
-    ) {
+    const tolerance = (paper.units === 'inch' ? 0.08 : 2) * plotScale(layout)
+    const widthDiff = limits.max.x - limits.min.x - (box.max.x - box.min.x)
+    const heightDiff = limits.max.y - limits.min.y - (box.max.y - box.min.y)
+    if (Math.abs(widthDiff) <= tolerance && Math.abs(heightDiff) <= tolerance) {
       return { box: limits, paper }
     }
   }
-
-  return {
-    box: new AcGeBox2d(
-      new AcGePoint2d(0, 0),
-      new AcGePoint2d(size.width, size.height)
-    ),
-    paper
-  }
+  return { box, paper }
 }
 
-/** Paper size along layout X/Y; 90 and 270 degree rotation swap the edges. */
-function paperSizeInDrawingUnits(paper: AcDbLayoutPaper) {
+/**
+ * Computes the sheet rectangle the way AutoCAD fills LIMMIN/LIMMAX.
+ *
+ * Paper-space (0,0) is the lower-left corner of the printable area moved by the
+ * plot offset, so the paper corner lies at minus (margin + offset). Margins and
+ * offset are stored for the unrotated paper and turn counterclockwise with it:
+ * at 90 degrees the top margin is on the left and the left margin at the bottom.
+ * The plot scale enlarges the sheet, and the paper image origin (DXF 148/149),
+ * which is already in layout axes, is subtracted unscaled.
+ *
+ * This assumes PLOTOFFSET = 0, the AutoCAD default. PLOTOFFSET is stored in the
+ * registry, not in the drawing.
+ */
+function pageSetupBox(layout: AcDbLayout, paper: AcDbLayoutPaper): AcGeBox2d {
+  const { rotation, widthMm, heightMm } = paper
+  const margins = layout.plotPaperMargins
+  const left = finiteOrZero(margins?.left)
+  const bottom = finiteOrZero(margins?.bottom)
+  const right = finiteOrZero(margins?.right)
+  const top = finiteOrZero(margins?.top)
+  const [marginX, marginY] = {
+    0: [left, bottom],
+    90: [top, left],
+    180: [right, top],
+    270: [bottom, right]
+  }[rotation]
+
+  const turned = rotation === 90 || rotation === 270
+  const originX = finiteOrZero(layout.plotOrigin?.x)
+  const originY = finiteOrZero(layout.plotOrigin?.y)
+  const offsetX = turned ? originY : originX
+  const offsetY = turned ? originX : originY
+
   const toDrawing = paper.units === 'inch' ? 1 / 25.4 : 1
-  const width = paper.widthMm * toDrawing
-  const height = paper.heightMm * toDrawing
-  return paper.rotation === 90 || paper.rotation === 270
-    ? { width: height, height: width }
-    : { width, height }
+  const scale = plotScale(layout)
+  const imageX = finiteOrZero(layout.paperImageOrigin?.x)
+  const imageY = finiteOrZero(layout.paperImageOrigin?.y)
+  const minX = (0 - (marginX + offsetX) * scale - imageX) * toDrawing
+  const minY = (0 - (marginY + offsetY) * scale - imageY) * toDrawing
+  const width = (turned ? heightMm : widthMm) * scale * toDrawing
+  const height = (turned ? widthMm : heightMm) * scale * toDrawing
+  return new AcGeBox2d(
+    new AcGePoint2d(minX, minY),
+    new AcGePoint2d(minX + width, minY + height)
+  )
+}
+
+/** Drawing units per paper unit; 1 when the stored scale is unusable. */
+function plotScale(layout: AcDbLayout) {
+  const scale = layout.customPrintScale
+  const value = scale ? scale.denominator / scale.numerator : 1
+  return isPositiveFinite(value) ? value : 1
+}
+
+function finiteOrZero(value: number | undefined) {
+  return value !== undefined && Number.isFinite(value) ? value : 0
 }
 
 function isPositiveFinite(value: number) {
