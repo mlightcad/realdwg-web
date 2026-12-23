@@ -69,6 +69,9 @@ import {
   ACDB_PICKBOX_DEFAULT,
   ACDB_PICKBOX_MAX,
   ACDB_PICKBOX_MIN,
+  ACDB_PLOTOFFSET_DEFAULT,
+  ACDB_PLOTOFFSET_MAX,
+  ACDB_PLOTOFFSET_MIN,
   ACDB_PROJMODE_DEFAULT,
   ACDB_PROJMODE_MAX,
   ACDB_PROJMODE_MIN,
@@ -1097,6 +1100,23 @@ export class AcDbSysVarManager {
       defaultValue: 1
     })
     /**
+     * Reference for the plot offset values a page setup shows and accepts:
+     * - 0: Printable area (AutoCAD default)
+     * - 1: Edge of the paper
+     *
+     * Saved in the registry (not in the drawing). The stored plot origin is
+     * always relative to the printable area, so changing this variable does
+     * not move existing layouts.
+     *
+     * @see https://help.autodesk.com/view/ACD/2027/ENU/?guid=GUID-6890E492-8774-4DFA-B808-9E179431E84B
+     */
+    this.registerVar({
+      name: AcDbSystemVariables.PLOTOFFSET,
+      type: 'number',
+      isDbVar: false,
+      defaultValue: ACDB_PLOTOFFSET_DEFAULT
+    })
+    /**
      * Stores additional angles for polar tracking and polar snap.
      * Up to 10 angles separated by semicolons (;). Unlike POLARANG, values are
      * absolute angles rather than increments. Only effective when POLARMODE bit 4 is on.
@@ -1714,6 +1734,14 @@ export class AcDbSysVarManager {
           value,
           ACDB_PICKBOX_MIN,
           ACDB_PICKBOX_MAX
+        )
+      }
+      if (name === AcDbSystemVariables.PLOTOFFSET.toLowerCase()) {
+        value = acdbCoerceIntegerSysVar(
+          'PLOTOFFSET',
+          value,
+          ACDB_PLOTOFFSET_MIN,
+          ACDB_PLOTOFFSET_MAX
         )
       }
       if (name === AcDbSystemVariables.CURSORSIZE.toLowerCase()) {

@@ -241,7 +241,10 @@ export class AcDbPlotSettings extends AcDbObject {
   private _canonicalMediaName: string
   /** Plot style table name (CTB/STB). */
   private _currentStyleSheet: string
-  /** Plot origin (paper offset) in paper units. */
+  /**
+   * Plot origin in millimeters, relative to the printable area whatever
+   * PLOTOFFSET is.
+   */
   private _plotOrigin: AcGePoint2d
   /** Custom print scale as a ratio of paperspace to media units. */
   private _customPrintScale: AcDbPlotScale

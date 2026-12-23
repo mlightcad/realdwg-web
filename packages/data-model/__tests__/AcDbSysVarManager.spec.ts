@@ -239,6 +239,21 @@ describe('AcDbSysVarManager', () => {
     manager.setVar(AcDbSystemVariables.GRIPSIZE, oldGripSize as number, db)
   })
 
+  it('accepts only 0 and 1 for PLOTOFFSET', () => {
+    const db = new AcDbDatabase()
+    const manager = AcDbSysVarManager.instance()
+    const name = AcDbSystemVariables.PLOTOFFSET
+
+    expect(manager.getDescriptor(name)?.isDbVar).toBe(false)
+    manager.setVar(name, '1', db)
+    expect(manager.getVar(name, db)).toBe(1)
+    expect(() => manager.setVar(name, 2, db)).toThrow(/Invalid PLOTOFFSET/)
+    expect(() => manager.setVar(name, -1, db)).toThrow(/Invalid PLOTOFFSET/)
+    expect(manager.getVar(name, db)).toBe(1)
+    manager.setVar(name, 0, db)
+    expect(manager.getVar(name, db)).toBe(0)
+  })
+
   it('supports registry helpers and defaults', () => {
     const db = new AcDbDatabase()
     const manager = AcDbSysVarManager.instance()
@@ -325,6 +340,7 @@ describe('AcDbSysVarManager', () => {
     expect(manager.getDefaultValue(AcDbSystemVariables.GRIPSIZE)).toBe(5)
     expect(manager.getDefaultValue(AcDbSystemVariables.CURSORSIZE)).toBe(5)
     expect(manager.getDefaultValue(AcDbSystemVariables.PICKBOX)).toBe(3)
+    expect(manager.getDefaultValue(AcDbSystemVariables.PLOTOFFSET)).toBe(0)
     expect(manager.getDefaultValue(AcDbSystemVariables.COMPAREHATCH)).toBe(0)
     expect(manager.getDefaultValue(AcDbSystemVariables.COMPAREPROPS)).toBe(0)
     expect(manager.getDefaultValue(AcDbSystemVariables.COMPARERCMARGIN)).toBe(5)

@@ -383,6 +383,17 @@ export const AcDbSystemVariables = {
    */
   GROUPDISPLAYMODE: 'GROUPDISPLAYMODE',
   /**
+   * Reference for the plot offset values a page setup shows and accepts:
+   * `0` = printable area (AutoCAD default); `1` = edge of the paper. Saved in
+   * the registry (not in the drawing).
+   *
+   * It does not move existing layouts: {@link AcDbPlotSettings.plotOrigin} is
+   * always stored relative to the printable area.
+   *
+   * @see https://help.autodesk.com/view/ACD/2027/ENU/?guid=GUID-6890E492-8774-4DFA-B808-9E179431E84B
+   */
+  PLOTOFFSET: 'PLOTOFFSET',
+  /**
    * Additional polar tracking angles, stored as a semicolon-separated list (up to 10).
    * Only effective when POLARMODE bit 4 is set.
    */
