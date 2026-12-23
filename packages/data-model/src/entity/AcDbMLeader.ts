@@ -4823,7 +4823,8 @@ export class AcDbMLeader extends AcDbEntity {
       [],
       false,
       transform,
-      normal
+      normal,
+      this
     )
 
     const attribs = this.createBlockContentAttributeGraphics(
@@ -5138,7 +5139,8 @@ export class AcDbMLeader extends AcDbEntity {
       [],
       true,
       transform,
-      new AcGeVector3d(this.normal)
+      new AcGeVector3d(this.normal),
+      this
     )
   }
 

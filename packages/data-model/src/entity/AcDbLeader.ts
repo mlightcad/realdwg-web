@@ -1120,7 +1120,8 @@ export class AcDbLeader extends AcDbCurve {
         [],
         true,
         matrix,
-        new AcGeVector3d(this.normal)
+        new AcGeVector3d(this.normal),
+        this
       )
     }
 
