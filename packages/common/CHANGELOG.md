@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.17.1
+
+### Patch Changes
+
+- fix: matches AutoCAD dimension drawing and DXF export more closely. Generated blocks use the dimension linetype scale, ticks and arrowheads follow AutoCAD geometry, and suppressed sides hide their arrows. Dimensions and leaders honor dimstyle linetypes, lineweights, and DIMCLRD; ByBlock attributes inherit from the referencing insert; DXF writes every dimstyle variable to its own code; and DWG conversion reads DIMLTYPE plus decoded CELWEIGHT. Sort-table entries are indexed by entity ID, and a shared layout sheet resolver with PLOTOFFSET keeps paper-space sheets aligned with plot output
+
 ## 1.17.0
 
 ### Minor Changes
