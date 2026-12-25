@@ -1,5 +1,17 @@
 # @mlightcad/data-model
 
+## 1.17.3
+
+### Patch Changes
+
+- 6feb127: Draw TOLERANCE (feature control frame) entities whose effective DIMSCALE is 0. `AcDbFcf.textHeight` multiplied DIMTXT by the raw DIMSCALE, so frames carrying the `DSTYLE` override `DIMSCALE = 0` that AutoCAD writes for annotative tolerances collapsed to zero size and disappeared. The text height now uses the same scale as dimensions: the matched annotation scale for annotative frames, otherwise DIMSCALE with 0 falling back to 1
+- d5a734b: Stop a MULTILEADER landing at its dogleg length when the leader is attached on the right side of the text without an underline. The content base point is the start of the left-side leader, so extending the landing to it drew a line through the whole label; it is now only used for underlined landings (attachment types 5 / 6 / 8 or `extendLeaderToText`) or when no dogleg length is available
+- fix: draws TOLERANCE entities whose effective DIMSCALE is 0 by using the matched annotation scale, and stops right-side MULTILEADER landings at their dogleg length so labels no longer get a line through them. The libredwg converter upgrades libredwg-web to 0.10.1 and reads annotative object context data and SCALE objects, so annotative entities pick their own annotation scale
+- Updated dependencies
+  - @mlightcad/common@1.17.3
+  - @mlightcad/geometry-engine@3.17.3
+  - @mlightcad/graphic-interface@3.17.3
+
 ## 1.17.2
 
 ### Patch Changes

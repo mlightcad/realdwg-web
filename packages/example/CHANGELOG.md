@@ -1,5 +1,17 @@
 # @mlightcad/realdwg-web-example
 
+## 0.17.3
+
+### Patch Changes
+
+- fix: draws TOLERANCE entities whose effective DIMSCALE is 0 by using the matched annotation scale, and stops right-side MULTILEADER landings at their dogleg length so labels no longer get a line through them. The libredwg converter upgrades libredwg-web to 0.10.1 and reads annotative object context data and SCALE objects, so annotative entities pick their own annotation scale
+- Updated dependencies [6feb127]
+- Updated dependencies [6feb127]
+- Updated dependencies [d5a734b]
+- Updated dependencies
+  - @mlightcad/data-model@1.17.3
+  - @mlightcad/libredwg-converter@3.17.3
+
 ## 0.17.2
 
 ### Patch Changes

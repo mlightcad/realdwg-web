@@ -1,5 +1,16 @@
 # @mlightcad/libredwg-converter
 
+## 3.17.3
+
+### Patch Changes
+
+- 6feb127: Upgrade `@mlightcad/libredwg-web` to 0.10.1 and read the annotative object context data and SCALE objects it exports, using its typed definitions. TOLERANCE contexts are stored in `objectContextData`, and MTEXT, TEXT, INSERT and aligned dimension contexts are read under libredwg-web's field names (`attachmentPoint`, `xAxisDirection`, `rectWidth`/`rectHeight`, `insertionPoint`, `scaleFactor`, `textPosition`, `dimensionLinePoint`). Dimension contexts resolve their per-scale `*D` block from `blockHandle`, so annotative entities pick their own annotation scale instead of relying on the per-dimstyle fallback
+- fix: draws TOLERANCE entities whose effective DIMSCALE is 0 by using the matched annotation scale, and stops right-side MULTILEADER landings at their dogleg length so labels no longer get a line through them. The libredwg converter upgrades libredwg-web to 0.10.1 and reads annotative object context data and SCALE objects, so annotative entities pick their own annotation scale
+- Updated dependencies [6feb127]
+- Updated dependencies [d5a734b]
+- Updated dependencies
+  - @mlightcad/data-model@1.17.3
+
 ## 3.17.2
 
 ### Patch Changes

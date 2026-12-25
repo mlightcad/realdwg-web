@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.17.3
+
+### Patch Changes
+
+- fix: draws TOLERANCE entities whose effective DIMSCALE is 0 by using the matched annotation scale, and stops right-side MULTILEADER landings at their dogleg length so labels no longer get a line through them. The libredwg converter upgrades libredwg-web to 0.10.1 and reads annotative object context data and SCALE objects, so annotative entities pick their own annotation scale
+
 ## 1.17.2
 
 ### Patch Changes
