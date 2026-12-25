@@ -33,6 +33,31 @@ describe('AcDbFormatter', () => {
       )
     })
 
+    it('keeps the zeros of whole numbers rounded with LUPREC = 0', () => {
+      db.lunits = AcDbLinearUnits.Decimal
+      db.luprec = 0
+
+      expect(formatter.formatLength(100.3)).toBe('100')
+      expect(formatter.formatLength(250.4)).toBe('250')
+      expect(formatter.formatLength(2999.7)).toBe('3000')
+      expect(formatter.formatLength(-100.3)).toBe('-100')
+      expect(formatter.formatLength(0.3)).toBe('0')
+      expect(formatter.formatLength(-0.3)).toBe('0')
+      expect(formatter.formatLength(100.3, { showApproximate: true })).toBe(
+        '~ 100'
+      )
+    })
+
+    it('keeps trimming trailing zeros after the decimal point', () => {
+      db.lunits = AcDbLinearUnits.Decimal
+      db.luprec = 2
+
+      expect(formatter.formatLength(100)).toBe('100')
+      expect(formatter.formatLength(100.001)).toBe('100')
+      expect(formatter.formatLength(100.5)).toBe('100.5')
+      expect(formatter.formatLength(-0.001)).toBe('0')
+    })
+
     it('prefixes approximate decimal lengths when showApproximate is true', () => {
       db.lunits = AcDbLinearUnits.Decimal
       db.luprec = 2

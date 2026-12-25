@@ -685,9 +685,10 @@ function formatDecimal(value: number, precision: number): string {
     return String(normalized)
   }
   const fixed = normalized.toFixed(precision)
-  const trimmed = fixed.replace(/\.?0+$/, '')
-  if (trimmed === '' || trimmed === '-') return '0'
-  return trimmed
+  // Only fractional zeros are insignificant: with precision 0 there is no
+  // decimal point, and stripping would turn "100" into "1".
+  const trimmed = fixed.includes('.') ? fixed.replace(/\.?0+$/, '') : fixed
+  return trimmed === '-0' ? '0' : trimmed
 }
 
 /**
