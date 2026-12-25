@@ -156,8 +156,11 @@ export class AcDbWorkerManager {
 
       // Zero-copy ArrayBuffer inputs into the worker (DWG file bytes).
       const message = { id: taskId, input }
+      const nestedBuffer = (input as { data?: unknown } | null)?.data
       if (input instanceof ArrayBuffer) {
         worker.postMessage(message, [input])
+      } else if (nestedBuffer instanceof ArrayBuffer) {
+        worker.postMessage(message, [nestedBuffer])
       } else {
         worker.postMessage(message)
       }

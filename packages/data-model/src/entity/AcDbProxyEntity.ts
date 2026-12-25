@@ -132,7 +132,7 @@ export class AcDbProxyEntity extends AcDbEntity {
    * The proxy-graphic byte stream is left unchanged; editor operations such as
    * MOVE, COPY, and ROTATE update this matrix instead of rewriting the stream.
    */
-  private _worldTransform = new AcGeMatrix3d()
+  protected _worldTransform = new AcGeMatrix3d()
 
   /**
    * Gets the original DXF name of the proxied entity class.
@@ -330,21 +330,37 @@ export class AcDbProxyEntity extends AcDbEntity {
   }
 
   /**
-   * Gets the geometric extents of this proxy entity.
+   * Returns the owning database, or `undefined` when this entity is not yet
+   * database-resident (the `database` getter throws in that case).
+   */
+  protected tryGetDatabase() {
+    try {
+      return this.database
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * Computes the geometric extents of this proxy entity from its proxy graphics.
    *
    * When the proxy-graphic stream contains an {@link AcDbProxyGraphicType.Extents}
    * chunk, the returned box is built from its minimum and maximum corners.
-   * Otherwise an empty {@link AcGeBox3d} is returned.
+   * Otherwise the box is accumulated from the decoded geometric primitives
+   * (infinite XLINE/RAY primitives excluded). An empty {@link AcGeBox3d} is
+   * returned when neither is available.
    *
    * @returns The axis-aligned bounding box derived from proxy graphics.
    */
-  get geometricExtents(): AcGeBox3d {
+  protected getProxyGeometricExtents(): AcGeBox3d {
     const graphic = this._proxyGraphic
     if (!graphic?.length) {
       return new AcGeBox3d()
     }
+    const db = this.tryGetDatabase()
     const parser = new AcDbProxyGraphic(graphic, {
-      database: this.database,
+      database: db,
+      dxfversion: db?.version?.name,
       defaultLayer: this.layer
     })
     const extents = parser.scanExtents()
@@ -356,6 +372,16 @@ export class AcDbProxyEntity extends AcDbEntity {
       return box
     }
     return new AcGeBox3d()
+  }
+
+  /**
+   * Gets the geometric extents of this proxy entity.
+   *
+   * @returns The axis-aligned bounding box derived from proxy graphics.
+   * @see {@link getProxyGeometricExtents}
+   */
+  get geometricExtents(): AcGeBox3d {
+    return this.getProxyGeometricExtents()
   }
 
   /**
@@ -427,9 +453,10 @@ export class AcDbProxyEntity extends AcDbEntity {
   }
 
   /**
-   * Returns the full property definition for this proxy entity.
+   * Builds the full property definition for this proxy entity, so subclasses
+   * can extend it while overriding {@link properties}.
    */
-  get properties(): AcDbEntityProperties {
+  protected getProxyProperties(): AcDbEntityProperties {
     return {
       type: this.type,
       groups: [
@@ -500,6 +527,13 @@ export class AcDbProxyEntity extends AcDbEntity {
   }
 
   /**
+   * Returns the full property definition for this proxy entity.
+   */
+  get properties(): AcDbEntityProperties {
+    return this.getProxyProperties()
+  }
+
+  /**
    * Transforms this proxy entity by the specified matrix.
    *
    * {@link entityOrigins} and the cumulative {@link _worldTransform} are
@@ -535,9 +569,12 @@ export class AcDbProxyEntity extends AcDbEntity {
       return undefined
     }
 
+    const db = this.tryGetDatabase()
     const parser = new AcDbProxyGraphic(graphic, {
-      database: this.database,
-      defaultLayer: this.layer
+      database: db,
+      dxfversion: db?.version?.name,
+      defaultLayer: this.layer,
+      objectId: this.objectId
     })
     const drawable = parser.worldDraw(renderer)
     if (drawable && !this._worldTransform.equals(new AcGeMatrix3d())) {
