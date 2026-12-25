@@ -1313,4 +1313,55 @@ describe('AcDbMLeader dxfInFields CONTEXT_DATA', () => {
 
     drawSpy.mockRestore()
   })
+
+  it('preserves block content elevation in the content transform', () => {
+    const db = createWorkingDb()
+
+    const tagBlock = new AcDbBlockTableRecord()
+    tagBlock.name = '_TagCircle'
+    tagBlock.origin = new AcGePoint3d(0, 0, 0)
+    const circle = new AcDbCircle()
+    circle.radius = 4
+    tagBlock.appendEntity(circle)
+    db.tables.blockTable.add(tagBlock)
+
+    const mleader = createSimpleLeader(db)
+    mleader.arrowheadId = '_NONE'
+    mleader.contentType = AcDbMLeaderContentType.BlockContent
+    mleader.hasBlock = true
+    mleader.blockContent = {
+      blockContentId: tagBlock.objectId,
+      position: new AcGePoint3d(100, 200, 50),
+      scale: new AcGeVector3d(1, 1, 1),
+      rotation: 0,
+      transformationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    }
+
+    const cacheResult = {
+      applyMatrix() {
+        return this
+      },
+      addChild() {},
+      fastDeepClone() {
+        return this
+      },
+      userData: {}
+    }
+    const drawSpy = jest
+      .spyOn(AcDbRenderingCache.instance, 'draw')
+      .mockReturnValue(cacheResult as never)
+
+    mleader.subWorldDraw(createRenderer() as any, false)
+
+    expect(drawSpy).toHaveBeenCalledTimes(1)
+    const transform = drawSpy.mock.calls[0][5] as {
+      toArray: () => number[]
+    }
+    const elements = transform.toArray()
+    expect(elements[12]).toBeCloseTo(100)
+    expect(elements[13]).toBeCloseTo(200)
+    expect(elements[14]).toBeCloseTo(50)
+
+    drawSpy.mockRestore()
+  })
 })
