@@ -4508,7 +4508,10 @@ export class AcDbMLeader extends AcDbEntity {
    * - per-leader / entity / style `doglegLength`
    * - collinear {@link contentBasePosition} (some DWGs store the far end of
    *   an underline landing there — handle 1549 under `（配焊）`; others only
-   *   store the short dogleg end before the text)
+   *   store the short dogleg end before the text), when the landing runs
+   *   under the text or no dogleg length is available — the content base is
+   *   the start of the LEFT-side leader, so for a leader attached on the
+   *   right without an underline it lies behind the text
    * - far edge of the MText bounds when the side attachment is underlined
    *   (types 5 / 6 / 8) or the style has `extendLeaderToText` — otherwise a
    *   short dogleg under a long CJK label looks missing (handles 2890 / 289F)
@@ -4539,8 +4542,13 @@ export class AcDbMLeader extends AcDbEntity {
       along = length
     }
 
+    const extendUnderText = this.shouldExtendLandingUnderText(leader)
     const contentBase = this.contentBasePosition
-    if (contentBase && !contentBase.equals(start)) {
+    if (
+      contentBase &&
+      !contentBase.equals(start) &&
+      (extendUnderText || !(along > 0))
+    ) {
       // A content base on the other side of the content belongs to another
       // landing (leaders on both sides); only reuse it along this landing.
       const delta = new AcGeVector3d().subVectors(contentBase, start)
@@ -4551,7 +4559,7 @@ export class AcDbMLeader extends AcDbEntity {
       }
     }
 
-    if (this.shouldExtendLandingUnderText(leader)) {
+    if (extendUnderText) {
       const textAlong = this.getLandingLengthToTextFarEdge(start, unit)
       if (textAlong != null && textAlong > along) {
         along = textAlong
