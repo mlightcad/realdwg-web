@@ -11,6 +11,7 @@ import {
   AcDbPlotRotation,
   AcDbPlotType,
   acdbResolveLayoutPaper,
+  acdbResolveLayoutPrintableArea,
   acdbResolveLayoutSheet
 } from '../src/object/layout'
 
@@ -114,6 +115,41 @@ describe('acdbResolveLayoutSheet', () => {
     layout.plotPaperMargins = { left: 7, bottom: 20, right: 9, top: 4 }
     layout.plotOrigin = new AcGePoint2d(-1, 2)
     expect(rect(layout)).toEqual(expected)
+  })
+
+  it.each<[AcDbPlotRotation, Rect]>([
+    [AcDbPlotRotation.k0degrees, [1, -2, 282, 184]],
+    [AcDbPlotRotation.k90degrees, [-2, 1, 184, 282]],
+    [AcDbPlotRotation.k180degrees, [1, -2, 282, 184]],
+    [AcDbPlotRotation.k270degrees, [-2, 1, 184, 282]]
+  ])(
+    'insets the printable area by the margins turned with rotation %s',
+    (rotation, expected) => {
+      const layout = a4Layout()
+      layout.plotRotation = rotation
+      layout.plotPaperMargins = { left: 7, bottom: 20, right: 9, top: 4 }
+      layout.plotOrigin = new AcGePoint2d(-1, 2)
+      const area = acdbResolveLayoutPrintableArea(layout)!
+      expect([area.min.x, area.min.y, area.max.x, area.max.y]).toEqual(expected)
+    }
+  )
+
+  it('has no margins to remove when only the limits describe the sheet', () => {
+    const layout = a4Layout({ limits: [-10, -5, 200, 280] })
+    layout.plotPaperSize = new AcGePoint2d(0, 0)
+    layout.plotPaperMargins = { left: 7, bottom: 20, right: 9, top: 4 }
+    const area = acdbResolveLayoutPrintableArea(layout)!
+    expect([area.min.x, area.min.y, area.max.x, area.max.y]).toEqual([
+      -10, -5, 200, 280
+    ])
+  })
+
+  it('has no printable area for Model layouts or margins that cover the paper', () => {
+    const layout = a4Layout()
+    layout.plotPaperMargins = { left: 150, bottom: 0, right: 150, top: 0 }
+    expect(acdbResolveLayoutPrintableArea(layout)).toBeUndefined()
+    layout.modelType = true
+    expect(acdbResolveLayoutPrintableArea(layout)).toBeUndefined()
   })
 
   it('ignores an unusable plot scale', () => {

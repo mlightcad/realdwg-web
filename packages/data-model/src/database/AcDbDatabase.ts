@@ -64,6 +64,7 @@ import {
   DEFAULT_TEXT_STYLE,
   MLIGHTCAD_APPID
 } from '../misc/AcDbConstants.js'
+import { acdbInitializeBlankLayouts } from '../misc/acdbInitializeBlankLayouts.js'
 import { AcDbAngleUnits } from '../misc/AcDbAngleUnits.js'
 import { AcDbDataGenerator } from '../misc/AcDbDataGenerator.js'
 import { ACDB_DRAW_CIRCLE_SIDES_DRAFT } from '../misc/AcDbDrawTessellate.js'
@@ -3310,6 +3311,9 @@ export class AcDbDatabase extends AcDbObject {
 
     this._lastOpenError = null
     this.ensureDatabaseDefaults()
+    // Done here rather than in a converter stage: DXF and DWG converters have
+    // different pipelines, and this is the one place every file passes through.
+    acdbInitializeBlankLayouts(this)
     this.hatchAssociationIndex.rebuildIndex()
   }
 
