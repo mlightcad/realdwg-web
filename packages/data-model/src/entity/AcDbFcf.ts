@@ -42,6 +42,7 @@ import { acdbMovePrimaryGripPointAt } from './AcDbGripHelpers.js'
 import { AcDbLine } from './AcDbLine.js'
 import { AcDbMText } from './AcDbMText.js'
 import { acdbEstimateToleranceCellWidth } from './AcDbTextExtentsHelpers.js'
+import { acdbDimFeatureScale } from './dimension/AcDbDimFeatureScale.js'
 
 interface ToleranceFrameRow {
   cells: string[]
@@ -539,14 +540,18 @@ export class AcDbFcf extends AcDbEntity {
 
   /**
    * Gets the rendered text height derived from the associated dimension style.
+   *
+   * DIMTXT is scaled like dimension text: by the annotation scale for an
+   * annotative frame, otherwise by DIMSCALE, where `0` ("scale to layout")
+   * falls back to 1.
    */
   get textHeight(): number {
     const dimStyle = this.resolveDimensionStyle()
-    const dimtxt =
-      dimStyle?.dimtxt ?? AcDbDimStyleTableRecord.DEFAULT_DIM_VALUES.dimtxt
-    const dimscale =
-      dimStyle?.dimscale ?? AcDbDimStyleTableRecord.DEFAULT_DIM_VALUES.dimscale
-    return dimtxt * dimscale
+    if (!dimStyle) {
+      const defaults = AcDbDimStyleTableRecord.DEFAULT_DIM_VALUES
+      return defaults.dimtxt * defaults.dimscale
+    }
+    return dimStyle.dimtxt * acdbDimFeatureScale(dimStyle, this)
   }
 
   private drawToleranceText(

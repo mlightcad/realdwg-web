@@ -1,4 +1,5 @@
 import {
+  AcDbAnnotScaleObjectContextData,
   AcDbBlkRefObjectContextData,
   acdbDecodeMLeaderStyleRawColor,
   AcDbDictionaryVar,
@@ -56,10 +57,18 @@ export interface LibreDwgMTextObjectContextDataObject extends DwgCommonObject {
   scaleId?: string
   scaleHandle?: string
   attachment?: number
+  /** libredwg-web name of {@link attachment}. */
+  attachmentPoint?: number
   xAxisDir?: { x: number; y: number; z?: number }
+  /** libredwg-web name of {@link xAxisDir}. */
+  xAxisDirection?: { x: number; y: number; z?: number }
   insertionPoint?: { x: number; y: number; z?: number }
   definedWidth?: number
   definedHeight?: number
+  /** libredwg-web name of {@link definedWidth}. */
+  rectWidth?: number
+  /** libredwg-web name of {@link definedHeight}. */
+  rectHeight?: number
   extentsWidth?: number
   extentsHeight?: number
   columnType?: number
@@ -75,9 +84,18 @@ export interface LibreDwgDimensionObjectContextDataObject
   /** Anonymous dim block name for this scale (DXF 2). */
   name?: string
   blockName?: string
+  /**
+   * BLOCK_RECORD handle of the dim block for this scale; libredwg-web exposes
+   * this instead of {@link blockName}.
+   */
+  blockHandle?: string
   defPt?: { x: number; y: number; z?: number }
   definitionPoint?: { x: number; y: number; z?: number }
+  /** libredwg-web name of {@link definitionPoint} (DWG `def_pt`, DXF 10). */
+  textPosition?: { x: number; y: number; z?: number }
   dimLinePoint?: { x: number; y: number; z?: number }
+  /** libredwg-web name of {@link dimLinePoint} (DXF 11). */
+  dimensionLinePoint?: { x: number; y: number; z?: number }
   _11pt?: { x: number; y: number; z?: number }
 }
 
@@ -95,6 +113,8 @@ export interface LibreDwgTextObjectContextDataObject
   rotation?: number
   alignmentPoint?: { x: number; y: number; z?: number }
   position?: { x: number; y: number; z?: number }
+  /** libredwg-web name of {@link position}. */
+  insertionPoint?: { x: number; y: number; z?: number }
 }
 
 export interface LibreDwgHatchScaleContextDataObject
@@ -114,6 +134,8 @@ export interface LibreDwgBlkRefObjectContextDataObject
   xScale?: number
   yScale?: number
   zScale?: number
+  /** libredwg-web packs the X/Y/Z scale factors into one point. */
+  scaleFactor?: { x: number; y: number; z?: number }
 }
 
 export interface LibreDwgMLeaderObjectContextDataObject
@@ -353,39 +375,18 @@ export class AcDbObjectConverter {
     context: LibreDwgMTextObjectContextDataObject
   ) {
     const dbObject = new AcDbMTextObjectContextData()
-    if (context.classVersion != null) dbObject.classVersion = context.classVersion
-    dbObject.isDefault = !!context.isDefault
-    dbObject.scaleId = context.scaleId ?? context.scaleHandle ?? ''
-    if (context.attachment != null) dbObject.attachmentPoint = context.attachment
-    if (context.xAxisDir) {
-      dbObject.direction = new AcGeVector3d(
-        context.xAxisDir.x,
-        context.xAxisDir.y,
-        context.xAxisDir.z ?? 0
-      )
-    }
-    if (context.insertionPoint) {
-      dbObject.insertionPoint = new AcGePoint3d(
-        context.insertionPoint.x,
-        context.insertionPoint.y,
-        context.insertionPoint.z ?? 0
-      )
-    }
-    if (context.definedWidth != null) dbObject.definedWidth = context.definedWidth
-    if (context.definedHeight != null) {
-      dbObject.definedHeight = context.definedHeight
-    }
-    if (context.extentsWidth != null) dbObject.extentsWidth = context.extentsWidth
-    if (context.extentsHeight != null) {
-      dbObject.extentsHeight = context.extentsHeight
-    }
-    if (context.columnType != null) dbObject.columnType = context.columnType
+    this.applyMTextContextFields(context, dbObject)
     this.processCommonAttrs(context, dbObject)
     return dbObject
   }
 
+  /**
+   * @param resolveBlockName - Maps a BLOCK_RECORD handle to its name, for
+   *   contexts that reference the per-scale dim block by handle.
+   */
   convertDimensionObjectContextData(
-    context: LibreDwgDimensionObjectContextDataObject
+    context: LibreDwgDimensionObjectContextDataObject,
+    resolveBlockName?: (handle: string) => string | undefined
   ) {
     const dbObject = new AcDbDimensionObjectContextData()
     if (context.classVersion != null) {
@@ -393,12 +394,17 @@ export class AcDbObjectConverter {
     }
     dbObject.isDefault = !!context.isDefault
     dbObject.scaleId = context.scaleId ?? context.scaleHandle ?? ''
-    dbObject.blockName = context.blockName ?? context.name ?? ''
-    const def = context.definitionPoint ?? context.defPt
+    dbObject.blockName =
+      context.blockName ??
+      context.name ??
+      (context.blockHandle && resolveBlockName?.(context.blockHandle)) ??
+      ''
+    const def = context.definitionPoint ?? context.defPt ?? context.textPosition
     if (def) {
       dbObject.definitionPoint = new AcGePoint3d(def.x, def.y, def.z ?? 0)
     }
-    const dimLine = context.dimLinePoint ?? context._11pt
+    const dimLine =
+      context.dimLinePoint ?? context.dimensionLinePoint ?? context._11pt
     if (dimLine) {
       dbObject.dimLinePoint = new AcGePoint3d(
         dimLine.x,
@@ -424,11 +430,12 @@ export class AcDbObjectConverter {
         context.alignmentPoint.z ?? 0
       )
     }
-    if (context.position) {
+    const position = context.position ?? context.insertionPoint
+    if (position) {
       dbObject.position = new AcGePoint3d(
-        context.position.x,
-        context.position.y,
-        context.position.z ?? 0
+        position.x,
+        position.y,
+        position.z ?? 0
       )
     }
     this.processCommonAttrs(context, dbObject)
@@ -458,9 +465,9 @@ export class AcDbObjectConverter {
       dbObject.position = new AcGePoint3d(pos.x, pos.y, pos.z ?? 0)
     }
     if (context.rotation != null) dbObject.rotation = context.rotation
-    const sx = context.scaleX ?? context.xScale
-    const sy = context.scaleY ?? context.yScale
-    const sz = context.scaleZ ?? context.zScale
+    const sx = context.scaleX ?? context.xScale ?? context.scaleFactor?.x
+    const sy = context.scaleY ?? context.yScale ?? context.scaleFactor?.y
+    const sz = context.scaleZ ?? context.zScale ?? context.scaleFactor?.z
     if (sx != null) dbObject.scaleX = sx
     if (sy != null) dbObject.scaleY = sy
     if (sz != null) dbObject.scaleZ = sz
@@ -472,6 +479,19 @@ export class AcDbObjectConverter {
     context: LibreDwgAnnotScaleContextDataObject
   ) {
     const dbObject = new AcDbLeaderObjectContextData()
+    this.applyAnnotScaleContextBase(context, dbObject)
+    this.processCommonAttrs(context, dbObject)
+    return dbObject
+  }
+
+  /**
+   * Annotative TOLERANCE context (`ACDB_FCFOBJECTCONTEXTDATA_CLASS`).
+   *
+   * Only the scale link and default flag are kept: `AcDbFcf` sizes its frame
+   * from the matched annotation scale, and data-model has no typed FCF context.
+   */
+  convertFcfObjectContextData(context: LibreDwgAnnotScaleContextDataObject) {
+    const dbObject = new AcDbAnnotScaleObjectContextData()
     this.applyAnnotScaleContextBase(context, dbObject)
     this.processCommonAttrs(context, dbObject)
     return dbObject
@@ -506,16 +526,21 @@ export class AcDbObjectConverter {
     context: LibreDwgMTextObjectContextDataObject
   ) {
     const dbObject = new AcDbMTextAttributeObjectContextData()
-    if (context.classVersion != null) dbObject.classVersion = context.classVersion
-    dbObject.isDefault = !!context.isDefault
-    dbObject.scaleId = context.scaleId ?? context.scaleHandle ?? ''
-    if (context.attachment != null) dbObject.attachmentPoint = context.attachment
-    if (context.xAxisDir) {
-      dbObject.direction = new AcGeVector3d(
-        context.xAxisDir.x,
-        context.xAxisDir.y,
-        context.xAxisDir.z ?? 0
-      )
+    this.applyMTextContextFields(context, dbObject)
+    this.processCommonAttrs(context, dbObject)
+    return dbObject
+  }
+
+  private applyMTextContextFields(
+    context: LibreDwgMTextObjectContextDataObject,
+    dbObject: AcDbMTextObjectContextData
+  ) {
+    this.applyAnnotScaleContextBase(context, dbObject)
+    const attachment = context.attachment ?? context.attachmentPoint
+    if (attachment != null) dbObject.attachmentPoint = attachment
+    const xAxis = context.xAxisDir ?? context.xAxisDirection
+    if (xAxis) {
+      dbObject.direction = new AcGeVector3d(xAxis.x, xAxis.y, xAxis.z ?? 0)
     }
     if (context.insertionPoint) {
       dbObject.insertionPoint = new AcGePoint3d(
@@ -524,17 +549,17 @@ export class AcDbObjectConverter {
         context.insertionPoint.z ?? 0
       )
     }
-    if (context.definedWidth != null) dbObject.definedWidth = context.definedWidth
-    if (context.definedHeight != null) {
-      dbObject.definedHeight = context.definedHeight
+    const width = context.definedWidth ?? context.rectWidth
+    if (width != null) dbObject.definedWidth = width
+    const height = context.definedHeight ?? context.rectHeight
+    if (height != null) dbObject.definedHeight = height
+    if (context.extentsWidth != null) {
+      dbObject.extentsWidth = context.extentsWidth
     }
-    if (context.extentsWidth != null) dbObject.extentsWidth = context.extentsWidth
     if (context.extentsHeight != null) {
       dbObject.extentsHeight = context.extentsHeight
     }
     if (context.columnType != null) dbObject.columnType = context.columnType
-    this.processCommonAttrs(context, dbObject)
-    return dbObject
   }
 
   convertXRecord(xrecord: DwgXRecordObject) {

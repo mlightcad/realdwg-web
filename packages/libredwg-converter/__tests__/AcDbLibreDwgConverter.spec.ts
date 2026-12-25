@@ -1,9 +1,15 @@
 import {
   AcCmColorMethod,
+  AcDbAnnotScaleObjectContextData,
+  AcDbBlkRefObjectContextData,
   AcDbBlockTableRecord,
   AcDbDatabase,
+  AcDbDimensionObjectContextData,
+  AcDbMTextObjectContextData,
+  AcDbScale,
   AcDbSysVarManager,
   AcDbSystemVariables,
+  AcDbTextObjectContextData,
   ACTIVE_VPORT_NAME
 } from '@mlightcad/data-model'
 import type { DwgDatabase } from '@mlightcad/libredwg-web'
@@ -927,6 +933,163 @@ describe('AcDbLibreDwgConverter', () => {
     const layout1 = db.objects.layout.getAt('Layout1')
     expect(layout1?.blockTableRecordId).toBe(paper!.objectId)
     expect(paper!.layoutId).toBe(layout1!.objectId)
+  })
+
+  it('stores TOLERANCE (FCF) contexts in objectContextData', () => {
+    const db = new AcDbDatabase()
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+    converter.processObjectsPublic(
+      {
+        objects: {
+          DICTIONARY: [],
+          GROUP: [],
+          XRECORD: [],
+          LAYOUT: [],
+          IMAGEDEF: [],
+          LAYER_FILTER: [],
+          LAYER_INDEX: [],
+          MLEADERSTYLE: [],
+          SPATIAL_FILTER: [],
+          FCFOBJECTCONTEXTDATA: [
+            {
+              handle: '1DC2',
+              ownerHandle: '1DC1',
+              classVersion: 3,
+              isDefault: true,
+              scaleHandle: '20F',
+              location: { x: 235.28, y: 161.49, z: 0 },
+              horizontalDirection: { x: 1, y: 0, z: 0 }
+            }
+          ]
+        },
+        tables: {
+          BLOCK_RECORD: { entries: [] }
+        }
+      },
+      db
+    )
+
+    const context = db.objects.objectContextData.getAt('1DC2')
+    expect(context).toBeInstanceOf(AcDbAnnotScaleObjectContextData)
+    const fcf = context as AcDbAnnotScaleObjectContextData
+    expect(fcf.scaleId).toBe('20F')
+    expect(fcf.isDefault).toBe(true)
+    expect(fcf.classVersion).toBe(3)
+  })
+
+  it('reads annotative contexts and SCALE objects under libredwg-web field names', () => {
+    const db = new AcDbDatabase()
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+    const base = { classVersion: 4, isDefault: true, scaleHandle: '20F' }
+    converter.processObjectsPublic(
+      {
+        objects: {
+          DICTIONARY: [],
+          GROUP: [],
+          XRECORD: [],
+          LAYOUT: [],
+          IMAGEDEF: [],
+          LAYER_FILTER: [],
+          LAYER_INDEX: [],
+          MLEADERSTYLE: [],
+          SPATIAL_FILTER: [],
+          SCALE: [
+            {
+              handle: '20F',
+              ownerHandle: '2F',
+              flag: 0,
+              name: '2:1',
+              paperUnits: 2,
+              drawingUnits: 1,
+              isUnitScale: false
+            }
+          ],
+          MTEXTOBJECTCONTEXTDATA: [
+            {
+              ...base,
+              handle: 'A1',
+              ownerHandle: 'A0',
+              attachmentPoint: 5,
+              xAxisDirection: { x: 0, y: 1, z: 0 },
+              insertionPoint: { x: 1, y: 2, z: 0 },
+              rectWidth: 30,
+              rectHeight: 4,
+              extentsWidth: 28,
+              extentsHeight: 3,
+              columnType: 0
+            }
+          ],
+          TEXTOBJECTCONTEXTDATA: [
+            {
+              ...base,
+              handle: 'B1',
+              ownerHandle: 'B0',
+              horizontalMode: 1,
+              rotation: 0.5,
+              insertionPoint: { x: 3, y: 4 },
+              alignmentPoint: { x: 5, y: 6 }
+            }
+          ],
+          BLKREFOBJECTCONTEXTDATA: [
+            {
+              ...base,
+              handle: 'C1',
+              ownerHandle: 'C0',
+              rotation: 0.25,
+              insertionPoint: { x: 7, y: 8, z: 0 },
+              scaleFactor: { x: 2, y: 3, z: 4 }
+            }
+          ],
+          ALDIMOBJECTCONTEXTDATA: [
+            {
+              ...base,
+              handle: 'D1',
+              ownerHandle: 'D0',
+              blockHandle: '2A3',
+              textPosition: { x: 9, y: 10 },
+              dimensionLinePoint: { x: 11, y: 12, z: 0 }
+            }
+          ]
+        },
+        tables: {
+          BLOCK_RECORD: { entries: [{ handle: '2A3', name: '*D7' }] }
+        }
+      },
+      db
+    )
+
+    const scale = db.objects.scale.getAt('2:1')
+    expect(scale).toBeInstanceOf(AcDbScale)
+    expect(scale?.objectId).toBe('20F')
+    expect(scale?.scaleFactor).toBeCloseTo(0.5)
+
+    const contexts = db.objects.objectContextData
+    const mtext = contexts.getAt('A1') as AcDbMTextObjectContextData
+    expect(mtext).toBeInstanceOf(AcDbMTextObjectContextData)
+    expect(mtext.scaleId).toBe('20F')
+    expect(mtext.attachmentPoint).toBe(5)
+    expect(mtext.direction.y).toBe(1)
+    expect(mtext.insertionPoint.x).toBe(1)
+    expect(mtext.definedWidth).toBe(30)
+    expect(mtext.definedHeight).toBe(4)
+
+    const text = contexts.getAt('B1') as AcDbTextObjectContextData
+    expect(text).toBeInstanceOf(AcDbTextObjectContextData)
+    expect(text.position.x).toBe(3)
+    expect(text.position.y).toBe(4)
+    expect(text.alignmentPoint.x).toBe(5)
+
+    const blkRef = contexts.getAt('C1') as AcDbBlkRefObjectContextData
+    expect(blkRef).toBeInstanceOf(AcDbBlkRefObjectContextData)
+    expect(blkRef.position.x).toBe(7)
+    expect([blkRef.scaleX, blkRef.scaleY, blkRef.scaleZ]).toEqual([2, 3, 4])
+
+    const dim = contexts.getAt('D1') as AcDbDimensionObjectContextData
+    expect(dim).toBeInstanceOf(AcDbDimensionObjectContextData)
+    expect(dim.blockName).toBe('*D7')
+    expect(dim.definitionPoint.x).toBe(9)
+    expect(dim.hasDimLinePoint).toBe(true)
+    expect(dim.dimLinePoint.y).toBe(12)
   })
 
   it('converts GROUP objects and renames from ACAD_GROUP', () => {
