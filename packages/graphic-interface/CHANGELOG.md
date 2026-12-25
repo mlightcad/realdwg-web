@@ -1,5 +1,14 @@
 # @mlightcad/graphic-interface
 
+## 3.17.2
+
+### Patch Changes
+
+- 3e52f64: fix: completes paper-space layouts that were saved as empty shells, the way AutoCAD does on first activation. A layout with no paper size and no entities now gets the Model layout's paper (or Letter / ISO A4 by MEASUREMENT) and a viewport zoomed to the model extents after `AcDbDatabase.read`, so viewers and PDF/HTML export no longer show a blank sheet
+- Updated dependencies [3e52f64]
+  - @mlightcad/common@1.17.2
+  - @mlightcad/geometry-engine@3.17.2
+
 ## 3.17.1
 
 ### Patch Changes
