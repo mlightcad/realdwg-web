@@ -66,6 +66,7 @@ import {
   DwgEntity,
   DwgGroupObject,
   DwgLayoutObject,
+  DwgMTextObjectContextDataObject,
   DwgSortentsTableObject
 } from '@mlightcad/libredwg-web'
 
@@ -77,15 +78,10 @@ import {
 } from './AcDbLibreDwgAssocConverter.js'
 import {
   AcDbObjectConverter,
-  type LibreDwgAnnotScaleContextDataObject,
-  type LibreDwgBlkRefObjectContextDataObject,
   type LibreDwgDictionaryVarObject,
   type LibreDwgDimensionObjectContextDataObject,
   type LibreDwgHatchScaleContextDataObject,
-  type LibreDwgMLeaderObjectContextDataObject,
-  type LibreDwgMTextObjectContextDataObject,
-  type LibreDwgScaleObject,
-  type LibreDwgTextObjectContextDataObject
+  type LibreDwgMLeaderObjectContextDataObject
 } from './AcDbObjectConverter.js'
 
 const MODEL_SPACE = '*MODEL_SPACE'
@@ -860,6 +856,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     this.processHatchScaleContextData(model, db)
     this.processBlkRefObjectContextData(model, db)
     this.processLeaderObjectContextData(model, db)
+    this.processFcfObjectContextData(model, db)
     this.processMLeaderObjectContextData(model, db)
     this.processMTextAttributeObjectContextData(model, db)
     this.processXRecords(model, db)
@@ -1267,7 +1264,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   private processScales(model: DwgDatabase, db: AcDbDatabase) {
-    const scales = this.optionalObjectArray<LibreDwgScaleObject>(model, 'SCALE')
+    const scales = model.objects.SCALE
     if (!scales?.length) return
 
     const scaleDict = db.objects.scale
@@ -1295,15 +1292,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   private processMTextObjectContextData(model: DwgDatabase, db: AcDbDatabase) {
-    const contexts =
-      this.optionalObjectArray<LibreDwgMTextObjectContextDataObject>(
-        model,
-        'MTEXTOBJECTCONTEXTDATA'
-      ) ??
-      this.optionalObjectArray<LibreDwgMTextObjectContextDataObject>(
-        model,
-        'ACDB_MTEXTOBJECTCONTEXTDATA_CLASS'
-      )
+    const contexts = model.objects.MTEXTOBJECTCONTEXTDATA
     if (!contexts?.length) return
 
     const contextDict = db.objects.objectContextData
@@ -1320,7 +1309,6 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   ) {
     const keys = [
       'ALDIMOBJECTCONTEXTDATA',
-      'ACDB_ALDIMOBJECTCONTEXTDATA_CLASS',
       'ANGDIMOBJECTCONTEXTDATA',
       'ACDB_ANGDIMOBJECTCONTEXTDATA_CLASS',
       'ARCDIMOBJECTCONTEXTDATA',
@@ -1338,6 +1326,16 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     ]
     const objectConverter = new AcDbObjectConverter()
     const contextDict = db.objects.objectContextData
+    let blockNames: Map<string, string> | undefined
+    const resolveBlockName = (handle: string) => {
+      blockNames ??= new Map(
+        (model.tables.BLOCK_RECORD?.entries ?? []).map(btr => [
+          String(btr.handle).toUpperCase(),
+          btr.name
+        ])
+      )
+      return blockNames.get(handle.toUpperCase())
+    }
     for (const key of keys) {
       const contexts =
         this.optionalObjectArray<LibreDwgDimensionObjectContextDataObject>(
@@ -1346,8 +1344,10 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
         )
       if (!contexts?.length) continue
       for (const context of contexts) {
-        const dbContext =
-          objectConverter.convertDimensionObjectContextData(context)
+        const dbContext = objectConverter.convertDimensionObjectContextData(
+          context,
+          resolveBlockName
+        )
         if (dbContext.objectId) {
           contextDict.setAt(dbContext.objectId, dbContext)
         }
@@ -1356,15 +1356,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   private processTextObjectContextData(model: DwgDatabase, db: AcDbDatabase) {
-    const contexts =
-      this.optionalObjectArray<LibreDwgTextObjectContextDataObject>(
-        model,
-        'TEXTOBJECTCONTEXTDATA'
-      ) ??
-      this.optionalObjectArray<LibreDwgTextObjectContextDataObject>(
-        model,
-        'ACDB_TEXTOBJECTCONTEXTDATA_CLASS'
-      )
+    const contexts = model.objects.TEXTOBJECTCONTEXTDATA
     if (!contexts?.length) return
     const contextDict = db.objects.objectContextData
     const objectConverter = new AcDbObjectConverter()
@@ -1394,15 +1386,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   private processBlkRefObjectContextData(model: DwgDatabase, db: AcDbDatabase) {
-    const contexts =
-      this.optionalObjectArray<LibreDwgBlkRefObjectContextDataObject>(
-        model,
-        'BLKREFOBJECTCONTEXTDATA'
-      ) ??
-      this.optionalObjectArray<LibreDwgBlkRefObjectContextDataObject>(
-        model,
-        'ACDB_BLKREFOBJECTCONTEXTDATA_CLASS'
-      )
+    const contexts = model.objects.BLKREFOBJECTCONTEXTDATA
     if (!contexts?.length) return
     const contextDict = db.objects.objectContextData
     const objectConverter = new AcDbObjectConverter()
@@ -1413,20 +1397,23 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   private processLeaderObjectContextData(model: DwgDatabase, db: AcDbDatabase) {
-    const contexts =
-      this.optionalObjectArray<LibreDwgAnnotScaleContextDataObject>(
-        model,
-        'LEADEROBJECTCONTEXTDATA'
-      ) ??
-      this.optionalObjectArray<LibreDwgAnnotScaleContextDataObject>(
-        model,
-        'ACDB_LEADEROBJECTCONTEXTDATA_CLASS'
-      )
+    const contexts = model.objects.LEADEROBJECTCONTEXTDATA
     if (!contexts?.length) return
     const contextDict = db.objects.objectContextData
     const objectConverter = new AcDbObjectConverter()
     for (const context of contexts) {
       const dbContext = objectConverter.convertLeaderObjectContextData(context)
+      if (dbContext.objectId) contextDict.setAt(dbContext.objectId, dbContext)
+    }
+  }
+
+  private processFcfObjectContextData(model: DwgDatabase, db: AcDbDatabase) {
+    const contexts = model.objects.FCFOBJECTCONTEXTDATA
+    if (!contexts?.length) return
+    const contextDict = db.objects.objectContextData
+    const objectConverter = new AcDbObjectConverter()
+    for (const context of contexts) {
+      const dbContext = objectConverter.convertFcfObjectContextData(context)
       if (dbContext.objectId) contextDict.setAt(dbContext.objectId, dbContext)
     }
   }
@@ -1458,11 +1445,11 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     db: AcDbDatabase
   ) {
     const contexts =
-      this.optionalObjectArray<LibreDwgMTextObjectContextDataObject>(
+      this.optionalObjectArray<DwgMTextObjectContextDataObject>(
         model,
         'MTEXTATTRIBUTEOBJECTCONTEXTDATA'
       ) ??
-      this.optionalObjectArray<LibreDwgMTextObjectContextDataObject>(
+      this.optionalObjectArray<DwgMTextObjectContextDataObject>(
         model,
         'ACDB_MTEXTATTRIBUTEOBJECTCONTEXTDATA_CLASS'
       )

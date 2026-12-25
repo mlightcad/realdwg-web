@@ -1,9 +1,9 @@
 import { AcGeMatrix3d, AcGePoint3d } from '@mlightcad/geometry-engine'
 
-import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import { AcDbDatabase } from '../src/database'
 import { AcDbFcf } from '../src/entity'
-import { AcDbOsnapMode } from '../src/misc'
+import { AcDbOsnapMode, acdbWriteDimStyleOverrides } from '../src/misc'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 const createWorkingDb = () => {
@@ -198,6 +198,48 @@ describe('AcDbFcf', () => {
     expect(rightEdgeCenterX).toBeCloseTo(leaderAttachX, 0)
     expect(points[0].x).toBeCloseTo(fcf.location.x, 6)
     expect((points[0].y + points[3].y) / 2).toBeCloseTo(fcf.location.y, 6)
+  })
+
+  it('treats a DIMSCALE override of 0 as 1 so the frame still draws', () => {
+    const db = createWorkingDb()
+    const dimStyle = db.tables.dimStyleTable.getAt('Standard')
+    if (dimStyle) {
+      dimStyle.dimtxt = 3
+      dimStyle.dimscale = 1
+    }
+
+    const fcf = new AcDbFcf()
+    fcf.location = new AcGePoint3d(235, 161, 0)
+    fcf.text = '{\\Fgdt;r}%%v{\\Fgdt;n}0.1%%v%%vA%%v%%v'
+    fcf.dimensionStyle = 'Standard'
+    acdbWriteDimStyleOverrides(fcf, [{ code: 40, value: 0 }])
+
+    expect(fcf.textHeight).toBeCloseTo(3, 6)
+    expect(fcf.geometricExtents.max.x).toBeGreaterThan(fcf.location.x)
+
+    const renderer = {
+      lines: jest.fn((points: unknown[]) => ({ kind: 'lines', points })),
+      mtext: jest.fn(() => ({ kind: 'mtext' })),
+      group: jest.fn((entities: unknown[]) => ({ kind: 'group', entities }))
+    }
+    fcf.subWorldDraw(renderer as never)
+    expect(renderer.lines).toHaveBeenCalled()
+    expect(renderer.mtext).toHaveBeenCalled()
+  })
+
+  it('treats a dimension style DIMSCALE of 0 as 1', () => {
+    const db = createWorkingDb()
+    const dimStyle = db.tables.dimStyleTable.getAt('Standard')
+    if (dimStyle) {
+      dimStyle.dimtxt = 2.5
+      dimStyle.dimscale = 0
+    }
+
+    const fcf = new AcDbFcf()
+    fcf.text = '{\\Fgdt;u}%%v0.1%%v%%v%%v%%v'
+    fcf.dimensionStyle = 'Standard'
+
+    expect(fcf.textHeight).toBeCloseTo(2.5, 6)
   })
 
   it('draws frame borders and dividers as separate axis-aligned segments', () => {

@@ -150,7 +150,7 @@ function attachDwgCodePage(
 
 /**
  * Annotative dimensions store a SCALE (drawing units per paper unit) on
- * their context data. LibreDWG's converted database does not include those
+ * their context data. Older libredwg-web builds do not export those
  * SCALE objects, so read them here and record one factor per dimension
  * style. Dimension geometry uses that factor instead of DIMSCALE.
  */
