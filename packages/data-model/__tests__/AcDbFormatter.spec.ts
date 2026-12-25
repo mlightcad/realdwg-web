@@ -91,6 +91,16 @@ describe('AcDbFormatter', () => {
       expect(formatter.formatLength(15.5, { showUnits: true })).toBe('1\'-3.5"')
     })
 
+    it('keeps the zeros of whole inches in engineering lengths with LUPREC = 0', () => {
+      db.lunits = AcDbLinearUnits.Engineering
+      db.luprec = 0
+
+      expect(formatter.formatLength(10.3)).toBe('10')
+      expect(formatter.formatLength(22.3)).toBe("1'-10")
+      expect(formatter.formatLength(-0.3)).toBe('0')
+      expect(formatter.formatLength(-10.3)).toBe('-10')
+    })
+
     it('formats architectural lengths with fractional inches', () => {
       db.lunits = AcDbLinearUnits.Architectural
       db.luprec = 2
@@ -103,6 +113,18 @@ describe('AcDbFormatter', () => {
       db.luprec = 1
 
       expect(formatter.formatLength(15.5)).toBe('15 1/2')
+    })
+
+    it('does not sign imperial lengths that round to zero', () => {
+      db.luprec = 0
+
+      db.lunits = AcDbLinearUnits.Architectural
+      expect(formatter.formatLength(-0.3)).toBe('0')
+      expect(formatter.formatLength(-10.3)).toBe('-10')
+
+      db.lunits = AcDbLinearUnits.Fractional
+      expect(formatter.formatLength(-0.3)).toBe('0')
+      expect(formatter.formatLength(-10.3)).toBe('-10')
     })
   })
 
@@ -160,6 +182,21 @@ describe('AcDbFormatter', () => {
       db.auprec = 0
 
       expect(formatter.formatAngle(Math.PI / 2)).toBe("90d0'0")
+    })
+
+    it('keeps the zeros of whole numbers in angles with AUPREC = 0', () => {
+      db.auprec = 0
+
+      db.aunits = AcDbAngleUnits.DecimalDegrees
+      expect(formatter.formatAngle((90.3 * Math.PI) / 180)).toBe('90')
+
+      db.aunits = AcDbAngleUnits.DegreesMinutesSeconds
+      expect(formatter.formatAngle(((45 + 30.2 / 3600) * Math.PI) / 180)).toBe(
+        "45d0'30"
+      )
+
+      db.aunits = AcDbAngleUnits.Gradians
+      expect(formatter.formatAngle((10.3 * Math.PI) / 200)).toBe('10')
     })
 
     it('formats radians and gradians', () => {

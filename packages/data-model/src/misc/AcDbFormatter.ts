@@ -728,7 +728,7 @@ function formatEngineering(inches: number, ctx: AcDbFormatContext): string {
   const inchPart = absInches - feet * 12
   const inchText = formatDecimal(inchPart, ctx.luprec)
   if (feet === 0) {
-    return `${sign}${inchText}${style.inchSuffix}`
+    return `${inchText === '0' ? '' : sign}${inchText}${style.inchSuffix}`
   }
   return `${sign}${feet}'${style.feetInchSeparator}${inchText}${style.inchSuffix}`
 }
@@ -755,7 +755,7 @@ function formatArchitectural(inches: number, ctx: AcDbFormatContext): string {
     style.fractionSeparator
   )
   if (feet === 0) {
-    return `${sign}${inchText}${style.inchSuffix}`
+    return `${inchText === '0' ? '' : sign}${inchText}${style.inchSuffix}`
   }
   return `${sign}${feet}'${style.feetInchSeparator}${inchText}${style.inchSuffix}`
 }
@@ -777,7 +777,12 @@ function formatFractionalLinear(
   const sign = inches < 0 ? '-' : ''
   const absInches = Math.abs(inches)
   const denominator = 1 << clampPrecision(ctx.luprec, 0, 8)
-  return `${sign}${formatFractionalInches(absInches, denominator, style.fractionSeparator)}`
+  const text = formatFractionalInches(
+    absInches,
+    denominator,
+    style.fractionSeparator
+  )
+  return `${text === '0' ? '' : sign}${text}`
 }
 
 /**
