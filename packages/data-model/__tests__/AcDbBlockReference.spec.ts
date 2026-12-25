@@ -1,7 +1,7 @@
 import { AcCmColor } from '@mlightcad/common'
 import { AcGeMatrix3d, AcGePoint3d } from '@mlightcad/geometry-engine'
 
-import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import { AcDbBlockTableRecord, AcDbDatabase } from '../src/database'
 import {
   AcDbAttribute,
@@ -122,7 +122,7 @@ describe('AcDbBlockReference', () => {
     expect(plusXFromBase.y).toBeCloseTo(22)
   })
 
-  it('flattens insertion Z in blockTransform for plan-view depth clipping', () => {
+  it('preserves insertion Z in blockTransform', () => {
     const db = createDb()
     createNamedBlock(db, 'ELEVATED_STAMP')
 
@@ -131,17 +131,15 @@ describe('AcDbBlockReference', () => {
     blockRef.scaleFactors = new AcGePoint3d(12.8, 12.8, 12.8)
     db.tables.blockTable.modelSpace.appendEntity(blockRef)
 
-    // Entity still stores the DWG elevation.
     expect(blockRef.position.z).toBeCloseTo(9010.8928)
 
-    // Draw/extent transform must not push geometry outside the 2D camera band.
     const p = new AcGePoint3d(1, 1, 0).applyMatrix4(blockRef.blockTransform)
     expect(p.x).toBeCloseTo(100 + 12.8)
     expect(p.y).toBeCloseTo(200 + 12.8)
-    expect(p.z).toBeCloseTo(0)
+    expect(p.z).toBeCloseTo(9010.8928)
   })
 
-  it('keeps nested elevated INSERT extents in the plan-view Z band', () => {
+  it('includes nested elevated INSERTs in block extents', () => {
     const db = createDb()
     const stamp = createNamedBlock(db, 'STAMP')
     stamp.appendEntity(new AcDbLine({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }))
@@ -157,8 +155,8 @@ describe('AcDbBlockReference', () => {
 
     const extents = titleRef.geometricExtents
     expect(stampRef.position.z).toBeCloseTo(9010.8928)
-    expect(extents.min).toMatchObject({ x: 15, y: 25, z: 0 })
-    expect(extents.max).toMatchObject({ x: 16, y: 25, z: 0 })
+    expect(extents.min).toMatchObject({ x: 15, y: 25, z: 9010.8928 })
+    expect(extents.max).toMatchObject({ x: 16, y: 25, z: 9010.8928 })
   })
 
   it('returns insertion osnap and delegates to sub-entity osnap by gsMark', () => {
