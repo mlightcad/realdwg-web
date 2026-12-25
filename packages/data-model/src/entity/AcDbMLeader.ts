@@ -4889,10 +4889,8 @@ export class AcDbMLeader extends AcDbEntity {
   }
 
   /**
-   * Builds the OCS INSERT-style transform for block content placement.
-   *
-   * Insertion Z is flattened to 0 for the same plan-view near/far policy as
-   * {@link AcDbBlockReference.blockTransform}.
+   * Builds the OCS INSERT-style transform for block content placement,
+   * composed like {@link AcDbBlockReference.blockTransform}.
    *
    * @param block Block table record providing the base point.
    * @returns Transform from block-local space to OCS.
@@ -4916,7 +4914,7 @@ export class AcDbMLeader extends AcDbEntity {
     const mInsert = new AcGeMatrix3d().makeTranslation(
       position.x,
       position.y,
-      0
+      position.z
     )
     return new AcGeMatrix3d()
       .multiplyMatrices(mInsert, mRot)
