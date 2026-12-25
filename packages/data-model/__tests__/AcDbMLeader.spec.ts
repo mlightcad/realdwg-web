@@ -1002,12 +1002,14 @@ describe('AcDbMLeader dxfInFields CONTEXT_DATA', () => {
     expect(mtextArg.height).toBe(15.75)
   })
 
-  it('extends dogleg landing to contentBasePosition even when doglegLength is undersized', () => {
+  it('extends underlined dogleg landing to contentBasePosition even when doglegLength is undersized', () => {
     // Handle 1549: doglegLength≈2.7 but contentBase is ~70 units away under
     // "（配焊）". GstarCAD draws the full underline; length alone was too short.
     const db = createWorkingDb()
     const mleader = new AcDbMLeader()
     mleader.doglegEnabled = true
+    mleader.textLeftAttachmentType = 5
+    mleader.textRightAttachmentType = 5
     mleader.doglegLength = 2.705
     mleader.contentBasePosition = new AcGePoint3d(1275.419, 602.118, 0)
     const leaderIndex = mleader.addLeader({
@@ -1042,6 +1044,77 @@ describe('AcDbMLeader dxfInFields CONTEXT_DATA', () => {
     const landing = landingSegments[0]
     const span = Math.abs(landing[0].x - landing[1].x)
     expect(span).toBeCloseTo(70.118, 2)
+  })
+
+  it('keeps the dogleg length when a right-side leader has no underline (#404)', () => {
+    // contentBase is the start of the LEFT-side leader, i.e. behind the text
+    // for a leader attached on the right. The landing must stop at its own
+    // dogleg length instead of running through the text.
+    const db = createWorkingDb()
+    const mleader = new AcDbMLeader()
+    mleader.doglegEnabled = true
+    mleader.doglegLength = 2
+    mleader.textLeftAttachmentType = 1
+    mleader.textRightAttachmentType = 1
+    mleader.contentBasePosition = new AcGePoint3d(-0.5, 0, 0)
+    const leaderIndex = mleader.addLeader({
+      lastLeaderLinePoint: new AcGePoint3d(7.75, 0, 0),
+      lastLeaderLinePointSet: true,
+      doglegVector: new AcGeVector3d(-1, 0, 0),
+      doglegVectorSet: true,
+      doglegLength: 2
+    })
+    mleader.addLeaderLine(leaderIndex, [new AcGePoint3d(20, -5, 0)])
+    db.tables.blockTable.modelSpace.appendEntity(mleader)
+
+    const renderer = createRenderer()
+    const landingSegments: Array<{ x: number; y: number }[]> = []
+    renderer.lines.mockImplementation((points: unknown[]) => {
+      const pts = points as Array<{ x: number; y: number }>
+      if (pts.length === 2 && Math.abs(pts[0].y - pts[1].y) < 1e-6) {
+        landingSegments.push(pts)
+      }
+      return { kind: 'lines', points }
+    })
+
+    mleader.subWorldDraw(renderer as any, false)
+
+    expect(landingSegments.length).toBeGreaterThanOrEqual(1)
+    const landing = landingSegments[0]
+    expect(Math.abs(landing[0].x - landing[1].x)).toBeCloseTo(2, 6)
+  })
+
+  it('falls back to contentBasePosition when no dogleg length is available', () => {
+    const db = createWorkingDb()
+    const mleader = new AcDbMLeader()
+    mleader.doglegEnabled = true
+    mleader.doglegLength = 0
+    mleader.contentBasePosition = new AcGePoint3d(13, 0, 0)
+    const leaderIndex = mleader.addLeader({
+      lastLeaderLinePoint: new AcGePoint3d(10, 0, 0),
+      lastLeaderLinePointSet: true,
+      doglegVector: new AcGeVector3d(1, 0, 0),
+      doglegVectorSet: true,
+      doglegLength: 0
+    })
+    mleader.addLeaderLine(leaderIndex, [new AcGePoint3d(0, -5, 0)])
+    db.tables.blockTable.modelSpace.appendEntity(mleader)
+
+    const renderer = createRenderer()
+    const landingSegments: Array<{ x: number; y: number }[]> = []
+    renderer.lines.mockImplementation((points: unknown[]) => {
+      const pts = points as Array<{ x: number; y: number }>
+      if (pts.length === 2 && Math.abs(pts[0].y - pts[1].y) < 1e-6) {
+        landingSegments.push(pts)
+      }
+      return { kind: 'lines', points }
+    })
+
+    mleader.subWorldDraw(renderer as any, false)
+
+    expect(landingSegments.length).toBeGreaterThanOrEqual(1)
+    const landing = landingSegments[0]
+    expect(Math.abs(landing[0].x - landing[1].x)).toBeCloseTo(3, 6)
   })
 
   it('extends underline landing under MText when contentBase is only the short dogleg end', () => {
