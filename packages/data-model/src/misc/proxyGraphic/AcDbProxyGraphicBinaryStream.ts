@@ -190,7 +190,11 @@ export class AcDbProxyGraphicByteStream {
         const startIndex = this._index
         this._index = this.alignIndex(endIndex + 1)
         const slice = buffer.subarray(startIndex, endIndex)
-        return new TextDecoder(encoding).decode(slice)
+        try {
+          return new TextDecoder(encoding).decode(slice)
+        } catch {
+          return new TextDecoder('utf-8').decode(slice)
+        }
       }
     }
     throw new AcDbProxyGraphicEndOfBufferError(
