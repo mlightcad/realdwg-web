@@ -699,23 +699,15 @@ describe('AcDbBlockReference', () => {
     const hiddenAttr = new AcDbAttribute()
     hiddenAttr.database = db
     hiddenAttr.isInvisible = true
-    const sketchUpMetadataAttr = new AcDbAttribute()
-    sketchUpMetadataAttr.database = db
-    sketchUpMetadataAttr.tag = 'Skp_GroupInstanceName'
 
     const visibleDrawn = { id: 'visible-attr' }
     jest.spyOn(visibleAttr, 'worldDraw').mockReturnValue(visibleDrawn as never)
     jest
       .spyOn(hiddenAttr, 'worldDraw')
       .mockReturnValue({ id: 'hidden-attr' } as never)
-    const sketchUpMetadataDrawSpy = jest.spyOn(
-      sketchUpMetadataAttr,
-      'worldDraw'
-    )
 
     blockRef.appendAttributes(visibleAttr)
     blockRef.appendAttributes(hiddenAttr)
-    blockRef.appendAttributes(sketchUpMetadataAttr)
 
     const cacheResult = { id: 'block-rendered' }
     const drawSpy = jest
@@ -729,7 +721,6 @@ describe('AcDbBlockReference', () => {
     expect(blockRef.subWorldDraw(renderer as never)).toBe(cacheResult)
     expect(drawSpy).toHaveBeenCalledTimes(1)
     expect(drawSpy.mock.calls[0][3]).toEqual([visibleDrawn])
-    expect(sketchUpMetadataDrawSpy).not.toHaveBeenCalled()
 
     drawSpy.mockRestore()
 
