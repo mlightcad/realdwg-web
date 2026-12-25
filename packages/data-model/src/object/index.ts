@@ -10,6 +10,7 @@ export {
   AcDbPlotStdScaleType,
   AcDbPlotType,
   acdbResolveLayoutPaper,
+  acdbResolveLayoutPrintableArea,
   acdbResolveLayoutSheet
 } from './layout/index.js'
 export type {

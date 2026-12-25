@@ -7,6 +7,7 @@ export type {
 } from './AcDbLayoutManager.js'
 export {
   acdbResolveLayoutPaper,
+  acdbResolveLayoutPrintableArea,
   acdbResolveLayoutSheet
 } from './AcDbLayoutSheet.js'
 export type { AcDbLayoutPaper, AcDbLayoutSheet } from './AcDbLayoutSheet.js'

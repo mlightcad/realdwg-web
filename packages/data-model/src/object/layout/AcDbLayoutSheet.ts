@@ -95,6 +95,61 @@ export function acdbResolveLayoutSheet(
 }
 
 /**
+ * Resolves the printable area of a paper-space layout: the sheet from
+ * {@link acdbResolveLayoutSheet} minus the page-setup margins.
+ *
+ * This is the rectangle AutoCAD draws as the “plot area” on a layout and the
+ * one a default viewport should fill.
+ *
+ * @param layout - Layout to resolve
+ * @returns The printable rectangle in paper-space drawing units, or
+ * `undefined` for Model layouts, unusable setups and margins that leave no
+ * printable area
+ */
+export function acdbResolveLayoutPrintableArea(
+  layout: AcDbLayout | undefined | null
+): AcGeBox2d | undefined {
+  const sheet = layout && acdbResolveLayoutSheet(layout)
+  if (!layout || !sheet) return undefined
+
+  // Margins are stored in millimetres for the unrotated paper; a sheet without
+  // a page-setup paper (limits only) has no margins to remove.
+  const toDrawing = sheet.paper?.units === 'inch' ? 1 / 25.4 : 1
+  const margins = sheet.paper
+    ? rotatedMargins(layout, sheet.paper.rotation)
+    : { left: 0, bottom: 0, right: 0, top: 0 }
+  const factor = sheet.scale * toDrawing
+  const min = new AcGePoint2d(
+    sheet.box.min.x + margins.left * factor,
+    sheet.box.min.y + margins.bottom * factor
+  )
+  const max = new AcGePoint2d(
+    sheet.box.max.x - margins.right * factor,
+    sheet.box.max.y - margins.top * factor
+  )
+  return max.x > min.x && max.y > min.y ? new AcGeBox2d(min, max) : undefined
+}
+
+/**
+ * Page-setup margins on the four sides of the sheet as it appears in the
+ * layout. Margins are stored for the unrotated paper and turn counterclockwise
+ * with it.
+ */
+function rotatedMargins(layout: AcDbLayout, rotation: 0 | 90 | 180 | 270) {
+  const margins = layout.plotPaperMargins
+  const left = finiteOrZero(margins?.left)
+  const bottom = finiteOrZero(margins?.bottom)
+  const right = finiteOrZero(margins?.right)
+  const top = finiteOrZero(margins?.top)
+  return {
+    0: { left, bottom, right, top },
+    90: { left: top, bottom: left, right: bottom, top: right },
+    180: { left: right, bottom: top, right: left, top: bottom },
+    270: { left: bottom, bottom: right, right: top, top: left }
+  }[rotation]
+}
+
+/**
  * Computes the sheet rectangle the way AutoCAD fills LIMMIN/LIMMAX.
  *
  * Paper-space (0,0) is the lower-left corner of the printable area moved by the
@@ -114,17 +169,7 @@ function pageSetupBox(
   scale: number
 ): AcGeBox2d {
   const { rotation, widthMm, heightMm } = paper
-  const margins = layout.plotPaperMargins
-  const left = finiteOrZero(margins?.left)
-  const bottom = finiteOrZero(margins?.bottom)
-  const right = finiteOrZero(margins?.right)
-  const top = finiteOrZero(margins?.top)
-  const [marginX, marginY] = {
-    0: [left, bottom],
-    90: [top, left],
-    180: [right, top],
-    270: [bottom, right]
-  }[rotation]
+  const { left: marginX, bottom: marginY } = rotatedMargins(layout, rotation)
 
   const turned = rotation === 90 || rotation === 270
   const originX = finiteOrZero(layout.plotOrigin?.x)
