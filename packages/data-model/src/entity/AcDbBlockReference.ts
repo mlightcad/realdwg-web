@@ -989,7 +989,10 @@ export class AcDbBlockReference extends AcDbEntity {
     if (blockTableRecord != null) {
       const attribs: AcGiEntity[] = []
       this._attribs.forEach(attrib => {
-        if (!attrib.isInvisible) {
+        if (
+          !attrib.isInvisible &&
+          attrib.tag.toUpperCase() !== 'SKP_GROUPINSTANCENAME'
+        ) {
           const result = attrib.worldDraw(renderer)
           if (result) attribs.push(result)
         }
