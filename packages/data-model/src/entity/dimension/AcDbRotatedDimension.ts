@@ -1,5 +1,6 @@
 import { AcGeVector3d } from '@mlightcad/geometry-engine'
 
+import { AcDbDxfFiler } from '../../base/index.js'
 import { AcDbAlignedDimension } from './AcDbAlignedDimension.js'
 
 /**
@@ -47,9 +48,14 @@ export class AcDbRotatedDimension extends AcDbAlignedDimension {
   }
 
   /**
+   * Writes the AcDbAlignedDimension section followed by the bare
+   * AcDbRotatedDimension marker, matching AutoCAD's DXF layout.
+   *
    * @inheritdoc
    */
-  protected override get dxfSubclassMarker() {
-    return 'AcDbRotatedDimension'
+  override dxfOutFields(filer: AcDbDxfFiler) {
+    super.dxfOutFields(filer)
+    filer.writeSubclassMarker('AcDbRotatedDimension')
+    return this
   }
 }
