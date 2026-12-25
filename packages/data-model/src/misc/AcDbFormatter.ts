@@ -685,9 +685,10 @@ function formatDecimal(value: number, precision: number): string {
     return String(normalized)
   }
   const fixed = normalized.toFixed(precision)
-  const trimmed = fixed.replace(/\.?0+$/, '')
-  if (trimmed === '' || trimmed === '-') return '0'
-  return trimmed
+  // Only fractional zeros are insignificant: with precision 0 there is no
+  // decimal point, and stripping would turn "100" into "1".
+  const trimmed = fixed.includes('.') ? fixed.replace(/\.?0+$/, '') : fixed
+  return trimmed === '-0' ? '0' : trimmed
 }
 
 /**
@@ -727,7 +728,7 @@ function formatEngineering(inches: number, ctx: AcDbFormatContext): string {
   const inchPart = absInches - feet * 12
   const inchText = formatDecimal(inchPart, ctx.luprec)
   if (feet === 0) {
-    return `${sign}${inchText}${style.inchSuffix}`
+    return `${inchText === '0' ? '' : sign}${inchText}${style.inchSuffix}`
   }
   return `${sign}${feet}'${style.feetInchSeparator}${inchText}${style.inchSuffix}`
 }
@@ -754,7 +755,7 @@ function formatArchitectural(inches: number, ctx: AcDbFormatContext): string {
     style.fractionSeparator
   )
   if (feet === 0) {
-    return `${sign}${inchText}${style.inchSuffix}`
+    return `${inchText === '0' ? '' : sign}${inchText}${style.inchSuffix}`
   }
   return `${sign}${feet}'${style.feetInchSeparator}${inchText}${style.inchSuffix}`
 }
@@ -776,7 +777,12 @@ function formatFractionalLinear(
   const sign = inches < 0 ? '-' : ''
   const absInches = Math.abs(inches)
   const denominator = 1 << clampPrecision(ctx.luprec, 0, 8)
-  return `${sign}${formatFractionalInches(absInches, denominator, style.fractionSeparator)}`
+  const text = formatFractionalInches(
+    absInches,
+    denominator,
+    style.fractionSeparator
+  )
+  return `${text === '0' ? '' : sign}${text}`
 }
 
 /**
