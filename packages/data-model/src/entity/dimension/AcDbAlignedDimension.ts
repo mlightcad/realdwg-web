@@ -710,13 +710,6 @@ export class AcDbAlignedDimension extends AcDbDimension {
   }
 
   /**
-   * DXF subclass marker written for this dimension subtype.
-   */
-  protected get dxfSubclassMarker() {
-    return 'AcDbAlignedDimension'
-  }
-
-  /**
    * Writes DXF fields for this object.
    *
    * @param filer - DXF output writer.
@@ -724,7 +717,7 @@ export class AcDbAlignedDimension extends AcDbDimension {
    */
   override dxfOutFields(filer: AcDbDxfFiler) {
     super.dxfOutFields(filer)
-    filer.writeSubclassMarker(this.dxfSubclassMarker)
+    filer.writeSubclassMarker('AcDbAlignedDimension')
     filer.writePoint3d(13, this.xLine1Point)
     filer.writePoint3d(14, this.xLine2Point)
     filer.writePoint3d(15, this.dimLinePoint)
@@ -735,7 +728,7 @@ export class AcDbAlignedDimension extends AcDbDimension {
 
   override dxfInFields(filer: AcDbDxfFiler): this {
     super.dxfInFields(filer)
-    filer.atSubclassData(this.dxfSubclassMarker)
+    filer.atSubclassData('AcDbAlignedDimension')
 
     let x1 = this.xLine1Point.x
     let y1 = this.xLine1Point.y
@@ -809,26 +802,10 @@ export class AcDbAlignedDimension extends AcDbDimension {
           oblDeg = n
           break
         case 100:
-          filer.pushBackItem(item)
-          this.finishAlignedDxfIn(
-            x1,
-            y1,
-            z1,
-            x2,
-            y2,
-            z2,
-            dx,
-            dy,
-            dz,
-            rotDeg,
-            oblDeg,
-            ix,
-            iy,
-            iz,
-            hasInsertion,
-            hasDimLine
-          )
-          return this
+          // A rotated dimension ends its AcDbAlignedDimension section with a
+          // bare AcDbRotatedDimension marker, and some writers emit only the
+          // latter. Skip markers and keep reading so XData is reached.
+          break
         default:
           break
       }
