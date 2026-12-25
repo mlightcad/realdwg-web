@@ -809,26 +809,10 @@ export class AcDbAlignedDimension extends AcDbDimension {
           oblDeg = n
           break
         case 100:
-          filer.pushBackItem(item)
-          this.finishAlignedDxfIn(
-            x1,
-            y1,
-            z1,
-            x2,
-            y2,
-            z2,
-            dx,
-            dy,
-            dz,
-            rotDeg,
-            oblDeg,
-            ix,
-            iy,
-            iz,
-            hasInsertion,
-            hasDimLine
-          )
-          return this
+          // AutoCAD follows the AcDbAlignedDimension section of a rotated
+          // dimension with a bare AcDbRotatedDimension marker. Keep reading:
+          // stopping here would leave the XData (DSTYLE overrides) unread.
+          break
         default:
           break
       }
