@@ -2,6 +2,8 @@ import { AcGeBox2d, AcGePoint2d, AcGePoint3d } from '@mlightcad/geometry-engine'
 
 import type { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
 import type { AcDbDatabase } from '../database/AcDbDatabase.js'
+import type { AcDbEntity } from '../entity/AcDbEntity.js'
+import { AcDbShape } from '../entity/AcDbShape.js'
 import { AcDbViewport } from '../entity/AcDbViewport.js'
 import type { AcDbLayout } from '../object/layout/AcDbLayout.js'
 import {
@@ -147,21 +149,47 @@ function isEmptyBlock(block: AcDbBlockTableRecord) {
  *
  * Entities come first because EXTMIN/EXTMAX is often stale after a tool edited
  * the drawing, and AutoCAD zooms its default viewport to the real extents.
+ *
+ * A SHAPE stores only an insertion point and size. When its SHX definition is
+ * missing, AutoCAD does not regenerate the glyph and leaves it out of the
+ * drawing extents. {@link AcDbShape.geometricExtents} still returns a size box
+ * around the insertion point, which can sit far from the rest of the drawing
+ * and pull the default viewport sideways. Such a placeholder is ignored when
+ * it lies completely outside the saved extents.
  */
 function resolveModelExtents(database: AcDbDatabase): AcGeBox2d | undefined {
+  const saved = usableOrUndefined(database.extents)
   const box = new AcGeBox2d()
   for (const entity of database.tables.blockTable.modelSpace.newIterator()) {
     try {
       const extents = entity.geometricExtents
-      if (extents && !extents.isEmpty()) {
-        box.expandByPoint(extents.min)
-        box.expandByPoint(extents.max)
-      }
+      if (!extents || extents.isEmpty()) continue
+      if (saved && isUnresolvedShapeOutside(entity, extents, saved)) continue
+      box.expandByPoint(extents.min)
+      box.expandByPoint(extents.max)
     } catch {
       // An entity that cannot measure itself must not hide the rest.
     }
   }
-  return isUsable(box) ? box : usableOrUndefined(database.extents)
+  return isUsable(box) ? box : saved
+}
+
+/**
+ * True when `entity` is a shape whose placeholder bounds miss the saved
+ * drawing extents entirely, the way an unloaded SHX glyph does.
+ */
+function isUnresolvedShapeOutside(
+  entity: AcDbEntity,
+  extents: { min: { x: number; y: number }; max: { x: number; y: number } },
+  saved: AcGeBox2d
+) {
+  if (!(entity instanceof AcDbShape)) return false
+  return (
+    extents.max.x < saved.min.x ||
+    extents.min.x > saved.max.x ||
+    extents.max.y < saved.min.y ||
+    extents.min.y > saved.max.y
+  )
 }
 
 function usableOrUndefined(extents: {
