@@ -287,4 +287,24 @@ describe('POLYLINE read from DXF', () => {
     })
     expectSamePoints(drawnPoints(after), points)
   })
+
+  it('writes the plot style name type back like LINE', async () => {
+    const header = [380, 0]
+    const db = await readEntities(line(header), polyline(SHAPE, header))
+    const lines = String(db.dxfOut()).split(/\r?\n/)
+    const values = (type: string, code: number) => {
+      const start = lines.findIndex(
+        (text, i) => text.trim() === '0' && lines[i + 1]?.trim() === type
+      )
+      const found: string[] = []
+      for (let i = start + 2; i < lines.length; i += 2) {
+        if (lines[i].trim() === '0') break
+        if (Number(lines[i]) === code) found.push(lines[i + 1].trim())
+      }
+      return found
+    }
+    for (const type of ['LINE', 'POLYLINE']) {
+      expect(values(type, 380)).toEqual(['0'])
+    }
+  })
 })

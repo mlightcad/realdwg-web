@@ -149,7 +149,11 @@ function readPolylineHeader(filer: AcDbDxfFiler): PolylineHeaderScratch {
       case 48: // linetype scale
       case 60: // visibility
       case 67: // paper space
+      case 284: // shadow mode
+      case 347: // material
       case 370: // lineweight
+      case 380: // plot style name type
+      case 390: // plot style
       case 440: // transparency
         header.commonPairs.push(acdbTypedValueToDxfPair(item))
         break
