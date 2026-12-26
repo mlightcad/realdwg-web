@@ -11,7 +11,9 @@ import {
   AcDbPlotPaperUnits,
   acdbResolveLayoutPrintableArea,
   acdbResolveLayoutSheet,
-  AcDbViewport} from '../src'
+  AcDbShape,
+  AcDbViewport
+} from '../src'
 import { AcDbFileType } from '../src/database/AcDbDatabaseConverterManager'
 
 /** A drawing shaped like the ones tools write without AutoCAD. */
@@ -89,6 +91,25 @@ describe('acdbInitializeBlankLayouts', () => {
     const scale = viewport!.height / viewport!.viewHeight
     expect(2000 * scale).toBeLessThanOrEqual(viewport!.height)
     expect(1000 * scale).toBeLessThanOrEqual(viewport!.width)
+  })
+
+  it('ignores a shape whose placeholder bounds sit outside the saved extents', () => {
+    const { db, paper } = createDrawing({ modelPaper: true })
+    addLine(db, 20, 20, 40, 30)
+    const shape = new AcDbShape()
+    shape.position = { x: 5, y: 12.1, z: 0 }
+    shape.size = 0.9
+    shape.shapeNumber = 230
+    db.tables.blockTable.modelSpace.appendEntity(shape)
+    // AutoCAD leaves an unloaded shape out of EXTMIN/EXTMAX.
+    db.extmin = { x: 20, y: 20, z: 0 }
+    db.extmax = { x: 40, y: 30, z: 0 }
+
+    acdbInitializeBlankLayouts(db)
+
+    const [viewport] = viewportsOf(paper)
+    expect(viewport!.viewCenter.x).toBeCloseTo(30, 6)
+    expect(viewport!.viewCenter.y).toBeCloseTo(25, 6)
   })
 
   it('fits a wide model by width', () => {
