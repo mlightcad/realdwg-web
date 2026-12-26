@@ -999,16 +999,24 @@ describe('AcDbNativeDxfConverter', () => {
       }
     )
 
-    it('does not take an empty block for an xref when group 1 is not a drawing path', async () => {
-      const db = await readBlocks(
-        block('*U2', AcDbBlockTableRecordFlag.Anonymous, '*U')
-      )
+    it.each([
+      ['*U2', AcDbBlockTableRecordFlag.Anonymous, '*U'],
+      ['NOTES', AcDbBlockTableRecordFlag.None, 'Imported from library'],
+      ['*U3', AcDbBlockTableRecordFlag.Anonymous, '.\\chair.dwg'],
+      ['*Model_Space', AcDbBlockTableRecordFlag.None, '.\\host.dwg'],
+      ['*Paper_Space', AcDbBlockTableRecordFlag.None, '.\\host.dwg']
+    ])(
+      'does not take empty block %s (flags %i, group 1 %s) for an xref',
+      async (name, flags, pathName) => {
+        const db = await readBlocks(block(name, flags, pathName))
 
-      const btr = db.tables.blockTable.getAt('*U2')!
-      expect(btr.flags).toBe(AcDbBlockTableRecordFlag.Anonymous)
-      expect(btr.pathName).toBe('*U')
-      expect(db.tables.blockTable.getXrefs()).toEqual([])
-    })
+        const btr = db.tables.blockTable.getAt(name)!
+        expect(btr.flags).toBe(flags)
+        expect(btr.isXref).toBe(false)
+        expect(btr.pathName).toBe(pathName)
+        expect(db.tables.blockTable.getXrefs()).toEqual([])
+      }
+    )
 
     it.each(['.\\site.dwg', '/refs/SITE.DWG', 'site.dxf'])(
       'takes an empty block with drawing path %s and no xref bits for an xref',

@@ -691,10 +691,13 @@ export class AcDbDxfDocumentReader {
 
     // Some files only carry the xref path without flag bits. Group 1 of an
     // ordinary block may hold other text (or the file it was inserted from),
-    // so the path alone counts only when the block is empty.
+    // so the path alone counts only when the block is empty. Names starting
+    // with '*' are anonymous or layout blocks, which are never xrefs (and
+    // *Model_Space / *Paper_Space are always empty here).
     if (
       !hasEntities &&
       !btr.isXref &&
+      !btr.name.startsWith('*') &&
       /\.(dwg|dxf)$/i.test(header.pathName.trim())
     ) {
       btr.flags |= AcDbBlockTableRecordFlag.Xref
