@@ -851,7 +851,8 @@ export {
   acgeSmootherstep,
   acgeSmoothstep,
   acgeTransformOcsPointToWcs,
-  acgeTransformWcsPointToOcs
+  acgeTransformWcsPointToOcs,
+  acgeTransformWcsVectorToOcs
 } from '@mlightcad/geometry-engine'
 export type {
   AcGeBoundaryEdgeType,

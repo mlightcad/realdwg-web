@@ -76,6 +76,29 @@ export function acgeTransformWcsPointToOcs(
   )
 }
 
+/**
+ * Transforms a WCS direction or displacement into OCS. Only the rotation of
+ * the extrusion basis applies, so the result is independent of any position.
+ */
+export function acgeTransformWcsVectorToOcs(
+  vector: AcGeVector3dLike,
+  normal: AcGeVector3dLike
+) {
+  const z = vector.z ?? 0
+  if (normal.x === 0 && normal.y === 0 && normal.z === 1) {
+    return new AcGeVector3d(vector.x, vector.y, z)
+  }
+  _ocsMatrix.setFromExtrusionDirection(
+    _ocsNormal.set(normal.x, normal.y, normal.z)
+  )
+  _ocsMatrix.extractBasis(_ocsXAxis, _ocsYAxis, _ocsZAxis)
+  return new AcGeVector3d(
+    vector.x * _ocsXAxis.x + vector.y * _ocsXAxis.y + z * _ocsXAxis.z,
+    vector.x * _ocsYAxis.x + vector.y * _ocsYAxis.y + z * _ocsYAxis.z,
+    vector.x * _ocsZAxis.x + vector.y * _ocsZAxis.y + z * _ocsZAxis.z
+  )
+}
+
 export function acgeGetOcsAngle(
   center: AcGePoint3dLike,
   point: AcGePoint3dLike,

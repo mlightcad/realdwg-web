@@ -2,7 +2,8 @@ import {
   acgeGetOcsAngle,
   acgeGetOcsReferenceVector,
   acgeTransformOcsPointToWcs,
-  acgeTransformWcsPointToOcs
+  acgeTransformWcsPointToOcs,
+  acgeTransformWcsVectorToOcs
 } from '../src'
 
 describe('AcGeOcsUtil', () => {
@@ -42,5 +43,14 @@ describe('AcGeOcsUtil', () => {
     expect(back.x).toBeCloseTo(1, 8)
     expect(back.y).toBeCloseTo(2, 8)
     expect(back.z).toBeCloseTo(3, 8)
+  })
+
+  it('rotates WCS vectors into OCS for a non-axis-aligned extrusion', () => {
+    const normal = { x: 0, y: 1, z: 0 }
+    // Ax = (-1,0,0), Ay = (0,0,1), Az = (0,1,0)
+    const ocs = acgeTransformWcsVectorToOcs({ x: 1, y: 2, z: 3 }, normal)
+    expect(ocs.x).toBeCloseTo(-1, 8)
+    expect(ocs.y).toBeCloseTo(3, 8)
+    expect(ocs.z).toBeCloseTo(2, 8)
   })
 })

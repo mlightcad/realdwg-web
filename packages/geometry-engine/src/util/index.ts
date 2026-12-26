@@ -66,7 +66,8 @@ export {
   acgeGetOcsReferenceVectorInto,
   acgeTransformOcsPointToWcs,
   acgeTransformOcsPointToWcsInto,
-  acgeTransformWcsPointToOcs
+  acgeTransformWcsPointToOcs,
+  acgeTransformWcsVectorToOcs
 } from './AcGeOcsUtil.js'
 export { AcGeTol, DEFAULT_TOL } from './AcGeTol.js'
 export {
