@@ -307,4 +307,25 @@ describe('POLYLINE read from DXF', () => {
       expect(values(type, 380)).toEqual(['0'])
     }
   })
+
+  it('reads reactors and the extension dictionary like LINE does', async () => {
+    const controlStrings = (handle: string): Groups => [
+      ...[5, handle, 102, '{ACAD_REACTORS', 330, 'A1', 330, 'A2', 102, '}'],
+      ...[102, '{ACAD_XDICTIONARY', 360, 'D1', 102, '}']
+    ]
+    const reference = line([370, 50])
+    reference.splice(2, 0, ...controlStrings('B1'))
+    const entity = polyline(SHAPE, [370, 50])
+    entity.splice(2, 0, ...controlStrings('B2'))
+
+    const db = await readEntities(reference, entity)
+    const entities = modelSpace(db)
+    expect(entities.map(e => e.dxfTypeName)).toEqual(['LINE', 'POLYLINE'])
+    for (const e of entities) {
+      expect(e.getPersistentReactors()).toEqual(['A1', 'A2'])
+      expect(e.extensionDictionary).toBe('D1')
+      expect(e.lineWeight).toBe(50)
+    }
+    expect(entities[1].subGetGripPoints()).toHaveLength(3)
+  })
 })

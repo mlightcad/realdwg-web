@@ -238,9 +238,7 @@ describe('AcDb2dPolyline', () => {
     expect(vertices).toHaveLength(2)
     expect(vertices[0]).toMatchObject({ x: 0, y: 0, bulge: 0 })
     vertices[0].x = 99
-    expect(
-      (verticesProp?.accessor.get() as Array<{ x: number }>)[0].x
-    ).toBe(0)
+    expect((verticesProp?.accessor.get() as Array<{ x: number }>)[0].x).toBe(0)
     expect(lengthProp?.accessor.get()).toBe(5)
 
     elevationProp?.accessor.set?.(11)
@@ -369,12 +367,18 @@ describe('AcDb2dPolyline', () => {
       0,
       [1, 0]
     )
-    const [result] = poly.getOffsetCurves(1) as AcDbPolyline[]
-    let minY = Infinity
-    for (let i = 0; i < result.numberOfVertices; i++) {
-      minY = Math.min(minY, result.getPoint2dAt(i).y)
+    // The counterclockwise semicircle runs below the chord with its center on
+    // the left, so a positive offset shrinks it.
+    const minY = (offsetDist: number) => {
+      const [result] = poly.getOffsetCurves(offsetDist) as AcDbPolyline[]
+      let min = Infinity
+      for (let i = 0; i < result.numberOfVertices; i++) {
+        min = Math.min(min, result.getPoint2dAt(i).y)
+      }
+      return min
     }
-    expect(minY).toBeLessThan(-5)
+    expect(minY(1)).toBeCloseTo(-4, 2)
+    expect(minY(-1)).toBeCloseTo(-6, 2)
   })
 
   it('maps OCS grips and draw points to WCS for extrusion (0,0,-1)', () => {

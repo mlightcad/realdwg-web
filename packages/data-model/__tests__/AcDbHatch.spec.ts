@@ -1471,6 +1471,27 @@ describe('AcDbHatch', () => {
     expect(grips[3]).toMatchObject({ x: 0, y: 5, z: 0 })
   })
 
+  it('exposes and moves grips in WCS for a non-Z normal', () => {
+    const hatch = new AcDbHatch()
+    hatch.associative = false
+    hatch.normal = { x: 0, y: 1, z: 0 }
+    hatch.elevation = 7
+    hatch.add(createRectLoop(0, 0, 10, 5))
+
+    // OCS (10,0,7) with Ax = (-1,0,0), Ay = (0,0,1), Az = (0,1,0)
+    const grip = hatch.subGetGripPoints()[1]
+    expect(grip.x).toBeCloseTo(-10, 8)
+    expect(grip.y).toBeCloseTo(7, 8)
+    expect(grip.z).toBeCloseTo(0, 8)
+
+    // WCS offset (-2,0,3) lies in the hatch plane: OCS (2,3,0)
+    hatch.subMoveGripPointsAt([1], { x: -2, y: 0, z: 3 })
+    const moved = hatch.subGetGripPoints()[1]
+    expect(moved.x).toBeCloseTo(-12, 8)
+    expect(moved.y).toBeCloseTo(7, 8)
+    expect(moved.z).toBeCloseTo(3, 8)
+  })
+
   it('returns no grip points for associative hatches', () => {
     const hatch = new AcDbHatch()
     hatch.associative = true

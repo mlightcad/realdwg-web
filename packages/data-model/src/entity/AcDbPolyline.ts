@@ -11,6 +11,7 @@ import {
   AcGePolyline2d,
   AcGePolyline2dVertex,
   type AcGeTessellateOptions,
+  AcGeTol,
   acgeTransformOcsPointToWcs,
   acgeTransformWcsPointToOcs,
   AcGeVector3d,
@@ -675,6 +676,7 @@ export class AcDbPolyline extends AcDbCurve {
       case AcDbOsnapMode.Tangent: {
         const segmentCount = this.closed ? vertexCount : vertexCount - 1
         const candidates: AcGePoint3d[] = []
+        const ocsPickPoint = acgeTransformWcsPointToOcs(pickPoint, this._normal)
         for (let index = 0; index < segmentCount; index++) {
           const segmentSnaps: AcGePoint3d[] = []
           acdbCollectPolyline2dSegmentOsnapPoints(
@@ -683,7 +685,7 @@ export class AcDbPolyline extends AcDbCurve {
             geo.vertices[index]?.bulge,
             elevation,
             osnapMode,
-            pickPoint,
+            ocsPickPoint,
             segmentSnaps
           )
           for (const snap of segmentSnaps) {
@@ -1363,7 +1365,8 @@ export class AcDbPolyline extends AcDbCurve {
     return curve ? [curve] : []
   }
 
-  override getOffsetSideAtPoint(point: AcGePoint3dLike): 1 | -1 {
+  override getOffsetSideAtPoint(wcsPoint: AcGePoint3dLike): 1 | -1 {
+    const point = acgeTransformWcsPointToOcs(wcsPoint, this._normal)
     const n = this.numberOfVertices
     let bestDist = Infinity
     let bestSide: 1 | -1 = 1
@@ -1375,6 +1378,22 @@ export class AcDbPolyline extends AcDbCurve {
       const dy = b.y - a.y
       const len2 = dx * dx + dy * dy
       if (len2 === 0) continue
+      const bulge = this.getBulgeAt(i)
+      // Same threshold as the offset, which treats smaller bulges as lines.
+      if (AcGeTol.isPositive(Math.abs(bulge))) {
+        const arc = new AcGeCircArc2d(a, b, bulge)
+        const nearest = arc.nearestPoint(point)
+        const d = (point.x - nearest.x) ** 2 + (point.y - nearest.y) ** 2
+        if (d < bestDist) {
+          bestDist = d
+          const inside =
+            Math.hypot(point.x - arc.center.x, point.y - arc.center.y) <
+            arc.radius
+          // The center is on the left of a counterclockwise arc.
+          bestSide = inside !== arc.clockwise ? 1 : -1
+        }
+        continue
+      }
       const t = Math.max(
         0,
         Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / len2)
@@ -1391,7 +1410,10 @@ export class AcDbPolyline extends AcDbCurve {
   private createOffsetCurve(offsetDist: number): AcDbPolyline | null {
     const results = this._geo.offset(offsetDist)
     if (results.length === 0) return null
-    return AcDbPolyline.fromGePolyline(results[0])
+    const curve = AcDbPolyline.fromGePolyline(results[0])
+    curve.elevation = this._elevation
+    curve.normal = this._normal
+    return curve
   }
 
   /** Parameter / split / extend helper over the OCS vertex path. */

@@ -25,6 +25,7 @@ import {
   AcGeTol,
   acgeTransformOcsPointToWcs,
   acgeTransformWcsPointToOcs,
+  acgeTransformWcsVectorToOcs,
   AcGeVector3d,
   AcGeVector3dLike
 } from '@mlightcad/geometry-engine'
@@ -1964,7 +1965,7 @@ export class AcDbHatch extends AcDbEntity {
       return this
     }
     // Grips are exposed in WCS; boundary loops are stored in OCS.
-    const ocsOffset = acgeTransformWcsPointToOcs(offset, this._normal)
+    const ocsOffset = acgeTransformWcsVectorToOcs(offset, this._normal)
     acdbForEachGripIndex(indices, index => {
       this.moveBoundaryGripPointAt(index, ocsOffset)
     })

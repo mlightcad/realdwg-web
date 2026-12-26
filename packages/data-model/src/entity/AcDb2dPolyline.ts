@@ -335,13 +335,9 @@ export class AcDb2dPolyline extends AcDbCurve {
   /**
    * Local stretch: move selected stretch points via grip editing.
    */
-  override subMoveStretchPointsAt(
-    indices: number[],
-    offset: AcGeVector3dLike
-  ) {
+  override subMoveStretchPointsAt(indices: number[], offset: AcGeVector3dLike) {
     return acdbMoveStretchPointsViaGrips(this, indices, offset)
   }
-
 
   /**
    * Gets the object snap points for this polyline.
@@ -379,6 +375,7 @@ export class AcDb2dPolyline extends AcDbCurve {
       case AcDbOsnapMode.Tangent: {
         const segmentCount = this.closed ? vertexCount : vertexCount - 1
         const candidates: AcGePoint3d[] = []
+        const ocsPickPoint = acgeTransformWcsPointToOcs(pickPoint, this._normal)
         for (let index = 0; index < segmentCount; index++) {
           const segmentSnaps: AcGePoint3d[] = []
           acdbCollectPolyline2dSegmentOsnapPoints(
@@ -387,7 +384,7 @@ export class AcDb2dPolyline extends AcDbCurve {
             geo.vertices[index]?.bulge,
             elevation,
             osnapMode,
-            pickPoint,
+            ocsPickPoint,
             segmentSnaps
           )
           for (const snap of segmentSnaps) {
@@ -616,8 +613,8 @@ export class AcDb2dPolyline extends AcDbCurve {
   /**
    * {@inheritDoc AcDbCurve.getOffsetCurves}
    *
-   * Approximates the legacy 2D polyline in the XY plane, offsets that path, and
-   * returns a single {@link AcDbPolyline}. Elevation is not preserved on the result.
+   * Offsets the legacy 2D polyline in its OCS and returns a single
+   * {@link AcDbPolyline} with the same elevation and normal.
    */
   override getOffsetCurves(offsetDist: number): AcDbCurve[] {
     const curve = this.createOffsetCurve(offsetDist)
@@ -634,7 +631,7 @@ export class AcDb2dPolyline extends AcDbCurve {
     const path = this.collectPath2d()
     if (path.length < 2) return 1
     return AcDbPolyline.from2dPoints(path, this.closed).getOffsetSideAtPoint(
-      point
+      acgeTransformWcsPointToOcs(point, this._normal)
     )
   }
 
@@ -647,7 +644,10 @@ export class AcDb2dPolyline extends AcDbCurve {
   private createOffsetCurve(offsetDist: number): AcDbCurve | null {
     const results = this._geo.offset(offsetDist)
     if (results.length === 0) return null
-    return AcDbPolyline.fromGePolyline(results[0])
+    const curve = AcDbPolyline.fromGePolyline(results[0])
+    curve.elevation = this._elevation
+    curve.normal = this._normal
+    return curve
   }
 
   /**

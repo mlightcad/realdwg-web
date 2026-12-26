@@ -155,6 +155,7 @@ export {
   acgeTransformOcsPointToWcs,
   acgeTransformOcsPointToWcsInto,
   acgeTransformWcsPointToOcs,
+  acgeTransformWcsVectorToOcs,
   acgeOffsetPointByDirectionInXY,
   acgeOffsetSmoothedSampledPath,
   acgeOffsetVertexPath,
