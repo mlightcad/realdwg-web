@@ -629,6 +629,102 @@ describe('AcDbHatch', () => {
     expect(perpendicularPoints[0]).toMatchObject({ x: 5, y: 5, z: 2 })
   })
 
+  describe('with the normal (0,0,-1)', () => {
+    // The OCS of the normal (0,0,-1) maps (x, y, z) to (-x, y, -z) in WCS.
+    type Point = { x: number; y: number; z: number }
+
+    const expectPoint = (actual: Point, expected: Point) => {
+      expect(actual.x).toBeCloseTo(expected.x, 8)
+      expect(actual.y).toBeCloseTo(expected.y, 8)
+      expect(actual.z).toBeCloseTo(expected.z, 8)
+    }
+
+    const snap = (hatch: AcDbHatch, mode: AcDbOsnapMode, pick: Point) => {
+      const points: Point[] = []
+      hatch.subGetOsnapPoints(mode, pick, pick, points)
+      return points
+    }
+
+    const createHatch = (loop: AcGePolyline2d | AcGeLoop2d) => {
+      const hatch = new AcDbHatch()
+      hatch.associative = false
+      hatch.normal = new AcGeVector3d(0, 0, -1)
+      hatch.elevation = 2
+      hatch.add(loop)
+      return hatch
+    }
+
+    it.each([
+      ['polyline loop', () => createRectLoop(0, 0, 10, 5)],
+      [
+        'edge loop',
+        () =>
+          new AcGeLoop2d([
+            new AcGeLine2d({ x: 0, y: 0 }, { x: 10, y: 0 }),
+            new AcGeLine2d({ x: 10, y: 0 }, { x: 10, y: 5 }),
+            new AcGeLine2d({ x: 10, y: 5 }, { x: 0, y: 5 }),
+            new AcGeLine2d({ x: 0, y: 5 }, { x: 0, y: 0 })
+          ])
+      ]
+    ])('returns osnap points of a %s in WCS', (_name, createLoop) => {
+      // The boundary runs over x in [-10, 0] and y in [0, 5] at z = -2 in WCS.
+      const hatch = createHatch(createLoop())
+
+      const endPoints = snap(hatch, AcDbOsnapMode.EndPoint, {
+        x: 0,
+        y: 0,
+        z: 0
+      })
+      expect(endPoints.length).toBeGreaterThanOrEqual(4)
+      endPoints.forEach(point => {
+        expect(point.x).toBeLessThanOrEqual(1e-9)
+        expect(point.z).toBeCloseTo(-2, 8)
+      })
+
+      const pick = { x: -5, y: 6, z: -2 }
+      for (const mode of [AcDbOsnapMode.Nearest, AcDbOsnapMode.Perpendicular]) {
+        const points = snap(hatch, mode, pick)
+        expect(points).toHaveLength(1)
+        expectPoint(points[0], { x: -5, y: 5, z: -2 })
+      }
+    })
+
+    it('returns tangent points of a circular arc edge in WCS', () => {
+      // An upper unit half circle around (3,0) in OCS is an upper unit half
+      // circle around (-3,0,-2) in WCS.
+      const hatch = createHatch(
+        new AcGeLoop2d([
+          new AcGeCircArc2d({ x: 3, y: 0 }, 1, 0, Math.PI, false)
+        ])
+      )
+      const pick = { x: -3, y: 3, z: -2 }
+      const points = snap(hatch, AcDbOsnapMode.Tangent, pick)
+      expect(points).toHaveLength(1)
+      const [point] = points
+      expect(point.z).toBeCloseTo(-2, 8)
+      expect(Math.hypot(point.x + 3, point.y)).toBeCloseTo(1, 8)
+      const radial = { x: point.x + 3, y: point.y }
+      const toPick = { x: pick.x - point.x, y: pick.y - point.y }
+      expect(radial.x * toPick.x + radial.y * toPick.y).toBeCloseTo(0, 8)
+    })
+
+    it('returns grip points in WCS and moves them by WCS offsets', () => {
+      const hatch = createHatch(createRectLoop(0, 0, 10, 5))
+      const expected = [
+        { x: 0, y: 0, z: -2 },
+        { x: -10, y: 0, z: -2 },
+        { x: -10, y: 5, z: -2 },
+        { x: 0, y: 5, z: -2 }
+      ]
+      const grips = hatch.subGetGripPoints()
+      expect(grips).toHaveLength(4)
+      grips.forEach((grip, i) => expectPoint(grip, expected[i]))
+
+      hatch.subMoveGripPointsAt([1], { x: -1, y: 1, z: 0 })
+      expectPoint(hatch.subGetGripPoints()[1], { x: -11, y: 1, z: -2 })
+    })
+  })
+
   it('draws empty/single/multi hatch areas and applies fill traits', () => {
     const makeRenderer = () => ({
       subEntityTraits: {} as Record<string, unknown>,

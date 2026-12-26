@@ -24,6 +24,7 @@ import {
   AcGeSpline3d,
   AcGeTol,
   acgeTransformOcsPointToWcs,
+  acgeTransformWcsPointToOcs,
   AcGeVector3d,
   AcGeVector3dLike
 } from '@mlightcad/geometry-engine'
@@ -1962,8 +1963,10 @@ export class AcDbHatch extends AcDbEntity {
     if (this.associative) {
       return this
     }
+    // Grips are exposed in WCS; boundary loops are stored in OCS.
+    const ocsOffset = acgeTransformWcsPointToOcs(offset, this._normal)
     acdbForEachGripIndex(indices, index => {
-      this.moveBoundaryGripPointAt(index, offset)
+      this.moveBoundaryGripPointAt(index, ocsOffset)
     })
     this.invalidateAreasFromLoopsCache()
     return this
@@ -1974,6 +1977,16 @@ export class AcDbHatch extends AcDbEntity {
    */
   override subMoveStretchPointsAt(indices: number[], offset: AcGeVector3dLike) {
     return acdbMoveStretchPointsViaGrips(this, indices, offset)
+  }
+
+  /**
+   * Maps an OCS boundary point (plus elevation) into WCS using {@link normal}.
+   */
+  private ocsPointToWcs(x: number, y: number): AcGePoint3d {
+    return acgeTransformOcsPointToWcs(
+      { x, y, z: this._elevation },
+      this._normal
+    )
   }
 
   /**
@@ -1988,7 +2001,7 @@ export class AcDbHatch extends AcDbEntity {
       const key = `${point.x},${point.y},${point.z ?? 0}`
       if (seen.has(key)) return
       seen.add(key)
-      gripPoints.push(new AcGePoint3d(point.x, point.y, point.z ?? elevation))
+      gripPoints.push(this.ocsPointToWcs(point.x, point.y))
     }
 
     this._geo.loops.forEach(loop => {
@@ -2215,11 +2228,14 @@ export class AcDbHatch extends AcDbEntity {
    */
   subGetOsnapPoints(
     osnapMode: AcDbOsnapMode,
-    pickPoint: AcGePoint3dLike,
+    wcsPickPoint: AcGePoint3dLike,
     _lastPoint: AcGePoint3dLike,
-    snapPoints: AcGePoint3dLike[]
+    wcsSnapPoints: AcGePoint3dLike[]
   ) {
     const elevation = this._elevation
+    // Snaps are exposed in WCS; boundary loops are stored in OCS.
+    const pickPoint = acgeTransformWcsPointToOcs(wcsPickPoint, this._normal)
+    const snapPoints: AcGePoint3d[] = []
     const nearestCandidates: AcGePoint3d[] = []
 
     this._geo.loops.forEach(loop => {
@@ -2410,6 +2426,9 @@ export class AcDbHatch extends AcDbEntity {
       snapPoints.length = 0
       if (nearest) snapPoints.push(nearest)
     }
+    snapPoints.forEach(point =>
+      wcsSnapPoints.push(this.ocsPointToWcs(point.x, point.y))
+    )
   }
 
   /**
