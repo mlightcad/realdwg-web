@@ -1026,10 +1026,20 @@ export class AcDbPolyline extends AcDbCurve {
     }
     filer.writeSubclassMarker('AcDb2dPolyline')
     filer.writeInt16(66, this.numberOfVertices > 0 ? 1 : 0)
-    filer.writeInt16(70, this.closed ? 1 : 0)
     filer.writeDouble(10, 0)
     filer.writeDouble(20, 0)
     filer.writeDouble(30, this.elevation)
+    if (this.thickness !== 0) {
+      filer.writeDouble(39, this.thickness)
+    }
+    filer.writeInt16(70, this.closed ? 1 : 0)
+    // POLYLINE 40/41 are the default widths of vertices without 40/41.
+    const constantWidth = this.resolveConstantWidth()
+    if (constantWidth != null) {
+      filer.writeDouble(40, constantWidth)
+      filer.writeDouble(41, constantWidth)
+    }
+    filer.writeVector3d(210, this.normal)
     if (allXdata) {
       this.dxfOutXData(filer)
     }
@@ -1047,6 +1057,10 @@ export class AcDbPolyline extends AcDbCurve {
         y: this.getPoint2dAt(i).y,
         z: this.elevation
       })
+      if (constantWidth == null) {
+        if (vertex?.startWidth) filer.writeDouble(40, vertex.startWidth)
+        if (vertex?.endWidth) filer.writeDouble(41, vertex.endWidth)
+      }
       const bulge = vertex?.bulge ?? 0
       if (bulge !== 0) {
         filer.writeDouble(42, bulge)
