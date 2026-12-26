@@ -107,13 +107,44 @@ describe('Test AcGePolyline2d', () => {
     expect(Math.max(...ys)).toBeCloseTo(9)
   })
 
-  it('offsets an open semicircle bulge segment outward', () => {
+  it.each([
+    // The counterclockwise semicircle runs below the chord, its center on the left.
+    ['counterclockwise semicircle', 1, 1, 4],
+    ['counterclockwise semicircle', 1, -1, 6],
+    // The clockwise major arc has its center on the right.
+    ['clockwise major arc', -2, 1, 7.25],
+    ['clockwise major arc', -2, -1, 5.25],
+    ['counterclockwise major arc', 2, 1, 5.25],
+    ['counterclockwise minor arc', 0.5, 1, 5.25]
+  ])(
+    'offsets an open %s (bulge %d) by %d to radius %d',
+    (_name, bulge, offsetDist, radius) => {
+      const polyline = new AcGePolyline2d()
+      polyline.addVertexAt(0, { x: 0, y: 0, bulge })
+      polyline.addVertexAt(1, { x: 10, y: 0 })
+      const arc = new AcGeCircArc2d({ x: 0, y: 0 }, { x: 10, y: 0 }, bulge)
+      const [result] = polyline.offset(offsetDist)
+      result.vertices.forEach(vertex => {
+        expect(
+          Math.hypot(vertex.x - arc.center.x, vertex.y - arc.center.y)
+        ).toBeCloseTo(radius, 8)
+      })
+    }
+  )
+
+  it('offsets a line and a following semicircle to the same side', () => {
     const polyline = new AcGePolyline2d()
-    polyline.addVertexAt(0, { x: 0, y: 0, bulge: 1 })
-    polyline.addVertexAt(1, { x: 10, y: 0 })
+    polyline.addVertexAt(0, { x: -10, y: 0 })
+    polyline.addVertexAt(1, { x: 0, y: 0, bulge: 1 })
+    polyline.addVertexAt(2, { x: 10, y: 0 })
     const [result] = polyline.offset(1)
+    // The line moves up to y = 1; the lower semicircle shrinks to radius 4.
+    expect(result.vertices[0].x).toBeCloseTo(-10)
+    expect(result.vertices[0].y).toBeCloseTo(1)
+    const last = result.vertices[result.vertices.length - 1]
+    expect(Math.hypot(last.x - 5, last.y)).toBeCloseTo(4, 8)
     const minY = Math.min(...result.vertices.map(vertex => vertex.y))
-    expect(minY).toBeCloseTo(-6, 0)
+    expect(minY).toBeCloseTo(-4, 2)
   })
 
   it('offsets arc-arc cusp with a round join instead of a straight bridge', () => {
@@ -238,6 +269,13 @@ describe('Test AcGePolyline2d', () => {
     polyline.closed = true
     const [result] = polyline.offset(1)
     expect(result.numberOfVertices).toBeGreaterThanOrEqual(4)
+    // The counterclockwise outline offsets inwards, the semicircle included.
+    const xs = result.vertices.map(vertex => vertex.x)
+    const ys = result.vertices.map(vertex => vertex.y)
+    expect(Math.min(...xs)).toBeCloseTo(1)
+    expect(Math.max(...xs)).toBeCloseTo(14, 2)
+    expect(Math.min(...ys)).toBeCloseTo(1)
+    expect(Math.max(...ys)).toBeCloseTo(9)
   })
 
   it('computes exact area for closed bulged polylines', () => {

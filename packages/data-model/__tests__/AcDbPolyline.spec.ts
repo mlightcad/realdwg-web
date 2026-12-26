@@ -338,9 +338,7 @@ describe('AcDbPolyline', () => {
 
     // Palette copies must not alias internal vertex storage.
     vertices[0].x = 99
-    expect(
-      (verticesProp?.accessor.get() as Array<{ x: number }>)[0].x
-    ).toBe(0)
+    expect((verticesProp?.accessor.get() as Array<{ x: number }>)[0].x).toBe(0)
 
     expect(Number(lengthProp?.accessor.get())).toBeGreaterThan(5)
 
@@ -930,13 +928,49 @@ describe('AcDbPolyline', () => {
     const poly = new AcDbPolyline()
     poly.addVertexAt(0, new AcGePoint2d(0, 0), 1)
     poly.addVertexAt(1, new AcGePoint2d(10, 0))
-    const [result] = poly.getOffsetCurves(1) as AcDbPolyline[]
-    let minY = Infinity
-    for (let i = 0; i < result.numberOfVertices; i++) {
-      minY = Math.min(minY, result.getPoint2dAt(i).y)
+    // The counterclockwise semicircle runs below the chord with its center on
+    // the left, so a positive offset shrinks it.
+    const minY = (offsetDist: number) => {
+      const [result] = poly.getOffsetCurves(offsetDist) as AcDbPolyline[]
+      let min = Infinity
+      for (let i = 0; i < result.numberOfVertices; i++) {
+        min = Math.min(min, result.getPoint2dAt(i).y)
+      }
+      return min
     }
-    expect(minY).toBeLessThan(-5)
+    expect(minY(1)).toBeCloseTo(-4, 2)
+    expect(minY(-1)).toBeCloseTo(-6, 2)
   })
+
+  it.each([
+    // The arcs run below the chord from (0,0) to (10,0), centers on the left.
+    ['minor arc', 0.5, { x: 5, y: -1 }, 1],
+    ['minor arc', 0.5, { x: 5, y: -4 }, -1],
+    ['minor arc', 0.5, { x: 5, y: 1 }, 1],
+    ['semicircle', 1, { x: 5, y: -3 }, 1],
+    ['semicircle', 1, { x: 5, y: -7 }, -1],
+    ['clockwise semicircle', -1, { x: 5, y: 3 }, -1],
+    ['clockwise semicircle', -1, { x: 5, y: 7 }, 1]
+  ])(
+    'picks the offset side of a %s (bulge %d) at %o from the arc',
+    (_name, bulge, point, side) => {
+      const poly = new AcDbPolyline()
+      poly.addVertexAt(0, new AcGePoint2d(0, 0), bulge)
+      poly.addVertexAt(1, new AcGePoint2d(10, 0))
+      expect(poly.getOffsetSideAtPoint({ ...point, z: 0 })).toBe(side)
+    }
+  )
+
+  it.each([1e-14, -1e-14])(
+    'picks the offset side of a nearly straight segment (bulge %p) like a line',
+    bulge => {
+      const poly = new AcDbPolyline()
+      poly.addVertexAt(0, new AcGePoint2d(0, 0), bulge)
+      poly.addVertexAt(1, new AcGePoint2d(10, 0))
+      expect(poly.getOffsetSideAtPoint({ x: 5, y: 0.01, z: 0 })).toBe(1)
+      expect(poly.getOffsetSideAtPoint({ x: 5, y: -0.01, z: 0 })).toBe(-1)
+    }
+  )
 
   it('computes area for closed polyline and returns 0 when open', () => {
     const polyline = new AcDbPolyline()
