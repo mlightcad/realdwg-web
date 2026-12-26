@@ -24,6 +24,7 @@ import {
   AcGeSpline3d,
   AcGeTol,
   acgeTransformOcsPointToWcs,
+  acgeTransformWcsPointToOcs,
   acgeTransformWcsVectorToOcs,
   AcGeVector3d,
   AcGeVector3dLike
@@ -1980,6 +1981,16 @@ export class AcDbHatch extends AcDbEntity {
   }
 
   /**
+   * Maps an OCS boundary point (plus elevation) into WCS using {@link normal}.
+   */
+  private ocsPointToWcs(x: number, y: number): AcGePoint3d {
+    return acgeTransformOcsPointToWcs(
+      { x, y, z: this._elevation },
+      this._normal
+    )
+  }
+
+  /**
    * Collects editable grip points from hatch boundary loops.
    */
   private collectBoundaryGripPoints() {
@@ -1991,12 +2002,7 @@ export class AcDbHatch extends AcDbEntity {
       const key = `${point.x},${point.y},${point.z ?? 0}`
       if (seen.has(key)) return
       seen.add(key)
-      gripPoints.push(
-        acgeTransformOcsPointToWcs(
-          { x: point.x, y: point.y, z: point.z ?? elevation },
-          this._normal
-        )
-      )
+      gripPoints.push(this.ocsPointToWcs(point.x, point.y))
     }
 
     this._geo.loops.forEach(loop => {
@@ -2223,11 +2229,14 @@ export class AcDbHatch extends AcDbEntity {
    */
   subGetOsnapPoints(
     osnapMode: AcDbOsnapMode,
-    pickPoint: AcGePoint3dLike,
+    wcsPickPoint: AcGePoint3dLike,
     _lastPoint: AcGePoint3dLike,
-    snapPoints: AcGePoint3dLike[]
+    wcsSnapPoints: AcGePoint3dLike[]
   ) {
     const elevation = this._elevation
+    // Snaps are exposed in WCS; boundary loops are stored in OCS.
+    const pickPoint = acgeTransformWcsPointToOcs(wcsPickPoint, this._normal)
+    const snapPoints: AcGePoint3d[] = []
     const nearestCandidates: AcGePoint3d[] = []
 
     this._geo.loops.forEach(loop => {
@@ -2418,6 +2427,9 @@ export class AcDbHatch extends AcDbEntity {
       snapPoints.length = 0
       if (nearest) snapPoints.push(nearest)
     }
+    snapPoints.forEach(point =>
+      wcsSnapPoints.push(this.ocsPointToWcs(point.x, point.y))
+    )
   }
 
   /**
