@@ -100,9 +100,9 @@ function drainPolylineXDataPairs(filer: AcDbDxfFiler): AcDbDxfPair[] {
 }
 
 /**
- * Hands common entity groups and XData of the header to the reader every other
- * entity uses. Runs even without pairs: `dxfIn` also applies the DXF defaults,
- * e.g. ByLayer when the color group is omitted.
+ * Hands control strings, common entity groups and XData of the header to the
+ * reader every other entity uses. Runs even without pairs: `dxfIn` also applies
+ * the DXF defaults, e.g. ByLayer when the color group is omitted.
  */
 function replayPolylinePairs(
   entity: AcDbEntity,
