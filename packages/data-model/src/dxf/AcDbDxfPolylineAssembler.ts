@@ -48,6 +48,11 @@ interface PolylineHeaderScratch {
   meshM: number
   meshN: number
   smoothType: number
+  /**
+   * Group-102 control strings (reactors, extension dictionary) and a bare 360,
+   * read by `AcDbObject`.
+   */
+  controlPairs: AcDbDxfPair[]
   /** Common entity groups that {@link AcDbEntity} reads itself. */
   commonPairs: AcDbDxfPair[]
 }
@@ -65,7 +70,12 @@ export function acdbDxfInPolyline(filer: AcDbDxfFiler): AcDbEntity | null {
   const xdataPairs = drainPolylineXDataPairs(filer)
   const vertices = readPolylineVertices(filer)
   const entity = assemblePolyline(header, vertices)
-  replayPolylinePairs(entity, [...header.commonPairs, ...xdataPairs], filer)
+  // AcDbObject reads 102/360 only before the first common entity group.
+  replayPolylinePairs(
+    entity,
+    [...header.controlPairs, ...header.commonPairs, ...xdataPairs],
+    filer
+  )
   return entity
 }
 
@@ -119,6 +129,7 @@ function readPolylineHeader(filer: AcDbDxfFiler): PolylineHeaderScratch {
     meshM: 0,
     meshN: 0,
     smoothType: 0,
+    controlPairs: [],
     commonPairs: []
   }
 
@@ -133,6 +144,13 @@ function readPolylineHeader(filer: AcDbDxfFiler): PolylineHeaderScratch {
         break
       case 330:
         header.ownerId = String(item.value)
+        break
+      case 102:
+        header.controlPairs.push(acdbTypedValueToDxfPair(item))
+        readControlString(filer, header.controlPairs)
+        break
+      case 360:
+        header.controlPairs.push(acdbTypedValueToDxfPair(item))
         break
       case 8:
         header.layer = String(item.value)
@@ -201,6 +219,24 @@ function readPolylineHeader(filer: AcDbDxfFiler): PolylineHeaderScratch {
   }
 
   return header
+}
+
+/**
+ * Copies the pairs of a control string whose opening 102 was just read, up to
+ * and including the matching closing 102. Its 330 groups are reactors, not the
+ * owner.
+ */
+function readControlString(filer: AcDbDxfFiler, pairs: AcDbDxfPair[]) {
+  let depth = 1
+  while (depth > 0 && !filer.atEndOfObject && !filer.atEof) {
+    const item = filer.readItem()
+    if (!item) break
+    pairs.push(acdbTypedValueToDxfPair(item))
+    if (Number(item.code) === 102) {
+      const value = String(item.value)
+      depth += value === '}' || value === '' ? -1 : 1
+    }
+  }
 }
 
 function readPolylineVertices(filer: AcDbDxfFiler): PolylineVertexScratch[] {
