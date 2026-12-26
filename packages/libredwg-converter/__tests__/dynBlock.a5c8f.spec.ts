@@ -72,6 +72,14 @@ describe('libredwg dyn-block metadata import', () => {
               ACAD_ENHANCEDBLOCK: 'A4234'
             }
           }
+        ],
+        BLOCKREPRESENTATION: [
+          {
+            handle: 'A5C93',
+            ownerHandle: 'A5C92',
+            flag: 1,
+            blockHandle: 'A4232'
+          }
         ]
       }
     }
@@ -108,5 +116,23 @@ describe('libredwg dyn-block metadata import', () => {
     expect(dyn.isDynamicBlock()).toBe(true)
     expect(blockRef.drawableBlockTableRecord?.name).toBe('*U60')
     expect(dyn.anonymousBlockTableRecord()?.toUpperCase()).toBe('A4240')
+    expect(dyn.dynamicBlockTableRecord()).toBe('A4232')
+
+    // A reference that leads to no block must not be returned.
+    for (const blockHandle of ['0', 'FFFFF', 'A5C8F']) {
+      const brokenDb = new AcDbDatabase()
+      brokenDb.createDefaultData()
+      model.objects.BLOCKREPRESENTATION[0].blockHandle = blockHandle
+      converter.processBlockTablesPublic(model, brokenDb)
+      const ref = new AcDbBlockReference('*U60')
+      ref.objectId = 'A5C8F'
+      ref.extensionDictionary = 'A5C90'
+      brokenDb.tables.blockTable.modelSpace.appendEntity(ref)
+      expect(brokenDb.getObjectById('A5C8F')).toBe(ref)
+      converter.processDynBlockMetadataPublic(model, brokenDb)
+      const broken = new AcDbDynBlockReference(ref)
+      expect(broken.isDynamicBlock()).toBe(true)
+      expect(broken.dynamicBlockTableRecord()).toBeUndefined()
+    }
   })
 })
