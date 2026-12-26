@@ -17,6 +17,7 @@ import { AcGeCurve3d } from './AcGeCurve3d.js'
 import type { AcGeTessellateOptions } from './AcGeCurveTessellate.js'
 import { AcGeKnotParameterizationType, AcGeNurbsCurve } from './AcGeNurbsCurve.js'
 import {
+  acgeIsChordFitCubic,
   acgeIsNonZeroDirection,
   acgeNormalizeSplineWeights,
   acgeResolveControlPointSplineDegree,
@@ -104,9 +105,14 @@ export class AcGeSpline3d extends AcGeCurve3d {
       }
 
       // Validate minimum number of fit points for the specified degree
-      const tangentCount =
-        (this._startTangent ? 1 : 0) + (this._endTangent ? 1 : 0)
-      if (this._fitPoints.length + tangentCount < this._degree + 1) {
+      const endConditionCount = acgeIsChordFitCubic(
+        this._degree,
+        this._closed,
+        this._knotParameterization
+      )
+        ? 2
+        : (this._startTangent ? 1 : 0) + (this._endTangent ? 1 : 0)
+      if (this._fitPoints.length + endConditionCount < this._degree + 1) {
         throw AcCmErrors.ILLEGAL_PARAMETERS
       }
 
@@ -117,16 +123,7 @@ export class AcGeSpline3d extends AcGeCurve3d {
           this._knotParameterization
         )
       } else {
-        const points = this.toNurbsPoints(this._fitPoints)
-        this._nurbsCurve = AcGeNurbsCurve.byPoints(
-          points,
-          this._degree,
-          this._knotParameterization,
-          this._startTangent
-            ? this.toNurbsPoint(this._startTangent)
-            : undefined,
-          this._endTangent ? this.toNurbsPoint(this._endTangent) : undefined
-        )
+        this._nurbsCurve = this.createOpenFitCurve()
       }
       this._controlPoints = this.toGePoints(
         this._nurbsCurve.controlPoints().map(p => [p.x, p.y, p.z || 0])
@@ -194,6 +191,26 @@ export class AcGeSpline3d extends AcGeCurve3d {
   }
 
   /**
+   * Build the open NURBS curve through the fit points
+   */
+  private createOpenFitCurve(): AcGeNurbsCurve {
+    const points = this.toNurbsPoints(this._fitPoints!)
+    const knotParam = this._knotParameterization!
+    const startTangent =
+      this._startTangent && this.toNurbsPoint(this._startTangent)
+    const endTangent = this._endTangent && this.toNurbsPoint(this._endTangent)
+    return acgeIsChordFitCubic(this._degree, false, knotParam)
+      ? AcGeNurbsCurve.byFitPoints(points, startTangent, endTangent)
+      : AcGeNurbsCurve.byPoints(
+          points,
+          this._degree,
+          knotParam,
+          startTangent,
+          endTangent
+        )
+  }
+
+  /**
    * Build the NURBS curve using stored data
    */
   private buildCurve() {
@@ -211,16 +228,7 @@ export class AcGeSpline3d extends AcGeCurve3d {
         )
       } else {
         // Create open curve from fit points
-        const points = this.toNurbsPoints(this._fitPoints)
-        this._nurbsCurve = AcGeNurbsCurve.byPoints(
-          points,
-          this._degree,
-          this._knotParameterization,
-          this._startTangent
-            ? this.toNurbsPoint(this._startTangent)
-            : undefined,
-          this._endTangent ? this.toNurbsPoint(this._endTangent) : undefined
-        )
+        this._nurbsCurve = this.createOpenFitCurve()
       }
       this._controlPoints = this.toGePoints(
         this._nurbsCurve.controlPoints().map(p => [p.x, p.y, p.z || 0])
@@ -814,8 +822,10 @@ export class AcGeSpline3d extends AcGeCurve3d {
    * Creates a 3D spline geometry that interpolates fit points.
    *
    * Knots and control points are generated from the fit data. Non-zero start/end
-   * tangents constrain the curve ends; zero-length tangents are ignored. Degree is
-   * clamped so that `fitPoints.length + tangentCount >= degree + 1`.
+   * tangents set the direction of the curve ends; zero-length tangents are ignored.
+   * An open cubic with `'Chord'` knots is built by {@link AcGeNurbsCurve.byFitPoints}
+   * and needs two points. Otherwise the degree is clamped so that
+   * `fitPoints.length + tangentCount >= degree + 1`.
    *
    * @param fitPoints - Points the spline should pass through
    * @param knotParam - Knot parameterization (`'Uniform'`, `'Chord'`, or `'SqrtChord'`)
@@ -840,14 +850,20 @@ export class AcGeSpline3d extends AcGeCurve3d {
 
     const hasStartTangent = acgeIsNonZeroDirection(startTangent)
     const hasEndTangent = acgeIsNonZeroDirection(endTangent)
-    const tangentCount = (hasStartTangent ? 1 : 0) + (hasEndTangent ? 1 : 0)
+    const endConditionCount = acgeIsChordFitCubic(
+      declaredDegree || 3,
+      closed,
+      knotParam
+    )
+      ? 2
+      : (hasStartTangent ? 1 : 0) + (hasEndTangent ? 1 : 0)
     const degree = acgeResolveFitPointSplineDegree(
       declaredDegree,
       fitPoints.length,
-      tangentCount
+      endConditionCount
     )
 
-    if (fitPoints.length + tangentCount < degree + 1) {
+    if (fitPoints.length + endConditionCount < degree + 1) {
       return null
     }
 

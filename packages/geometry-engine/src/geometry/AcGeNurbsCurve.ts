@@ -16,6 +16,7 @@ function distSq3d(a: AcGePoint3dLike, b: number[]): number {
 import { AcGePoint2d } from '../math/AcGePoint2d.js'
 import {
   acgeCalculateCurveLength,
+  acgeComputeParameterValues,
   acgeEvaluateNurbsDerivatives,
   acgeInterpolateNurbsCurve,
   acgeSignedPlanarCurvature
@@ -272,6 +273,59 @@ export class AcGeNurbsCurve {
       degree,
       result.knots,
       controlPoints,
+      result.weights
+    )
+  }
+
+  /**
+   * Create the cubic of an open SPLINE defined by fit points
+   *
+   * The fit points are at their chord length, and each of them has a knot. An
+   * end with a tangent takes only its direction and has unit speed; an end
+   * without one has a zero second derivative.
+   */
+  static byFitPoints(
+    points: number[][],
+    startTangent?: number[],
+    endTangent?: number[]
+  ): AcGeNurbsCurve {
+    // A point that repeats the previous one has the same parameter and would
+    // make the interpolation singular.
+    const params = acgeComputeParameterValues(points, 'Chord')
+    const last = points.length - 1
+    let previous = 0
+    const distinct = points.filter((_, i) => {
+      if (i === 0 || i === last) return true
+      if (params[i] - previous < 1e-9 || 1 - params[i] < 1e-9) return false
+      previous = params[i]
+      return true
+    })
+
+    // The parameters run from 0 to 1, so unit speed along the chord length is
+    // a derivative as long as the whole chord.
+    let chord = 0
+    for (let i = 1; i < distinct.length; i++) {
+      chord += Math.hypot(...distinct[i].map((v, k) => v - distinct[i - 1][k]))
+    }
+    const toDerivative = (tangent?: number[]) => {
+      const length = Math.hypot(...(tangent ?? []))
+      return length > 1e-10
+        ? tangent!.map(value => (value / length) * chord)
+        : undefined
+    }
+
+    const result = acgeInterpolateNurbsCurve(
+      distinct,
+      3,
+      'Chord',
+      toDerivative(startTangent),
+      toDerivative(endTangent),
+      true
+    )
+    return new AcGeNurbsCurve(
+      3,
+      result.knots,
+      result.controlPoints.map(p => ({ x: p[0], y: p[1], z: p[2] })),
       result.weights
     )
   }

@@ -24,6 +24,19 @@ export function acgeResolveControlPointSplineDegree(
   return Math.max(1, degree)
 }
 
+/**
+ * Whether a fit-point spline is built by `AcGeNurbsCurve.byFitPoints`. Both of
+ * its ends have an end condition with or without a tangent, so two fit points
+ * are enough.
+ */
+export function acgeIsChordFitCubic(
+  degree: number,
+  closed: boolean,
+  knotParam: string
+): boolean {
+  return degree === 3 && !closed && knotParam === 'Chord'
+}
+
 export function acgeResolveFitPointSplineDegree(
   declaredDegree: number | undefined,
   fitPointCount: number,

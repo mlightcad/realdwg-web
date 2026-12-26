@@ -41,8 +41,7 @@ function resolveSplineKnotParameterization(
   flag: number
 ): AcGeKnotParameterizationType {
   if (flag & 2048) return 'SqrtChord'
-  if (flag & 1024) return 'Chord'
-  return 'Uniform'
+  return 'Chord'
 }
 
 function createAcDbSplineFromGeo(
@@ -161,8 +160,9 @@ export class AcDbSpline extends AcDbCurve {
    * Creates a spline entity that interpolates fit points.
    *
    * Knots and control points are computed internally from the fit data. Start and end
-   * tangents are applied only when they are non-zero direction vectors. Degree is
-   * clamped so that `fitPoints.length + tangentCount >= degree + 1`.
+   * tangents are applied only when they are non-zero direction vectors. An open cubic
+   * with `'Chord'` knots needs two points. Otherwise the degree is clamped
+   * so that `fitPoints.length + tangentCount >= degree + 1`.
    *
    * @param fitPoints - Points the spline should pass through, in WCS coordinates
    * @param knotParam - Knot parameterization (`'Uniform'`, `'Chord'`, or `'SqrtChord'`)
@@ -215,9 +215,8 @@ export class AcDbSpline extends AcDbCurve {
    * - bit 0 (`0x01`): closed spline
    * - bit 1 (`0x02`): periodic
    * - bit 2 (`0x04`): rational (weights are passed separately via `weights`)
-   * - bit 10 (`1024`): Chord knot parameterization for fit splines
    * - bit 11 (`2048`): SqrtChord knot parameterization for fit splines
-   * - when neither Chord nor SqrtChord is set: Uniform knot parameterization
+   * - otherwise: Chord knot parameterization
    *
    * @param spline - Parsed SPLINE entity payload from a DWG/DXF reader
    * @param spline.flag - SPLINE flags (group code 70)
