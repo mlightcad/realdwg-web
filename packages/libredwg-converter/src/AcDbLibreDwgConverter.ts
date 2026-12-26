@@ -566,6 +566,8 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
         dbBlock.flags = AcDbBlockTableRecord.sanitizeImportedFlags(
           btr.flags ?? 0
         )
+        dbBlock.pathName = btr.xrefPath ?? ''
+        dbBlock.isUnloaded = btr.isUnloaded ?? false
         dbBlock.blockInsertUnits = btr.insertionUnits
         dbBlock.explodability = btr.explodability
         dbBlock.blockScaling = btr.scalability as AcDbBlockScaling

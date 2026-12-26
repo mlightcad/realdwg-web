@@ -91,6 +91,11 @@ export interface AcDbBlockTableRecordAttrs extends AcDbSymbolTableRecordAttrs {
    */
   pathName: string
   /**
+   * Whether this external reference is unloaded. Read only from DWG files
+   * since R2000.
+   */
+  isUnloaded: boolean
+  /**
    * Block description (DXF BLOCK group code 4, ObjectARX `comments()`).
    */
   comments: string
@@ -195,6 +200,7 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
       layoutId: '',
       flags: AcDbBlockTableRecordFlag.None,
       pathName: '',
+      isUnloaded: false,
       comments: '',
       blockInsertUnits: 0,
       explodability: 1,
@@ -319,6 +325,20 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
   }
   set pathName(value: string) {
     this.setAttr('pathName', value)
+  }
+
+  /**
+   * Gets or sets whether this external reference is unloaded (Unload in
+   * AutoCAD), so its drawing should not be shown.
+   *
+   * Read only from DWG files since R2000, which have a bit for it. False for
+   * ordinary blocks, and also if the state is not read (older DWG files, DXF).
+   */
+  get isUnloaded() {
+    return this.getAttr('isUnloaded') ?? false
+  }
+  set isUnloaded(value: boolean) {
+    this.setAttr('isUnloaded', value)
   }
 
   /**
