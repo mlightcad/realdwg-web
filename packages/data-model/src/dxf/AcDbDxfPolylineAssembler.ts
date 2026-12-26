@@ -41,11 +41,15 @@ interface PolylineHeaderScratch {
   trueColor?: number
   flag: number
   elevation: number
+  /** Extrusion direction (210/220/230). Only 2D polylines use it. */
+  normal: AcGePoint3dLike
   startWidth: number
   endWidth: number
   meshM: number
   meshN: number
   smoothType: number
+  /** Common entity groups that {@link AcDbEntity} reads itself. */
+  commonPairs: AcDbDxfPair[]
 }
 
 /**
@@ -61,9 +65,7 @@ export function acdbDxfInPolyline(filer: AcDbDxfFiler): AcDbEntity | null {
   const xdataPairs = drainPolylineXDataPairs(filer)
   const vertices = readPolylineVertices(filer)
   const entity = assemblePolyline(header, vertices)
-  if (entity && xdataPairs.length > 0) {
-    applyPolylineXData(entity, xdataPairs, filer)
-  }
+  replayPolylinePairs(entity, [...header.commonPairs, ...xdataPairs], filer)
   return entity
 }
 
@@ -87,7 +89,12 @@ function drainPolylineXDataPairs(filer: AcDbDxfFiler): AcDbDxfPair[] {
   return pairs
 }
 
-function applyPolylineXData(
+/**
+ * Hands common entity groups and XData of the header to the reader every other
+ * entity uses. Runs even without pairs: `dxfIn` also applies the DXF defaults,
+ * e.g. ByLayer when the color group is omitted.
+ */
+function replayPolylinePairs(
   entity: AcDbEntity,
   pairs: readonly AcDbDxfPair[],
   filer: AcDbDxfFiler
@@ -95,7 +102,7 @@ function applyPolylineXData(
   const replay = AcDbDxfFiler.forReading(new AcDbDxfPairArrayReader(pairs), {
     database: filer.database
   })
-  // dxfIn's common-field loop pushes back the first 1001, then dxfInXData
+  // The common-field loops stop at the first 1001, then dxfInXData
   // materializes AppId blocks onto the entity.
   entity.dxfIn(replay)
 }
@@ -106,11 +113,13 @@ function readPolylineHeader(filer: AcDbDxfFiler): PolylineHeaderScratch {
     lineType: 'ByLayer',
     flag: 0,
     elevation: 0,
+    normal: { x: 0, y: 0, z: 1 },
     startWidth: 0,
     endWidth: 0,
     meshM: 0,
     meshN: 0,
-    smoothType: 0
+    smoothType: 0,
+    commonPairs: []
   }
 
   while (!filer.atEndOfObject && !filer.atEof && !filer.atExtendedData) {
@@ -137,6 +146,13 @@ function readPolylineHeader(filer: AcDbDxfFiler): PolylineHeaderScratch {
       case 420:
         header.trueColor = n
         break
+      case 48: // linetype scale
+      case 60: // visibility
+      case 67: // paper space
+      case 370: // lineweight
+      case 440: // transparency
+        header.commonPairs.push(acdbTypedValueToDxfPair(item))
+        break
       case 70:
         header.flag = n
         break
@@ -161,6 +177,15 @@ function readPolylineHeader(filer: AcDbDxfFiler): PolylineHeaderScratch {
         break
       case 75:
         header.smoothType = n
+        break
+      case 210:
+        header.normal.x = n
+        break
+      case 220:
+        header.normal.y = n
+        break
+      case 230:
+        header.normal.z = n
         break
       case 100:
         // AcDbEntity / AcDb2dPolyline / AcDb3dPolyline / mesh markers
@@ -344,7 +369,7 @@ function assemblePolyline(
         polyType = AcDbPoly2dType.QuadSplinePoly
       }
     }
-    entity = new AcDb2dPolyline(
+    const polyline = new AcDb2dPolyline(
       polyType,
       vertices,
       header.elevation,
@@ -353,6 +378,11 @@ function assemblePolyline(
       header.endWidth,
       bulges
     )
+    const { x, y, z } = header.normal
+    if (x * x + y * y + z * z > 0) {
+      polyline.normal = header.normal
+    }
+    entity = polyline
   }
 
   applyCommon(entity, header)
