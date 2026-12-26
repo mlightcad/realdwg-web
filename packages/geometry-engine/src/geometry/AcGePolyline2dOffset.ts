@@ -196,12 +196,7 @@ function offsetPlanarSegment(
     return { kind: 'line', ...offsetLine }
   }
 
-  const offsetArc = offsetCircArc2d(
-    segment.arc,
-    segment.arc.startPoint,
-    segment.arc.endPoint,
-    offsetDist
-  )
+  const offsetArc = offsetCircArc2d(segment.arc, offsetDist)
   if (!offsetArc) return null
   return { kind: 'arc', arc: offsetArc }
 }
@@ -212,19 +207,14 @@ function offsetPlanarSegment(
  * Radius change follows the same left-hand rule as line offset via {@link getArcRadiusDelta}.
  *
  * @param arc - Source circular arc
- * @param start - Start point of the arc segment (chord start)
- * @param end - End point of the arc segment (chord end)
  * @param offsetDist - Signed offset distance
  * @returns New arc sharing center and angles, or `null` if the offset radius is non-positive
  */
 function offsetCircArc2d(
   arc: AcGeCircArc2d,
-  start: AcGePoint2d,
-  end: AcGePoint2d,
   offsetDist: number
 ): AcGeCircArc2d | null {
-  const radiusDelta = getArcRadiusDelta(arc, start, end, offsetDist)
-  const radius = arc.radius + radiusDelta
+  const radius = arc.radius + getArcRadiusDelta(arc, offsetDist)
   if (AcGeTol.isNonPositive(radius)) return null
   return new AcGeCircArc2d(
     arc.center,
@@ -241,36 +231,16 @@ function offsetCircArc2d(
  * Applies the same left-hand offset rule used for line segments: positive
  * `offsetDist` shifts the arc to the left of its travel direction.
  *
- * Concentric offset direction depends on which side of the chord the center
- * lies: when the center is on the left, shrink the radius; when on the right,
- * expand it. Degenerate zero-length chords fall back to clockwise flag only.
+ * The center of a counterclockwise arc is always on the left of its travel
+ * direction, so a left offset shrinks the radius; the center of a clockwise
+ * arc is on the right, so a left offset expands it.
  *
  * @param arc - Source circular arc
- * @param start - Chord start point
- * @param end - Chord end point
  * @param offsetDist - Signed offset distance
  * @returns Signed delta to add to `arc.radius` (not the new radius itself)
  */
-function getArcRadiusDelta(
-  arc: AcGeCircArc2d,
-  start: AcGePoint2d,
-  end: AcGePoint2d,
-  offsetDist: number
-): number {
-  const dx = end.x - start.x
-  const dy = end.y - start.y
-  const len = Math.hypot(dx, dy)
-  if (AcGeTol.isNonPositive(len)) {
-    return arc.clockwise ? -offsetDist : offsetDist
-  }
-
-  const leftNx = -dy / len
-  const leftNy = dx / len
-  const toCenterX = arc.center.x - (start.x + end.x) / 2
-  const toCenterY = arc.center.y - (start.y + end.y) / 2
-  const centerOnLeft = toCenterX * leftNx + toCenterY * leftNy > 0
-
-  return centerOnLeft ? -offsetDist : offsetDist
+function getArcRadiusDelta(arc: AcGeCircArc2d, offsetDist: number): number {
+  return arc.clockwise ? offsetDist : -offsetDist
 }
 
 /**

@@ -1375,6 +1375,21 @@ export class AcDbPolyline extends AcDbCurve {
       const dy = b.y - a.y
       const len2 = dx * dx + dy * dy
       if (len2 === 0) continue
+      const bulge = this.getBulgeAt(i)
+      if (bulge) {
+        const arc = new AcGeCircArc2d(a, b, bulge)
+        const nearest = arc.nearestPoint(point)
+        const d = (point.x - nearest.x) ** 2 + (point.y - nearest.y) ** 2
+        if (d < bestDist) {
+          bestDist = d
+          const inside =
+            Math.hypot(point.x - arc.center.x, point.y - arc.center.y) <
+            arc.radius
+          // The center is on the left of a counterclockwise arc.
+          bestSide = inside !== arc.clockwise ? 1 : -1
+        }
+        continue
+      }
       const t = Math.max(
         0,
         Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / len2)
