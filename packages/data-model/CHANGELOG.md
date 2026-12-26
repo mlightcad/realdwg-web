@@ -1,5 +1,24 @@
 # @mlightcad/data-model
 
+## 1.17.5
+
+### Patch Changes
+
+- c953a70: Stop turning ordinary DXF blocks into xrefs when BLOCK group code 1 is set. Without the xref bits of group code 70, only an empty, non-anonymous, non-layout block whose group code 1 is a .dwg or .dxf path is treated as an xref.
+- 75cc373: DXF entities without a linetype (group 6), linetype scale (48) or lineweight (370) are now read as ByLayer, 1 and ByLayer instead of taking $CELTYPE, $CELTSCALE and $CELWEIGHT, which are meant for new entities.
+- 03cbee2: Read the persistent reactors and the extension dictionary of old-style DXF POLYLINE entities.
+- 1a2a0c5: Take the extrusion direction of HATCH into account for object snaps and boundary grips, which were returned and moved in the OCS instead of the WCS.
+- 6d97c6d: Keep the extrusion direction, thickness and widths of an LWPOLYLINE saved as an R12 POLYLINE.
+- 69cd901: Read the extrusion direction, linetype scale, visibility, lineweight, transparency, paper-space flag, shadow mode, material and plot style of old-style DXF POLYLINE entities. A POLYLINE without a color group is now ByLayer instead of taking $CECOLOR, like other entities.
+- 9d3cbe6: Take the extrusion direction of LWPOLYLINE and 2D POLYLINE into account for Nearest, Perpendicular and Tangent snaps, the offset side test, and offset curves, which now keep the elevation and normal of the source.
+- 807a00c: Offset semicircle and major arc segments of polylines to the same side as the rest of the path, and take bulge arcs into account when LWPOLYLINE picks the offset side at a point.
+- fix: improves DXF fidelity for old-style POLYLINE, LWPOLYLINE and HATCH entities by reading their normals, common properties, reactors and extension dictionaries, and using them in snaps, grips and offsets. Polyline arc segments now offset to the correct side, ordinary blocks with path names are no longer treated as xrefs, entities without linetype or lineweight default to ByLayer, and unloaded SHAPE placeholders are ignored in blank viewports.
+- Updated dependencies [807a00c]
+- Updated dependencies
+  - @mlightcad/geometry-engine@3.17.5
+  - @mlightcad/common@1.17.5
+  - @mlightcad/graphic-interface@3.17.5
+
 ## 1.17.4
 
 ### Patch Changes

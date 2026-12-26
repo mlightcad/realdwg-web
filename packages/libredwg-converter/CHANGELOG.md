@@ -1,5 +1,21 @@
 # @mlightcad/libredwg-converter
 
+## 3.17.5
+
+### Patch Changes
+
+- fix: improves DXF fidelity for old-style POLYLINE, LWPOLYLINE and HATCH entities by reading their normals, common properties, reactors and extension dictionaries, and using them in snaps, grips and offsets. Polyline arc segments now offset to the correct side, ordinary blocks with path names are no longer treated as xrefs, entities without linetype or lineweight default to ByLayer, and unloaded SHAPE placeholders are ignored in blank viewports.
+- Updated dependencies [c953a70]
+- Updated dependencies [75cc373]
+- Updated dependencies [03cbee2]
+- Updated dependencies [1a2a0c5]
+- Updated dependencies [6d97c6d]
+- Updated dependencies [69cd901]
+- Updated dependencies [9d3cbe6]
+- Updated dependencies [807a00c]
+- Updated dependencies
+  - @mlightcad/data-model@1.17.5
+
 ## 3.17.4
 
 ### Patch Changes

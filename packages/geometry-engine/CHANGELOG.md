@@ -1,5 +1,14 @@
 # @mlightcad/geometry-engine
 
+## 3.17.5
+
+### Patch Changes
+
+- 807a00c: Offset semicircle and major arc segments of polylines to the same side as the rest of the path, and take bulge arcs into account when LWPOLYLINE picks the offset side at a point.
+- fix: improves DXF fidelity for old-style POLYLINE, LWPOLYLINE and HATCH entities by reading their normals, common properties, reactors and extension dictionaries, and using them in snaps, grips and offsets. Polyline arc segments now offset to the correct side, ordinary blocks with path names are no longer treated as xrefs, entities without linetype or lineweight default to ByLayer, and unloaded SHAPE placeholders are ignored in blank viewports.
+- Updated dependencies
+  - @mlightcad/common@1.17.5
+
 ## 3.17.4
 
 ### Patch Changes
