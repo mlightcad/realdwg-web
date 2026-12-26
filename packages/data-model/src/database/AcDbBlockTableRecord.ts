@@ -87,7 +87,7 @@ export interface AcDbBlockTableRecordAttrs extends AcDbSymbolTableRecordAttrs {
   flags: number
   /**
    * Path name of the externally referenced drawing when this block is an xref
-   * (DXF group code 1 on BLOCK). Empty when not an xref or the path is unknown.
+   * (DXF group code 1 on BLOCK). Ordinary blocks may carry a value here too.
    */
   pathName: string
   /**
@@ -311,7 +311,8 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
   /**
    * Gets or sets the path of the externally referenced drawing.
    *
-   * Corresponds to DXF BLOCK group code 1. Empty when this is not an xref.
+   * Corresponds to DXF BLOCK group code 1. Ordinary blocks may carry a value
+   * here too, so use {@link isXref} to tell whether this block is an xref.
    */
   get pathName() {
     return this.getAttr('pathName')
