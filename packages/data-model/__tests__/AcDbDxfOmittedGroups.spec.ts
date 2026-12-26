@@ -198,6 +198,15 @@ describe('DXF entities that omit common groups', () => {
     expect(entitiesOf(db, '*Model_Space').map(common)).toEqual([FILE_DEFAULTS])
   })
 
+  it('applies the defaults without the AcDbEntity marker', async () => {
+    const db = await readDrawing([[0, 'LINE', 100, 'AcDbLine', ...SEGMENT]])
+    const [read] = entitiesOf(db, '*Model_Space')
+
+    expect(read.dxfTypeName).toBe('LINE')
+    expect(common(read)).toEqual(FILE_DEFAULTS)
+    expect(read.color.isByLayer).toBe(true)
+  })
+
   it('still gives the header settings to entities created in code', async () => {
     const db = await readDrawing([line()])
     const created = new AcDbLine({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 })

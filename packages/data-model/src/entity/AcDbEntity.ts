@@ -538,7 +538,9 @@ export abstract class AcDbEntity extends AcDbObject {
     if (!hadEntityMarker) {
       const next = filer.peekItem()
       if (next && Number(next.code) === 100) {
-        // Different subclass — leave for derived class.
+        // Different subclass — leave for derived class. The record has no
+        // common groups at all, so every one of them takes its default.
+        this.applyDxfFileDefaults()
         return this
       }
     }
