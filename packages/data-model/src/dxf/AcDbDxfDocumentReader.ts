@@ -633,6 +633,7 @@ export class AcDbDxfDocumentReader {
   ): Promise<number> {
     const header = this.readBlockBeginFields(filer)
     const btr = this.ensureBlockTableRecord(header)
+    let hasEntities = false
     this._openInsert = undefined
 
     while (!filer.atEof) {
@@ -653,6 +654,7 @@ export class AcDbDxfDocumentReader {
         break
       }
 
+      hasEntities = true
       filer.readItem()
       // SEQEND closes INSERT+ATTRIB / POLYLINE vertex streams — not an entity.
       if (this.consumeSeqend(filer, typeName)) {
@@ -685,6 +687,17 @@ export class AcDbDxfDocumentReader {
         sinceYield = 0
         await this.yieldAndReportProgress(filer)
       }
+    }
+
+    // Some files only carry the xref path without flag bits. Group 1 of an
+    // ordinary block may hold other text (or the file it was inserted from),
+    // so the path alone counts only when the block is empty.
+    if (
+      !hasEntities &&
+      !btr.isXref &&
+      /\.(dwg|dxf)$/i.test(header.pathName.trim())
+    ) {
+      btr.flags |= AcDbBlockTableRecordFlag.Xref
     }
 
     return sinceYield
@@ -815,19 +828,8 @@ export class AcDbDxfDocumentReader {
 
     btr.origin.copy(header.origin)
     if (header.comments) btr.comments = header.comments
-    let flags = AcDbBlockTableRecord.sanitizeImportedFlags(header.flags)
-    if (header.pathName) {
-      btr.pathName = header.pathName
-      if (
-        (flags &
-          (AcDbBlockTableRecordFlag.Xref |
-            AcDbBlockTableRecordFlag.XrefOverlay)) ===
-        0
-      ) {
-        flags = flags | AcDbBlockTableRecordFlag.Xref
-      }
-    }
-    btr.flags = flags
+    if (header.pathName) btr.pathName = header.pathName
+    btr.flags = AcDbBlockTableRecord.sanitizeImportedFlags(header.flags)
     return btr
   }
 

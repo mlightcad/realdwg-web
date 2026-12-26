@@ -950,6 +950,127 @@ describe('AcDbNativeDxfConverter', () => {
     ])
   })
 
+  describe('path name (group 1) of BLOCK', () => {
+    const line = ['0', 'LINE', '8', '0', '10', '0', '20', '0', '11', '5']
+    const block = (
+      name: string,
+      flags: number,
+      pathName: string,
+      entity: string[] = []
+    ) => [
+      ...['0', 'BLOCK', '8', '0', '2', name, '70', `${flags}`],
+      ...['10', '0', '20', '0', '30', '0', '3', name, '1', pathName],
+      ...entity,
+      ...['0', 'ENDBLK', '8', '0']
+    ]
+
+    const readBlocks = async (...blocks: string[][]) => {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = db
+      const dxf = [
+        ...['0', 'SECTION', '2', 'BLOCKS'],
+        ...blocks.flat(),
+        ...['0', 'ENDSEC', '0', 'EOF', '']
+      ].join('\n')
+      const buffer = new TextEncoder().encode(dxf).buffer
+      await new AcDbNativeDxfConverter().read(buffer, db, {
+        minimumChunkSize: 50
+      })
+      return db
+    }
+
+    it.each([
+      ['*U1', AcDbBlockTableRecordFlag.Anonymous, 'CHAIR'],
+      ['DESK', AcDbBlockTableRecordFlag.None, '.\\DESK.dwg']
+    ])(
+      'keeps block %s with entities an ordinary block',
+      async (name, flags, pathName) => {
+        const db = await readBlocks(block(name, flags, pathName, line))
+
+        const btr = db.tables.blockTable.getAt(name)!
+        expect(btr.flags).toBe(flags)
+        expect(btr.isXref).toBe(false)
+        expect(btr.pathName).toBe(pathName)
+        const entities = [...btr.newIterator()]
+        expect(entities).toHaveLength(1)
+        expect(entities[0]).toBeInstanceOf(AcDbLine)
+        expect(db.tables.blockTable.getXrefs()).toEqual([])
+      }
+    )
+
+    it('does not take an empty block for an xref when group 1 is not a drawing path', async () => {
+      const db = await readBlocks(
+        block('*U2', AcDbBlockTableRecordFlag.Anonymous, '*U')
+      )
+
+      const btr = db.tables.blockTable.getAt('*U2')!
+      expect(btr.flags).toBe(AcDbBlockTableRecordFlag.Anonymous)
+      expect(btr.pathName).toBe('*U')
+      expect(db.tables.blockTable.getXrefs()).toEqual([])
+    })
+
+    it.each(['.\\site.dwg', '/refs/SITE.DWG', 'site.dxf'])(
+      'takes an empty block with drawing path %s and no xref bits for an xref',
+      async pathName => {
+        const db = await readBlocks(
+          block('SITE', AcDbBlockTableRecordFlag.None, pathName)
+        )
+
+        const btr = db.tables.blockTable.getAt('SITE')!
+        expect(btr.flags).toBe(AcDbBlockTableRecordFlag.Xref)
+        expect(btr.isUnresolvedXref).toBe(true)
+        expect(btr.pathName).toBe(pathName)
+      }
+    )
+
+    it.each([
+      ['xref', AcDbBlockTableRecordFlag.Xref],
+      ['overlay', AcDbBlockTableRecordFlag.XrefOverlay]
+    ])('keeps the %s bit, with or without entities', async (_kind, flags) => {
+      const db = await readBlocks(
+        block('EMPTY', flags, '.\\site.dwg'),
+        block('FILLED', flags, '.\\site.dwg', line)
+      )
+
+      for (const name of ['EMPTY', 'FILLED']) {
+        const btr = db.tables.blockTable.getAt(name)!
+        expect(btr.flags).toBe(flags)
+        expect(btr.isXref).toBe(true)
+        expect(btr.pathName).toBe('.\\site.dwg')
+      }
+      expect(
+        db.tables.blockTable.getUnresolvedXrefs().map(btr => btr.name)
+      ).toEqual(['EMPTY'])
+    })
+
+    it('keeps the block type through DXF export', async () => {
+      const db = await readBlocks(
+        block('DESK', AcDbBlockTableRecordFlag.None, '.\\DESK.dwg', line),
+        block('SITE', AcDbBlockTableRecordFlag.Xref, '.\\site.dwg'),
+        block('GRID', AcDbBlockTableRecordFlag.XrefOverlay, '.\\grid.dwg')
+      )
+
+      const copy = new AcDbDatabase()
+      copy.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = copy
+      const buffer = new TextEncoder().encode(db.dxfOut() as string).buffer
+      await new AcDbNativeDxfConverter().read(buffer, copy, {
+        minimumChunkSize: 50
+      })
+
+      const read = ['DESK', 'SITE', 'GRID'].map(name => {
+        const btr = copy.tables.blockTable.getAt(name)!
+        return [btr.flags, btr.pathName]
+      })
+      expect(read).toEqual([
+        [AcDbBlockTableRecordFlag.None, '.\\DESK.dwg'],
+        [AcDbBlockTableRecordFlag.Xref, '.\\site.dwg'],
+        [AcDbBlockTableRecordFlag.XrefOverlay, '.\\grid.dwg']
+      ])
+    })
+  })
+
   it('streams OBJECTS layouts, imagedefs, styles, and ATTRIB→INSERT linking', async () => {
     const dxf = [
       '0',
