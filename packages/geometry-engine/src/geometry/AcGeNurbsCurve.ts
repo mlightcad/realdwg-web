@@ -35,6 +35,8 @@ export class AcGeNurbsCurve {
   private _knots: number[]
   private _controlPoints: AcGePoint3dLike[]
   private _weights: number[]
+  /** Cached {@link length}. Never stale: a curve does not change once created. */
+  private _length?: number
 
   /**
    * Creates a NURBS curve from degree, knots, control points, and optional weights.
@@ -219,17 +221,21 @@ export class AcGeNurbsCurve {
   }
 
   /**
-   * Calculate curve length using numerical integration
+   * Calculate curve length using numerical integration. The integration is
+   * expensive, so it runs on the first call only.
    */
   length(): number {
-    // Convert AcGePoint3dLike[] to number[][] for utility functions
-    const controlPointsArray = this._controlPoints.map(p => [p.x, p.y, p.z])
-    return acgeCalculateCurveLength(
-      this._degree,
-      this._knots,
-      controlPointsArray,
-      this._weights
-    )
+    if (this._length === undefined) {
+      // Convert AcGePoint3dLike[] to number[][] for utility functions
+      const controlPointsArray = this._controlPoints.map(p => [p.x, p.y, p.z])
+      this._length = acgeCalculateCurveLength(
+        this._degree,
+        this._knots,
+        controlPointsArray,
+        this._weights
+      )
+    }
+    return this._length
   }
 
   /**
