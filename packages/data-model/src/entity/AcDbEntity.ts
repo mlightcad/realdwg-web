@@ -442,11 +442,15 @@ export abstract class AcDbEntity extends AcDbObject {
   /**
    * Applies DXF file defaults right after reading this entity from a DXF file.
    *
-   * Per DXF spec, an entity whose color group (62/420) is absent defaults to
-   * ByLayer (256) — not CECOLOR. CECOLOR only seeds entities created
+   * Per DXF spec, an omitted color (62/420) or linetype (6) is ByLayer and an
+   * omitted linetype scale (48) is 1. The spec names no default for the
+   * lineweight (370), but files leave it out when it is ByLayer. CECOLOR,
+   * CELTYPE, CELTSCALE and CELWEIGHT only seed entities created
    * programmatically (see {@link resolveEffectiveProperties}, mirroring
-   * `AcDbEntity::setDatabaseDefaults`). Records the default lazily instead of
-   * allocating an `AcCmColor` per entity.
+   * `AcDbEntity::setDatabaseDefaults`).
+   *
+   * Records the color default lazily instead of allocating an `AcCmColor` per
+   * entity.
    *
    * @internal
    */
@@ -454,6 +458,9 @@ export abstract class AcDbEntity extends AcDbObject {
     if (this._color == null) {
       this._colorIsByLayerDefault = true
     }
+    this._lineType ??= ByLayer
+    this._linetypeScale ??= 1
+    this._lineWeight ??= AcGiLineWeight.ByLayer
   }
 
   /**
@@ -625,9 +632,10 @@ export abstract class AcDbEntity extends AcDbObject {
       this.color = color
     }
 
-    // Omitted group 62 is ByLayer per the DXF spec. Record the default lazily
-    // instead of allocating `new AcCmColor().setByLayer()` per entity (~89%
-    // of typical drawings); see {@link applyDxfFileDefaults}.
+    // Omitted groups take the DXF file defaults, not the settings for new
+    // entities. The ByLayer color is recorded lazily instead of allocating
+    // `new AcCmColor().setByLayer()` per entity (~89% of typical drawings);
+    // see {@link applyDxfFileDefaults}.
     this.applyDxfFileDefaults()
 
     return this
