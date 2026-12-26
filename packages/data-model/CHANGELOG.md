@@ -1,5 +1,18 @@
 # @mlightcad/data-model
 
+## 1.17.4
+
+### Patch Changes
+
+- 7d20b24: Keep the zeros of whole numbers when lengths and angles are formatted with precision 0, so 100.3 is shown as 100 instead of 1, and stop showing -0 for negative values that round to zero.
+- 029e9c0: Read rotated dimensions in AutoCAD's DXF layout, so their points and dimension style overrides (such as DIMLFAC) are no longer lost, and write them in the same layout.
+- feat: adds Tianzheng TCH\_\* semantic entities for walls, openings, spaces, stairs, roofs, slabs, annotation, text, and MEP, rendering native primitives and falling back to proxy graphics when needed. Proxy graphic decoding now handles meshes, clips, matrix stacks, full LWPOLYLINE, and extended text, with extents computed from primitives when missing. Also preserves INSERT elevation in block transforms, keeps trailing zeros of whole numbers when formatting lengths, and reads rotated-dimension XData from DXF
+- c5bbabc: Preserve block-reference and MLeader block-content insertion elevations in render transforms and extents.
+- Updated dependencies
+  - @mlightcad/common@1.17.4
+  - @mlightcad/geometry-engine@3.17.4
+  - @mlightcad/graphic-interface@3.17.4
+
 ## 1.17.3
 
 ### Patch Changes

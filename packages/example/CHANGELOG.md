@@ -1,5 +1,17 @@
 # @mlightcad/realdwg-web-example
 
+## 0.17.4
+
+### Patch Changes
+
+- feat: adds Tianzheng TCH\_\* semantic entities for walls, openings, spaces, stairs, roofs, slabs, annotation, text, and MEP, rendering native primitives and falling back to proxy graphics when needed. Proxy graphic decoding now handles meshes, clips, matrix stacks, full LWPOLYLINE, and extended text, with extents computed from primitives when missing. Also preserves INSERT elevation in block transforms, keeps trailing zeros of whole numbers when formatting lengths, and reads rotated-dimension XData from DXF
+- Updated dependencies [7d20b24]
+- Updated dependencies [029e9c0]
+- Updated dependencies
+- Updated dependencies [c5bbabc]
+  - @mlightcad/data-model@1.17.4
+  - @mlightcad/libredwg-converter@3.17.4
+
 ## 0.17.3
 
 ### Patch Changes

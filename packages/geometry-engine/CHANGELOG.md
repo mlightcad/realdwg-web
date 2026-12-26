@@ -1,5 +1,13 @@
 # @mlightcad/geometry-engine
 
+## 3.17.4
+
+### Patch Changes
+
+- feat: adds Tianzheng TCH\_\* semantic entities for walls, openings, spaces, stairs, roofs, slabs, annotation, text, and MEP, rendering native primitives and falling back to proxy graphics when needed. Proxy graphic decoding now handles meshes, clips, matrix stacks, full LWPOLYLINE, and extended text, with extents computed from primitives when missing. Also preserves INSERT elevation in block transforms, keeps trailing zeros of whole numbers when formatting lengths, and reads rotated-dimension XData from DXF
+- Updated dependencies
+  - @mlightcad/common@1.17.4
+
 ## 3.17.3
 
 ### Patch Changes
