@@ -961,6 +961,17 @@ describe('AcDbPolyline', () => {
     }
   )
 
+  it.each([1e-14, -1e-14])(
+    'picks the offset side of a nearly straight segment (bulge %p) like a line',
+    bulge => {
+      const poly = new AcDbPolyline()
+      poly.addVertexAt(0, new AcGePoint2d(0, 0), bulge)
+      poly.addVertexAt(1, new AcGePoint2d(10, 0))
+      expect(poly.getOffsetSideAtPoint({ x: 5, y: 0.01, z: 0 })).toBe(1)
+      expect(poly.getOffsetSideAtPoint({ x: 5, y: -0.01, z: 0 })).toBe(-1)
+    }
+  )
+
   it('computes area for closed polyline and returns 0 when open', () => {
     const polyline = new AcDbPolyline()
     polyline.closed = true

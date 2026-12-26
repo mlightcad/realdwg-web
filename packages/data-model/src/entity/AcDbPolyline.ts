@@ -11,6 +11,7 @@ import {
   AcGePolyline2d,
   AcGePolyline2dVertex,
   type AcGeTessellateOptions,
+  AcGeTol,
   acgeTransformOcsPointToWcs,
   acgeTransformWcsPointToOcs,
   AcGeVector3d,
@@ -1376,7 +1377,8 @@ export class AcDbPolyline extends AcDbCurve {
       const len2 = dx * dx + dy * dy
       if (len2 === 0) continue
       const bulge = this.getBulgeAt(i)
-      if (bulge) {
+      // Same threshold as the offset, which treats smaller bulges as lines.
+      if (AcGeTol.isPositive(Math.abs(bulge))) {
         const arc = new AcGeCircArc2d(a, b, bulge)
         const nearest = arc.nearestPoint(point)
         const d = (point.x - nearest.x) ** 2 + (point.y - nearest.y) ** 2
