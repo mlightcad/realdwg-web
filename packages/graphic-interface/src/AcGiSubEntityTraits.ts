@@ -84,6 +84,16 @@ export interface AcGiSubEntityTraits {
   isBackgroundFill?: boolean
 
   /**
+   * When true, the fill is the background mask drawn behind the entity's own
+   * text (MTEXT background mask), whatever its colour.
+   *
+   * AutoCAD highlights only the text of a selected masked MTEXT and leaves the
+   * mask in its fill colour, so renderers should not paint the mask in the
+   * selection colour.
+   */
+  isTextMask?: boolean
+
+  /**
    * Whether the entity's *own* colour was ByLayer before {@link color} was
    * resolved against the layer table.
    *

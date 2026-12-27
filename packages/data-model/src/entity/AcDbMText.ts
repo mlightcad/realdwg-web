@@ -66,10 +66,7 @@ import {
   acdbMTextBackgroundMaskPadding,
   acdbResolveMTextLayoutMetrics
 } from './AcDbTextExtentsHelpers.js'
-import {
-  acdbIsMirroring,
-  acdbTransformNormal
-} from './AcDbTransformHelpers.js'
+import { acdbIsMirroring, acdbTransformNormal } from './AcDbTransformHelpers.js'
 
 /**
  * Represents a multiline text (mtext) entity in AutoCAD.
@@ -1360,6 +1357,7 @@ export class AcDbMText extends AcDbEntity {
     const previousIsColorByLayer = traits.isColorByLayer
     const previousFillType = traits.fillType
     const previousIsBackgroundFill = traits.isBackgroundFill
+    const previousIsTextMask = traits.isTextMask
     const previousDrawOrder = traits.drawOrder
 
     traits.fillType = {
@@ -1367,6 +1365,7 @@ export class AcDbMText extends AcDbEntity {
       patternAngle: 0,
       definitionLines: []
     }
+    traits.isTextMask = true
     // Same tier as wipeouts / linework (`0`), not hatch (`-1`). Hatch-tier
     // fills stay under all linework; the mask must occlude earlier entities
     // (AutoCAD draw order) and only sit behind this MTEXT's own glyphs.
@@ -1392,6 +1391,7 @@ export class AcDbMText extends AcDbEntity {
     traits.isColorByLayer = previousIsColorByLayer
     traits.fillType = previousFillType
     traits.isBackgroundFill = previousIsBackgroundFill
+    traits.isTextMask = previousIsTextMask
     traits.drawOrder = previousDrawOrder
     return entity
   }
