@@ -7,14 +7,25 @@ import {
 } from '@mlightcad/graphic-interface'
 
 import { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
+import { AcDbLayerTableRecord } from '../database/AcDbLayerTableRecord.js'
 import { AcDbEntity } from '../entity/AcDbEntity.js'
 import { ByBlock } from './AcDbConstants.js'
+import {
+  AcDbReferenceLayerScope,
+  acdbReferenceLayerScope,
+  AcDbReferenceProperties,
+  acdbSetReferenceLayerScope,
+  acdbTrackReferenceLayer
+} from './AcDbReferenceLayer.js'
 
 /**
  * Line properties that ByBlock entities inherit from the entity referencing
- * their block. Every {@link AcDbEntity} satisfies this interface.
+ * their block, and the layer that entities on layer 0 of the block belong to.
+ * Every {@link AcDbEntity} satisfies this interface.
  */
-export interface AcDbByBlockLineStyle {
+export interface AcDbByBlockLineStyle extends AcDbReferenceProperties {
+  /** Layer of the entity, or of an outer reference for layer 0 in a block */
+  readonly resolvedLayer?: AcDbLayerTableRecord
   /** Linetype name, with ByLayer already resolved. */
   readonly resolvedLineType: string
   /** Lineweight, with ByLayer already resolved. */
@@ -125,7 +136,9 @@ const emptyProfileStats = (): AcDbRenderingCacheProfileStats => ({
  * Blocks without ByBlock-colored entities share one color-independent template.
  * Blocks that contain ByBlock entities still key by block name and color because
  * different INSERT colors produce different materials. Blocks with a ByBlock
- * linetype or lineweight add those inherited values to the key as well.
+ * linetype or lineweight add those inherited values to the key as well. Blocks
+ * whose content depends on the layer of the reference, through a nested ByLayer
+ * reference on layer 0, also add the properties of that layer.
  *
  * Templates may be compacted (same-material leaves merged) before or on first
  * reuse so each INSERT clones O(material) geometries instead of O(entity)
@@ -288,6 +301,26 @@ export class AcDbRenderingCache {
   ) {
     const lineTypeKey = escapeScopeComponent(lineType.toUpperCase())
     return `${this.createKey(name, color)}_LT:${lineTypeKey}_LW:${lineWeight}`
+  }
+
+  /**
+   * Creates a cache key for a block whose content depends on the layer of the
+   * entity referencing it. References on layers that look the same share a
+   * template.
+   *
+   * @param key - Key of the block without the layer: its name, or the result of
+   *   {@link createKey} or {@link createLineStyleKey} for the reference
+   * @param layer - Layer that layer 0 of the block stands for
+   * @returns `key` followed by the properties of `layer`
+   */
+  createLayerKey(key: string, layer: AcDbLayerTableRecord) {
+    // The suffix tells it from a line style key with the same properties.
+    return `${this.createLineStyleKey(
+      key,
+      layer.color,
+      layer.linetype ?? '',
+      layer.lineWeight
+    )}_LAYER`
   }
 
   /**
@@ -635,7 +668,8 @@ export class AcDbRenderingCache {
    * @param transform - Optional block-reference transformation matrix
    * @param normal - Optional extrusion / normal vector
    * @param owner - Entity referencing the block, which supplies the linetype and
-   *   lineweight of ByBlock entities. When omitted they stay ByBlock.
+   *   lineweight of ByBlock entities and the layer that layer 0 stands for. When
+   *   omitted they stay ByBlock and on layer 0.
    * @returns The rendered entity
    *
    * @example
@@ -668,6 +702,7 @@ export class AcDbRenderingCache {
     const isTop = profile && AcDbRenderingCache._drawDepth === 1
     const stats = AcDbRenderingCache._profileStats
     const results: AcGiEntity[] = []
+    const outerScope = acdbReferenceLayerScope()
     try {
       if (blockTableRecord != null) {
         const blockRgb = blockColor.RGB ?? 0
@@ -680,15 +715,21 @@ export class AcDbRenderingCache {
           : blockName
         // Resolve cache hits without scanning block entities for ByBlock color.
         // Color-independent templates are keyed by name; ByBlock templates use
-        // name+color, plus linetype and lineweight when those are ByBlock too.
+        // name+color, plus linetype and lineweight when those are ByBlock too,
+        // plus the layer when a nested reference takes something from it.
         // Miss path discovers ByBlock while building (one walk).
         let key: string | undefined
+        let sawByBlockColor = false
+        let sawByBlockLineStyle = false
+        let sawReferenceLayer = false
+        const referenceLayer = owner?.resolvedLayer
         if (scopedName && this.has(scopedName)) {
           key = scopedName
         } else if (scopedName) {
           const colorKey = this.createKey(scopedName, blockColor)
           if (this.has(colorKey)) {
             key = colorKey
+            sawByBlockColor = true
           } else {
             const lineStyleKey = this.createLineStyleKey(
               scopedName,
@@ -698,6 +739,12 @@ export class AcDbRenderingCache {
             )
             if (this.has(lineStyleKey)) {
               key = lineStyleKey
+              sawByBlockColor = sawByBlockLineStyle = true
+            } else if (referenceLayer) {
+              key = [scopedName, colorKey, lineStyleKey]
+                .map(base => this.createLayerKey(base, referenceLayer))
+                .find(layerKey => this.has(layerKey))
+              sawReferenceLayer = key !== undefined
             }
           }
         }
@@ -717,8 +764,6 @@ export class AcDbRenderingCache {
           }
         } else {
           const tBuild0 = profile ? performance.now() : 0
-          let sawByBlockColor = false
-          let sawByBlockLineStyle = false
           // AutoCAD does not display POINT entities stored in anonymous
           // dimension blocks (*D*). Those are definition-point placeholders
           // for grips / DXF; isolating Defpoints shows a blank canvas. Drawing
@@ -730,6 +775,11 @@ export class AcDbRenderingCache {
             typeof blockTableRecord.newDrawOrderIterator === 'function'
               ? blockTableRecord.newDrawOrderIterator()
               : blockTableRecord.newIterator()
+          const scope: AcDbReferenceLayerScope = {
+            layer: referenceLayer,
+            isUsed: false
+          }
+          acdbSetReferenceLayerScope(scope)
           for (const entity of entities) {
             if (!entity.visibility) {
               continue
@@ -772,6 +822,8 @@ export class AcDbRenderingCache {
               }
             }
           }
+          acdbSetReferenceLayerScope(outerScope)
+          sawReferenceLayer = scope.isUsed
           block = renderer.group(results)
           let buildMs = 0
           if (profile) {
@@ -787,8 +839,13 @@ export class AcDbRenderingCache {
           // - Mid-size: defer until first cache hit so one-shot blocks skip it.
           // Anonymous *U / cache:false draws are one-shot — never compact.
           let compactMs = 0
+          // Without the layer of the reference there is no key that would keep
+          // the template from references on other layers.
           const willCache =
-            !!cache && !!blockName && !blockName.startsWith('*U')
+            !!cache &&
+            !!blockName &&
+            !blockName.startsWith('*U') &&
+            (!sawReferenceLayer || !!referenceLayer)
           if (block && willCache) {
             const tCompact0 = profile ? performance.now() : 0
             const compacted = this.maybeCompactTemplate(block, false)
@@ -808,6 +865,9 @@ export class AcDbRenderingCache {
                 blockLineWeight
               )
             : this.createCacheKey(scopedName, blockColor, sawByBlockColor)
+          if (sawReferenceLayer && referenceLayer) {
+            key = this.createLayerKey(key, referenceLayer)
+          }
           const setCloneBefore = profile ? stats.setCloneMs : 0
           // Never cache an empty miss. Streaming imports can draw an INSERT
           // before its block body is appended; caching that empty group would
@@ -842,6 +902,14 @@ export class AcDbRenderingCache {
               setCloneMs: stats.setCloneMs - setCloneBefore
             })
           }
+        }
+
+        if (owner) {
+          acdbTrackReferenceLayer(owner, {
+            color: sawByBlockColor,
+            lineStyle: sawByBlockLineStyle,
+            layer: sawReferenceLayer
+          })
         }
 
         const tApply0 = profile ? performance.now() : 0
@@ -880,6 +948,7 @@ export class AcDbRenderingCache {
         return renderer.group(results)
       }
     } finally {
+      acdbSetReferenceLayerScope(outerScope)
       if (profile) {
         AcDbRenderingCache._drawDepth--
       }

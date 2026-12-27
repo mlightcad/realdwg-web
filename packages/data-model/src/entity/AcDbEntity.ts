@@ -25,9 +25,11 @@ import type {
 } from '../base/AcDbIdMapping.js'
 import { AcDbObject } from '../base/AcDbObject.js'
 import type { AcDbTypedValue } from '../base/AcDbTypedValue.js'
+import type { AcDbLayerTableRecord } from '../database/AcDbLayerTableRecord.js'
 import { ByBlock, ByLayer, DEFAULT_LINE_TYPE } from '../misc/AcDbConstants.js'
 import { AcDbIntersect } from '../misc/AcDbIntersect.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
+import { acdbReferenceLayerScope } from '../misc/AcDbReferenceLayer.js'
 import {
   AcDbEntityProperties,
   AcDbEntityPropertyGroup
@@ -270,27 +272,53 @@ export abstract class AcDbEntity extends AcDbObject {
   }
 
   /**
+   * Layer whose properties ByBlock entities inherit when this entity draws a
+   * block and is ByLayer itself.
+   *
+   * This is the layer of the entity. While an entity on layer 0 is drawn as
+   * part of a block, it is the layer of the entity referencing that block.
+   */
+  get resolvedLayer(): AcDbLayerTableRecord | undefined {
+    const referenceLayer =
+      this.layer === '0' ? acdbReferenceLayerScope()?.layer : undefined
+    return referenceLayer ?? this.database.tables.layerTable.getAt(this.layer)
+  }
+
+  /**
+   * Color that ByBlock entities inherit when this entity draws a block.
+   *
+   * Differs from {@link resolvedColor} only for a ByLayer entity on layer 0 of
+   * a block, see {@link resolvedLayer}. The entity's own graphics keep the
+   * color of layer 0 there: they stay bound to their layer, so renderers
+   * recolor them for each reference.
+   */
+  get resolvedBlockColor(): AcCmColor {
+    const layerColor = this.color.isByLayer
+      ? this.resolvedLayer?.color
+      : undefined
+    return layerColor?.RGB != null ? layerColor : this.resolvedColor
+  }
+
+  /**
    * Linetype name that ByBlock entities inherit when this entity draws a block.
    *
-   * ByLayer resolves to the linetype of this entity's layer. ByBlock is
+   * ByLayer resolves to the linetype of {@link resolvedLayer}. ByBlock is
    * returned unchanged, because this entity then has no owner to inherit from.
    */
   get resolvedLineType(): string {
     if (this.lineType !== ByLayer) return this.lineType
-    const layer = this.database.tables.layerTable.getAt(this.layer)
-    return layer?.linetype || DEFAULT_LINE_TYPE
+    return this.resolvedLayer?.linetype || DEFAULT_LINE_TYPE
   }
 
   /**
    * Lineweight that ByBlock entities inherit when this entity draws a block.
    *
-   * ByLayer resolves to the lineweight of this entity's layer. ByBlock is
+   * ByLayer resolves to the lineweight of {@link resolvedLayer}. ByBlock is
    * returned unchanged, because this entity then has no owner to inherit from.
    */
   get resolvedLineWeight(): AcGiLineWeight {
     if (this.lineWeight !== AcGiLineWeight.ByLayer) return this.lineWeight
-    const layer = this.database.tables.layerTable.getAt(this.layer)
-    return layer?.lineWeight ?? AcGiLineWeight.ByLineWeightDefault
+    return this.resolvedLayer?.lineWeight ?? AcGiLineWeight.ByLineWeightDefault
   }
 
   /**

@@ -31,6 +31,7 @@ import {
 } from '../misc/AcDbAnnotationScale.js'
 import { AcDbObjectIterator } from '../misc/AcDbObjectIterator.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
+import { acdbTrackReferenceLayer } from '../misc/AcDbReferenceLayer.js'
 import { AcDbRenderingCache } from '../misc/AcDbRenderingCache.js'
 import {
   ACDB_SPATIAL_CLIP_USERDATA,
@@ -992,6 +993,7 @@ export class AcDbBlockReference extends AcDbEntity {
         if (!attrib.isInvisible) {
           const result = attrib.worldDraw(renderer)
           if (result) attribs.push(result)
+          acdbTrackReferenceLayer(this, { color: attrib.color.isByBlock })
         }
       })
       const matrices = this.getInstanceBlockTransforms()
@@ -1001,7 +1003,7 @@ export class AcDbBlockReference extends AcDbEntity {
             AcDbRenderingCache.instance.draw(
               renderer,
               blockTableRecord,
-              this.resolvedColor,
+              this.resolvedBlockColor,
               attribs,
               true,
               matrices[0],
@@ -1020,7 +1022,7 @@ export class AcDbBlockReference extends AcDbEntity {
         const drawn = AcDbRenderingCache.instance.draw(
           renderer,
           blockTableRecord,
-          this.resolvedColor,
+          this.resolvedBlockColor,
           index === 0 ? attribs : [],
           true,
           matrix,

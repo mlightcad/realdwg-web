@@ -230,7 +230,7 @@ describe('leader linetype and lineweight', () => {
       .mockReturnValue({} as never)
     try {
       leader.subWorldDraw(createRenderer().renderer as never)
-      expect(drawSpy.mock.calls[0][7]).toEqual({
+      expect(drawSpy.mock.calls[0][7]).toMatchObject({
         resolvedLineType: 'EXT2',
         resolvedLineWeight: expected
       })

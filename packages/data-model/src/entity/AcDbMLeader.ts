@@ -43,6 +43,7 @@ import {
 import { DEFAULT_MLEADER_STYLE } from '../misc/AcDbConstants.js'
 import { acdbDecodeMLeaderStyleRawColor } from '../misc/AcDbMLeaderStyleColorCodec.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
+import { acdbTrackReferenceLayer } from '../misc/AcDbReferenceLayer.js'
 import { AcDbRenderingCache } from '../misc/AcDbRenderingCache.js'
 import { AcDbMLeaderObjectContextData } from '../object/AcDbMLeaderObjectContextData.js'
 import { AcDbMLeaderStyle } from '../object/AcDbMLeaderStyle.js'
@@ -4926,11 +4927,18 @@ export class AcDbMLeader extends AcDbEntity {
    * Resolves the color used when drawing block content (ByBlock → entity).
    */
   private getResolvedBlockContentColor() {
+    return this.getOwnBlockContentColor() ?? this.resolvedBlockColor
+  }
+
+  /**
+   * Color set for the block content, `undefined` when it is ByBlock and the
+   * content takes the color of the multileader.
+   */
+  private getOwnBlockContentColor() {
     const contentColor = this._blockContent?.color ?? this._blockContentColor
     const styleColor = this.getMLeaderStyle()?.blockColor
     const candidate = contentColor ?? styleColor
-    if (candidate && !candidate.isByBlock) return candidate
-    return this.resolvedColor
+    return candidate?.isByBlock ? undefined : candidate
   }
 
   /**
@@ -5006,6 +5014,9 @@ export class AcDbMLeader extends AcDbEntity {
       traits.color = savedColor
       traits.isColorByLayer = savedIsByLayer
     }
+    acdbTrackReferenceLayer(this, {
+      color: attribs.length > 0 && !this.getOwnBlockContentColor()
+    })
     return attribs
   }
 
@@ -5141,7 +5152,7 @@ export class AcDbMLeader extends AcDbEntity {
     return AcDbRenderingCache.instance.draw(
       renderer,
       blockTableRecord,
-      this.resolvedColor,
+      this.resolvedBlockColor,
       [],
       true,
       transform,
