@@ -7,6 +7,7 @@ import {
 
 import { acdbDwgCodePageEnumToName } from './dwgCodePageEnumToName.js'
 import { acdbEnsureDwgThumbnailImage } from './extractDwgThumbnailImage.js'
+import { acdbMapLibreDwgConvertEx } from './mapLibreDwgConvertEx.js'
 import { acdbNormalizeLibreDwgLineWeights } from './normalizeLibreDwgLineWeights.js'
 
 type LibreDwgInstance = NonNullable<Awaited<ReturnType<typeof LibreDwg.create>>>
@@ -81,6 +82,14 @@ export async function parseLibreDwgFile(
   attachDwgCodePage(libredwg, dwgDataPtr, result.database)
   attachDimStyleAnnotationScales(libredwg, dwgDataPtr, result.database)
   acdbNormalizeLibreDwgLineWeights(
+    result.database,
+    resolvedType === Dwg_File_Type.DWG
+  )
+  // convertEx is the LibreDWG parser model. Map spline flags and MTEXT mask
+  // colours to the same values commercial dwg-converter feeds its converter.
+  acdbMapLibreDwgConvertEx(
+    libredwg,
+    dwgDataPtr,
     result.database,
     resolvedType === Dwg_File_Type.DWG
   )

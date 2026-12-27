@@ -896,9 +896,7 @@ describe('libredwg AcDbEntityConverter', () => {
     } as any)
 
     expect(result).toBeInstanceOf(AcDbMText)
-    expect((result as AcDbMText).extentsHeight).toBeCloseTo(
-      0.44444444444444414
-    )
+    expect((result as AcDbMText).extentsHeight).toBeCloseTo(0.44444444444444414)
   })
 
   it('converts MTEXT line spacing factor and style', () => {
@@ -1012,6 +1010,28 @@ describe('libredwg AcDbEntityConverter', () => {
       backgroundFillColor: 0xc2112233 // kByColor + RGB
     } as any) as AcDbMText
     expect(rgbFill.backgroundFillColor).toBe(0x112233)
+
+    const trueColorFill = converter.convert({
+      type: 'MTEXT',
+      text: 'TrueColor',
+      textHeight: 2,
+      rectWidth: 10,
+      insertionPoint: { x: 0, y: 0, z: 0 },
+      backgroundFill: 1,
+      backgroundFillColor: 0xf6bafc
+    } as any) as AcDbMText
+    expect(trueColorFill.backgroundFillColor).toBe(0xf6bafc)
+
+    const foreground = converter.convert({
+      type: 'MTEXT',
+      text: 'Foreground',
+      textHeight: 2,
+      rectWidth: 10,
+      insertionPoint: { x: 0, y: 0, z: 0 },
+      backgroundFill: 1,
+      backgroundFillColor: 7
+    } as any) as AcDbMText
+    expect(foreground.backgroundFillColor).toBe(7)
   })
 
   it('keeps tapered LWPOLYLINE vertex widths (valve triangles)', () => {
