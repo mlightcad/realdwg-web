@@ -712,7 +712,7 @@ export abstract class AcDbDimension extends AcDbEntity {
       const group = AcDbRenderingCache.instance.draw(
         renderer,
         blockTableRecord,
-        this.resolvedColor,
+        this.resolvedBlockColor,
         [],
         false,
         matrix,

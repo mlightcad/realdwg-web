@@ -65,7 +65,7 @@ export class AcDbAttribute extends AcDbText {
     if (this.color.isByBlock) {
       const owner = this.database?.tables.blockTable.getEntityById(this.ownerId)
       if (isBlockReferenceOwner(owner)) {
-        return owner.resolvedColor
+        return owner.resolvedBlockColor
       }
     }
     return this.resolveStandardColor()

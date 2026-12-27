@@ -21,6 +21,11 @@ import type {
 } from '../base/AcDbIdMapping.js'
 import type { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
 import { acdbDxfVersionCaps } from '../dxf/AcDbDxfVersionCaps.js'
+import {
+  acdbReferenceLayerScope,
+  acdbSetReferenceLayerScope,
+  acdbTrackReferenceLayer
+} from '../misc/AcDbReferenceLayer.js'
 import { AcDbBlockReference } from './AcDbBlockReference.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
@@ -701,32 +706,45 @@ export class AcDbTable extends AcDbBlockReference {
     renderer: AcGiRenderer,
     blockTableRecord: AcDbBlockTableRecord
   ) {
+    const tableColor = this.resolvedBlockColor
+    const scope = { layer: this.resolvedLayer, isUsed: false }
+    let sawByBlockColor = false
     const results: AcGiEntity[] = []
     const entities = blockTableRecord.newDrawOrderIterator()
-    for (const entity of entities) {
-      let object: AcGiEntity | undefined
-      if (entity.color.isByBlock) {
-        _tmpColor.copy(entity.color)
-        const tableColor = this.resolvedColor
-        if (tableColor.isForeground) {
-          entity.color.setForeground()
-        } else if (tableColor.RGB != null) {
-          entity.color.setRGBValue(tableColor.RGB)
+    const outerScope = acdbReferenceLayerScope()
+    acdbSetReferenceLayerScope(scope)
+    try {
+      for (const entity of entities) {
+        let object: AcGiEntity | undefined
+        if (entity.color.isByBlock) {
+          _tmpColor.copy(entity.color)
+          sawByBlockColor = true
+          if (tableColor.isForeground) {
+            entity.color.setForeground()
+          } else if (tableColor.RGB != null) {
+            entity.color.setRGBValue(tableColor.RGB)
+          }
+          object = entity.worldDraw(renderer)
+          entity.color.copy(_tmpColor)
+        } else {
+          object = entity.worldDraw(renderer)
         }
-        object = entity.worldDraw(renderer)
-        entity.color.copy(_tmpColor)
-      } else {
-        object = entity.worldDraw(renderer)
-      }
 
-      if (object) {
-        object.objectId = this.objectId
-        object.ownerId = this.ownerId
-        object.layerName = this.layer
-        object.visible = this.visibility && entity.visibility
-        results.push(object)
+        if (object) {
+          object.objectId = this.objectId
+          object.ownerId = this.ownerId
+          object.layerName = this.layer
+          object.visible = this.visibility && entity.visibility
+          results.push(object)
+        }
       }
+    } finally {
+      acdbSetReferenceLayerScope(outerScope)
     }
+    acdbTrackReferenceLayer(this, {
+      color: sawByBlockColor,
+      layer: scope.isUsed
+    })
 
     const group = renderer.group(results)
     group.applyMatrix(this.blockTransform)

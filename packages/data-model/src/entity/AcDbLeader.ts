@@ -1127,8 +1127,7 @@ export class AcDbLeader extends AcDbCurve {
     const { lineWeight } = this.resolveLeaderLineProperties()
     if (lineWeight == null) return this.resolvedLineWeight
     if (lineWeight !== AcGiLineWeight.ByLayer) return lineWeight
-    const layer = this.database.tables.layerTable.getAt(this.layer)
-    return layer?.lineWeight ?? AcGiLineWeight.ByLineWeightDefault
+    return this.resolvedLayer?.lineWeight ?? AcGiLineWeight.ByLineWeightDefault
   }
 
   /**
@@ -1180,15 +1179,24 @@ export class AcDbLeader extends AcDbCurve {
         .multiplyMatrices(mInsert, mRot)
         .multiply(mScale)
         .multiply(mBase)
+      const layer = this.resolvedLayer
+      const color = this.resolveExplodedLeaderLineColor() ?? this.color
+      const layerColor = color.isByLayer ? layer?.color : undefined
       return AcDbRenderingCache.instance.draw(
         renderer,
         blockTableRecord,
-        leaderColor ?? this.resolvedColor,
+        layerColor ?? leaderColor ?? this.resolvedColor,
         [],
         true,
         matrix,
         new AcGeVector3d(this.normal),
         {
+          layer: this.layer,
+          color,
+          lineType: this.lineType,
+          lineWeight:
+            this.resolveLeaderLineProperties().lineWeight ?? this.lineWeight,
+          resolvedLayer: layer,
           resolvedLineType: this.resolvedLineType,
           resolvedLineWeight: this.resolveArrowHeadLineWeight()
         }
