@@ -1,5 +1,15 @@
 # @mlightcad/data-model
 
+## 1.17.7
+
+### Patch Changes
+
+- fix: resolves ByBlock colour, linetype, and lineweight through nested INSERT references that sit on layer 0 of another block, taking properties from the outer reference layer instead of layer 0. LibreDWG conversion now maps spline flags so fit-point splines stay open and DXF group 70 is preserved, and MTEXT background masks keep true-colour fills
+- Updated dependencies
+  - @mlightcad/common@1.17.7
+  - @mlightcad/geometry-engine@3.17.7
+  - @mlightcad/graphic-interface@3.17.7
+
 ## 1.17.6
 
 ### Patch Changes
