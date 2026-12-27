@@ -1,5 +1,9 @@
 import { AcGePoint2d, AcGePoint3d } from '@mlightcad/geometry-engine'
 
+import {
+  acdbMeasuredBlocks,
+  acdbVisitBlock
+} from '../../misc/AcDbVisitedBlocks.js'
 import { AcDbArc } from '../AcDbArc.js'
 import { AcDbEntity } from '../AcDbEntity.js'
 import { AcDbEntityRuntimeProperty } from '../AcDbEntityProperties.js'
@@ -275,14 +279,14 @@ export class AcDbTchOpening extends AcDbTchEntity {
     let maxX = -Infinity
     let minZ = Infinity
     let maxZ = -Infinity
-    for (const ent of btr.newIterator()) {
+    acdbVisitBlock(acdbMeasuredBlocks, btr, ent => {
       const ext = ent.geometricExtents
-      if (ext.isEmpty()) continue
+      if (ext.isEmpty()) return
       if (ext.min.x < minX) minX = ext.min.x
       if (ext.max.x > maxX) maxX = ext.max.x
       if (ext.min.z < minZ) minZ = ext.min.z
       if (ext.max.z > maxZ) maxZ = ext.max.z
-    }
+    })
     if (minZ <= maxZ && maxZ - minZ > 10) return false
     if (minX <= maxX && maxX - minX > 4) return false
     return true

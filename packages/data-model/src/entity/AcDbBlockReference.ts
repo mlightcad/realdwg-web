@@ -38,6 +38,13 @@ import {
   ACDB_SPATIAL_CLIP_USERDATA,
   acdbBuildSpatialClipUserData
 } from '../misc/AcDbSpatialFilterUtil.js'
+import {
+  acdbIntersectedBlocks,
+  acdbMeasuredBlocks,
+  acdbOpenBlock,
+  acdbSnappedBlocks,
+  acdbVisitBlock
+} from '../misc/AcDbVisitedBlocks.js'
 import { AcDbBlkRefObjectContextData } from '../object/AcDbBlkRefObjectContextData.js'
 import { AcDbDynBlockReference } from '../object/AcDbDynBlockReference.js'
 import { AcDbAssocArrayActionBody } from '../object/assoc/AcDbAssocArrayActionBody.js'
@@ -864,10 +871,9 @@ export class AcDbBlockReference extends AcDbEntity {
     const localBox = new AcGeBox3d()
     const blockTableRecord = this.drawableBlockTableRecord
     if (blockTableRecord != null) {
-      const entities = blockTableRecord.newIterator()
-      for (const entity of entities) {
+      acdbVisitBlock(acdbMeasuredBlocks, blockTableRecord, entity => {
         localBox.union(entity.geometricExtents)
-      }
+      })
     }
     // Include extrusion so extents match drawn geometry for normals such as
     // (0,0,-1) from MIRROR (blockTransform alone leaves insertion X unmirrored).
@@ -885,14 +891,14 @@ export class AcDbBlockReference extends AcDbEntity {
 
     const primitives: AcGeIntersectPrimitive[] = []
     for (const matrix of this.getFullInsertionTransforms()) {
-      for (const entity of blockTableRecord.newIterator()) {
+      acdbVisitBlock(acdbIntersectedBlocks, blockTableRecord, entity => {
         primitives.push(
           ...acdbTransformIntersectPrimitives(
             entity.subGetIntersectCurves(),
             matrix
           )
         )
-      }
+      })
     }
     return primitives
   }
@@ -1194,7 +1200,7 @@ export class AcDbBlockReference extends AcDbEntity {
     const localPickPoint = new AcGePoint3d(pickPoint).applyMatrix4(inverseMat)
     const localLastPoint = new AcGePoint3d(lastPoint).applyMatrix4(inverseMat)
 
-    for (const entity of blockTableRecord.newIterator()) {
+    acdbVisitBlock(acdbSnappedBlocks, blockTableRecord, entity => {
       const localSnapPoints: AcGePoint3d[] = []
       if (entity instanceof AcDbBlockReference) {
         entity.subGetOsnapPoints(
@@ -1209,7 +1215,7 @@ export class AcDbBlockReference extends AcDbEntity {
         for (let i = 0; i < localSnapPoints.length; i++) {
           candidates.push(localSnapPoints[i])
         }
-        continue
+        return
       }
 
       entity.subGetOsnapPoints(
@@ -1223,7 +1229,7 @@ export class AcDbBlockReference extends AcDbEntity {
       localSnapPoints.forEach(point =>
         candidates.push(new AcGePoint3d(point).applyMatrix4(thisInsertionMat))
       )
-    }
+    })
   }
 
   /**
@@ -1240,8 +1246,8 @@ export class AcDbBlockReference extends AcDbEntity {
    * uniquifySpatialItemIds in cad-simple-viewer) so the instance under the
    * cursor is selected instead of the first DFS match (#745).
    *
-   * The method tracks visited block references to prevent infinite recursion in
-   * cyclic block graphs.
+   * A block that is reached from its own content is skipped there, as it is
+   * when it is drawn, so that occurrences are counted in the same way.
    *
    * @param osnapMode - Requested osnap mode.
    * @param pickPoint - User pick point in caller space.
@@ -1249,7 +1255,6 @@ export class AcDbBlockReference extends AcDbEntity {
    * @param snapPoints - Output collection to append resolved snap points into.
    * @param gsMark - Object id of the target sub-entity, optionally with `#n`.
    * @param parentInsertionMat - Cumulative transform from ancestor INSERTs.
-   * @param visitedRefs - Internal recursion guard set.
    * @param remainingOccurrence - Internal: how many earlier matches to skip.
    * @returns Remaining occurrence count after the search, or `-1` when found.
    */
@@ -1260,7 +1265,6 @@ export class AcDbBlockReference extends AcDbEntity {
     snapPoints: AcGePoint3dLike[],
     gsMark: AcDbObjectId,
     parentInsertionMat: AcGeMatrix3d,
-    visitedRefs = new Set<AcDbObjectId>(),
     remainingOccurrence?: number
   ): number {
     const parsed = acdbParseGsMark(gsMark)
@@ -1271,16 +1275,18 @@ export class AcDbBlockReference extends AcDbEntity {
         : remainingOccurrence
 
     // Avoid an infinite loop when a matched INSERT is asked for its own id.
-    if (targetId === this.objectId || visitedRefs.has(this.objectId)) {
+    if (targetId === this.objectId) return remaining
+
+    const blockTableRecord = this.drawableBlockTableRecord
+    const depth = acdbSnappedBlocks.length
+    if (
+      blockTableRecord == null ||
+      !acdbOpenBlock(acdbSnappedBlocks, blockTableRecord)
+    ) {
       return remaining
     }
 
-    visitedRefs.add(this.objectId)
-
     try {
-      const blockTableRecord = this.drawableBlockTableRecord
-      if (blockTableRecord == null) return remaining
-
       // MINSERT displays several instances; they are visited in draw order so
       // `#n` occurrence indices keep matching the rendered leaves.
       for (const fullInsertionMat of this.getFullInsertionTransforms()) {
@@ -1336,7 +1342,6 @@ export class AcDbBlockReference extends AcDbEntity {
               snapPoints,
               gsMark,
               thisInsertionMat,
-              visitedRefs,
               remaining
             )
             if (nestedRemaining < 0) return -1
@@ -1347,7 +1352,7 @@ export class AcDbBlockReference extends AcDbEntity {
 
       return remaining
     } finally {
-      visitedRefs.delete(this.objectId)
+      acdbSnappedBlocks.length = depth
     }
   }
 

@@ -30,6 +30,12 @@ import {
   acdbSetReferenceLayerScope,
   acdbTrackReferenceLayer
 } from '../misc/AcDbReferenceLayer.js'
+import {
+  acdbDrawnBlocks,
+  acdbMeasuredBlocks,
+  acdbOpenBlock,
+  acdbVisitBlock
+} from '../misc/AcDbVisitedBlocks.js'
 import { AcDbBlockReference } from './AcDbBlockReference.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
@@ -455,9 +461,9 @@ export class AcDbTable extends AcDbBlockReference {
 
     if (blockTableRecord && blockTableRecord.newIterator().count > 0) {
       const box = new AcGeBox3d()
-      for (const entity of blockTableRecord.newIterator()) {
+      acdbVisitBlock(acdbMeasuredBlocks, blockTableRecord, entity => {
         box.union(entity.geometricExtents)
-      }
+      })
       box.applyMatrix4(this.blockTransform)
       return box
     }
@@ -726,6 +732,10 @@ export class AcDbTable extends AcDbBlockReference {
     const results: AcGiEntity[] = []
     const entities = blockTableRecord.newDrawOrderIterator()
     const outerScope = acdbReferenceLayerScope()
+    const depth = acdbDrawnBlocks.length
+    if (!acdbOpenBlock(acdbDrawnBlocks, blockTableRecord)) {
+      return renderer.group(results)
+    }
     acdbSetReferenceLayerScope(scope)
     try {
       for (const entity of entities) {
@@ -759,6 +769,7 @@ export class AcDbTable extends AcDbBlockReference {
         }
       }
     } finally {
+      acdbDrawnBlocks.length = depth
       acdbSetReferenceLayerScope(outerScope)
     }
     acdbTrackReferenceLayer(this, {
