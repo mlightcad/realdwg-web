@@ -365,16 +365,25 @@ function findKnotSpan(u: number, degree: number, knots: number[]): number {
 
 /**
  * Interpolate a NURBS curve from fit points with optional end tangents
+ *
+ * With `naturalEnds` the curve is a C2 cubic with a knot at the parameter of
+ * every fit point, and an end without a tangent has a zero second derivative.
+ * Two fit points are enough for it.
  */
 export function acgeInterpolateNurbsCurve(
   fitPoints: number[][],
   degree: number,
   parameterization: KnotParameterizationType = 'Uniform',
   startTangent?: number[],
-  endTangent?: number[]
+  endTangent?: number[],
+  naturalEnds = false
 ): { controlPoints: number[][]; knots: number[]; weights: number[] } {
   if (fitPoints.length === 0) {
     return { controlPoints: [], knots: [], weights: [] }
+  }
+
+  if (naturalEnds && degree !== 3) {
+    throw new Error('Natural ends are supported for cubic curves only.')
   }
 
   const safePoints = fitPoints.map(point => [point[0], point[1], point[2] ?? 0])
@@ -382,10 +391,12 @@ export function acgeInterpolateNurbsCurve(
   // Tangents are interpreted as first derivatives in the parameter domain.
   const hasStartTangent = !!startTangent
   const hasEndTangent = !!endTangent
-  const tangentCount = (hasStartTangent ? 1 : 0) + (hasEndTangent ? 1 : 0)
+  const endRowCount = naturalEnds
+    ? 2
+    : (hasStartTangent ? 1 : 0) + (hasEndTangent ? 1 : 0)
 
   const m = safePoints.length - 1
-  const n = m + tangentCount
+  const n = m + endRowCount
 
   if (n < degree) {
     throw new Error('Not enough points to interpolate a curve of this degree.')
@@ -400,13 +411,16 @@ export function acgeInterpolateNurbsCurve(
     extendedParams.push(params[params.length - 1])
   }
 
-  const knots = acgeGenerateAveragedKnots(degree, extendedParams)
+  const knots = naturalEnds
+    ? [0, 0, 0, ...params, 1, 1, 1]
+    : acgeGenerateAveragedKnots(degree, extendedParams)
   const size = n + 1
 
   // The collocation matrix is banded (B-spline support is local). Rows are
   // ordered so every non-zero entry stays within `degree + 1` of the diagonal:
   // start tangent first (columns 0/1), then the interpolation rows in
-  // parameter order, then the end tangent (columns n-1/n).
+  // parameter order, then the end tangent (columns n-1/n). A natural end takes
+  // the place of a missing tangent and uses one more column.
   const rows: SparseRowEntry[][] = []
   const rhsX: number[] = []
   const rhsY: number[] = []
@@ -422,6 +436,20 @@ export function acgeInterpolateNurbsCurve(
     rhsX.push(startTangent?.[0] ?? 0)
     rhsY.push(startTangent?.[1] ?? 0)
     rhsZ.push(startTangent?.[2] ?? 0)
+  } else if (naturalEnds) {
+    // Scaled like the other rows, so that short segments at the end do not make
+    // the system look singular.
+    const d0 = knots[4] - knots[1]
+    const d1 = knots[5] - knots[2]
+    const sum = d0 + d1 || 1
+    rows.push([
+      { col: 0, value: d1 / sum },
+      { col: 1, value: -(d0 + d1) / sum },
+      { col: 2, value: d0 / sum }
+    ])
+    rhsX.push(0)
+    rhsY.push(0)
+    rhsZ.push(0)
   }
 
   rows.push([{ col: 0, value: 1 }])
@@ -462,6 +490,18 @@ export function acgeInterpolateNurbsCurve(
     rhsX.push(endTangent?.[0] ?? 0)
     rhsY.push(endTangent?.[1] ?? 0)
     rhsZ.push(endTangent?.[2] ?? 0)
+  } else if (naturalEnds) {
+    const d0 = knots[n + 3] - knots[n]
+    const d1 = knots[n + 2] - knots[n - 1]
+    const sum = d0 + d1 || 1
+    rows.push([
+      { col: n - 2, value: d0 / sum },
+      { col: n - 1, value: -(d0 + d1) / sum },
+      { col: n, value: d1 / sum }
+    ])
+    rhsX.push(0)
+    rhsY.push(0)
+    rhsZ.push(0)
   }
 
   const [solutionX, solutionY, solutionZ] = solveBandedLinearSystem(rows, [
