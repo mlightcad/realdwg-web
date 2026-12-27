@@ -511,6 +511,7 @@ describe('AcDbMText', () => {
         definitionLines: [{ angle: 0 }]
       },
       isBackgroundFill: false,
+      isTextMask: false,
       drawOrder: 0
     }
     const areaEntity = { id: 'mask' }
@@ -519,11 +520,13 @@ describe('AcDbMText', () => {
     const traitsAtArea: {
       color: unknown
       isBackgroundFill: boolean
+      isTextMask: boolean
       drawOrder: number
       fillType: { solidFill: boolean }
     } = {
       color: null,
       isBackgroundFill: false,
+      isTextMask: false,
       drawOrder: 0,
       fillType: { solidFill: false }
     }
@@ -532,6 +535,7 @@ describe('AcDbMText', () => {
       area: jest.fn(() => {
         traitsAtArea.color = traits.color
         traitsAtArea.isBackgroundFill = traits.isBackgroundFill
+        traitsAtArea.isTextMask = traits.isTextMask
         traitsAtArea.drawOrder = traits.drawOrder
         traitsAtArea.fillType = {
           solidFill: traits.fillType.solidFill
@@ -554,9 +558,11 @@ describe('AcDbMText', () => {
     expect(traitsAtArea.drawOrder).toBe(0)
     expect(traitsAtArea.fillType.solidFill).toBe(true)
     expect(traitsAtArea.isBackgroundFill).toBe(false)
+    expect(traitsAtArea.isTextMask).toBe(true)
     expect(traits.color).toBe(originalColor)
     expect(traits.isColorByLayer).toBe(true)
     expect(traits.isBackgroundFill).toBe(false)
+    expect(traits.isTextMask).toBe(false)
     expect(traits.drawOrder).toBe(0)
     expect(
       (groupEntity as { userData: { skipMeshGlyphInstancing?: boolean } })
@@ -646,14 +652,17 @@ describe('AcDbMText', () => {
       isColorByLayer: true,
       fillType: { solidFill: false, patternAngle: 0, definitionLines: [] },
       isBackgroundFill: false,
+      isTextMask: false,
       drawOrder: 0
     }
     let sawBackgroundFill = false
+    let sawTextMask = false
     let sawColorByLayer: boolean | undefined
     const renderer = {
       subEntityTraits: traits,
       area: jest.fn(() => {
         sawBackgroundFill = traits.isBackgroundFill === true
+        sawTextMask = traits.isTextMask === true
         sawColorByLayer = traits.isColorByLayer
         return { id: 'mask' }
       }),
@@ -670,8 +679,10 @@ describe('AcDbMText', () => {
       entities: Array<{ userData: { skipMeshGlyphInstancing?: boolean } }>
     }
     expect(sawBackgroundFill).toBe(true)
+    expect(sawTextMask).toBe(true)
     expect(sawColorByLayer).toBe(false)
     expect(traits.isBackgroundFill).toBe(false)
+    expect(traits.isTextMask).toBe(false)
     // Mask + glyphs must share the mesh draw-order Z path so the canvas
     // mask cannot cover its own text after InstancedMesh keeps Z at 0.
     expect(result.userData.skipMeshGlyphInstancing).toBe(true)
