@@ -60,6 +60,16 @@ function assertItemsMatchStored(body: AcDbAssocArrayActionBody) {
   }
 }
 
+test('gives the database the version of the DWG', async () => {
+  const db = await readDwg()
+  const signature = readFileSync(DWG).toString('latin1', 0, 6)
+  assert.equal(db.version.name, signature)
+  assert.match(
+    db.dxfOut() as string,
+    new RegExp(`\\$ACADVER\\n1\\n${signature}\\n`)
+  )
+})
+
 test('converts AutoCAD associative arrays from DWG', async () => {
   const db = await readDwg()
   assert.equal(AcDbAssocNetwork.getInstanceFromDatabase(db)?.objectId, '2D9')
