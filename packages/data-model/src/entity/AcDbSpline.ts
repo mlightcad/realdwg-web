@@ -161,8 +161,9 @@ export class AcDbSpline extends AcDbCurve {
    *
    * Knots and control points are computed internally from the fit data. Start and end
    * tangents are applied only when they are non-zero direction vectors. An open cubic
-   * with `'Chord'` knots needs two points. Otherwise the degree is clamped
-   * so that `fitPoints.length + tangentCount >= degree + 1`.
+   * with `'Chord'` knots needs two points, and an open `'Chord'` spline of a higher
+   * degree is lowered to it when there are too few points. Otherwise the degree is
+   * clamped so that `fitPoints.length + tangentCount >= degree + 1`.
    *
    * @param fitPoints - Points the spline should pass through, in WCS coordinates
    * @param knotParam - Knot parameterization (`'Uniform'`, `'Chord'`, or `'SqrtChord'`)

@@ -824,7 +824,8 @@ export class AcGeSpline3d extends AcGeCurve3d {
    * Knots and control points are generated from the fit data. Non-zero start/end
    * tangents set the direction of the curve ends; zero-length tangents are ignored.
    * An open cubic with `'Chord'` knots is built by {@link AcGeNurbsCurve.byFitPoints}
-   * and needs two points. Otherwise the degree is clamped so that
+   * and needs two points; an open `'Chord'` spline of a higher degree is lowered
+   * to it when there are too few points. Otherwise the degree is clamped so that
    * `fitPoints.length + tangentCount >= degree + 1`.
    *
    * @param fitPoints - Points the spline should pass through
@@ -850,18 +851,22 @@ export class AcGeSpline3d extends AcGeCurve3d {
 
     const hasStartTangent = acgeIsNonZeroDirection(startTangent)
     const hasEndTangent = acgeIsNonZeroDirection(endTangent)
-    const endConditionCount = acgeIsChordFitCubic(
-      declaredDegree || 3,
-      closed,
-      knotParam
-    )
-      ? 2
-      : (hasStartTangent ? 1 : 0) + (hasEndTangent ? 1 : 0)
-    const degree = acgeResolveFitPointSplineDegree(
+    const tangentCount = (hasStartTangent ? 1 : 0) + (hasEndTangent ? 1 : 0)
+    let degree = acgeResolveFitPointSplineDegree(
       declaredDegree,
       fitPoints.length,
-      endConditionCount
+      tangentCount
     )
+    // An open cubic with chord knots needs only two points, so a higher
+    // degree that does not fit is lowered to it and not below.
+    const requestedDegree =
+      declaredDegree && declaredDegree >= 1 ? declaredDegree : 3
+    if (requestedDegree >= 3 && acgeIsChordFitCubic(3, closed, knotParam)) {
+      degree = Math.max(degree, 3)
+    }
+    const endConditionCount = acgeIsChordFitCubic(degree, closed, knotParam)
+      ? 2
+      : tangentCount
 
     if (fitPoints.length + endConditionCount < degree + 1) {
       return null

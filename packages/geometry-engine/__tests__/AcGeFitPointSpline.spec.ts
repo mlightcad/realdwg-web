@@ -197,6 +197,22 @@ describe('open cubic through fit points with chord length knots', () => {
     )
   })
 
+  it.each([4, 5])(
+    'lowers degree %i to the cubic when there are too few points',
+    declaredDegree => {
+      const { points, controlPoints } = dxfSplines[1]
+      const spline = AcGeSpline3d.fromFitPoints(
+        toPoints(points),
+        'Chord',
+        declaredDegree,
+        false
+      )
+
+      expect(spline!.degree).toBe(3)
+      expectPoints(spline!.controlPoints, controlPoints)
+    }
+  )
+
   it('skips repeated fit points', () => {
     const { points, controlPoints } = dxfSplines[0]
     const repeated = points.flatMap(point => [point, point])
