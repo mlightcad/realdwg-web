@@ -300,6 +300,15 @@ export abstract class AcDbEntity extends AcDbObject {
   }
 
   /**
+   * Whether this entity has text with an inline ByBlock color (`\C0`). In a
+   * block, such text takes the color of the entity referencing the block even
+   * if this entity has a color of its own.
+   */
+  get hasInlineByBlockColor(): boolean {
+    return false
+  }
+
+  /**
    * Linetype name that ByBlock entities inherit when this entity draws a block.
    *
    * ByLayer resolves to the linetype of {@link resolvedLayer}. ByBlock is

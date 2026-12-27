@@ -35,6 +35,7 @@ import {
   acdbMatchAnnotationScaleContext,
   acdbSetAnnotative
 } from '../misc/AcDbAnnotationScale.js'
+import { acdbHasInlineByBlockColor } from '../misc/AcDbInlineByBlockColor.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { AcDbMTextObjectContextData } from '../object/AcDbMTextObjectContextData.js'
 import { AcDbEntity } from './AcDbEntity.js'
@@ -222,6 +223,11 @@ export class AcDbMText extends AcDbEntity {
    */
   set contents(value: string) {
     this._contents = value
+  }
+
+  /** @inheritdoc */
+  override get hasInlineByBlockColor() {
+    return acdbHasInlineByBlockColor(this.contents)
   }
 
   /**

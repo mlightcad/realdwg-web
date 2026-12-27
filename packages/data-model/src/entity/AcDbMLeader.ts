@@ -41,6 +41,10 @@ import {
   acdbSetAnnotative
 } from '../misc/AcDbAnnotationScale.js'
 import { DEFAULT_MLEADER_STYLE } from '../misc/AcDbConstants.js'
+import {
+  acdbDrawWithByBlockColor,
+  acdbHasInlineByBlockColor
+} from '../misc/AcDbInlineByBlockColor.js'
 import { acdbDecodeMLeaderStyleRawColor } from '../misc/AcDbMLeaderStyleColorCodec.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { acdbTrackReferenceLayer } from '../misc/AcDbReferenceLayer.js'
@@ -2570,6 +2574,11 @@ export class AcDbMLeader extends AcDbEntity {
     }
   }
 
+  /** @inheritdoc */
+  override get hasInlineByBlockColor() {
+    return acdbHasInlineByBlockColor(this.getRenderableMTextContent()?.text)
+  }
+
   subWorldDraw(
     renderer: AcGiRenderer,
     delay?: boolean
@@ -5008,7 +5017,14 @@ export class AcDbMLeader extends AcDbEntity {
           attachmentPoint: AcGiMTextAttachmentPoint.MiddleCenter
         }
         const style = textStyle?.textStyle ?? this.getTextStyle()
-        attribs.push(renderer.mtext(mtextData, style, delay))
+        attribs.push(
+          acdbDrawWithByBlockColor(
+            renderer,
+            color,
+            acdbHasInlineByBlockColor(text),
+            () => renderer.mtext(mtextData, style, delay)
+          )
+        )
       }
     } finally {
       traits.color = savedColor

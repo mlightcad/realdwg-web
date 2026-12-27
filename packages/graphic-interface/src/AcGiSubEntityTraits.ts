@@ -107,4 +107,14 @@ export interface AcGiSubEntityTraits {
    * must then fall back to inspecting {@link color}.
    */
   isColorByLayer?: boolean
+
+  /**
+   * Color of the entity referencing the block that is being drawn (INSERT,
+   * dimension, table, ...), for text with an inline ByBlock color (`\C0`). An
+   * entity that is ByBlock itself already has this color in {@link color}.
+   *
+   * `undefined` outside blocks, where ByBlock displays as ACI 7, and for text
+   * without such a code. Clone the color to keep it.
+   */
+  byBlockColor?: AcCmColor
 }

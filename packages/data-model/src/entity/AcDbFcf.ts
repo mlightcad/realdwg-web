@@ -31,6 +31,7 @@ import {
   ACDB_DSTYLE_XDATA_APP,
   acdbResolveEffectiveDimStyle
 } from '../misc/AcDbDimStyleOverrides.js'
+import { acdbHasInlineByBlockColor } from '../misc/AcDbInlineByBlockColor.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
@@ -144,6 +145,11 @@ export class AcDbFcf extends AcDbEntity {
    */
   get text(): string {
     return this._text
+  }
+
+  /** @inheritdoc */
+  override get hasInlineByBlockColor() {
+    return acdbHasInlineByBlockColor(this.text)
   }
 
   /**

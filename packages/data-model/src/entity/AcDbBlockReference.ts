@@ -29,6 +29,7 @@ import {
   acdbResolveAnnotationScaleDrawInfo,
   acdbSetAnnotative
 } from '../misc/AcDbAnnotationScale.js'
+import { acdbDrawWithByBlockColor } from '../misc/AcDbInlineByBlockColor.js'
 import { AcDbObjectIterator } from '../misc/AcDbObjectIterator.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { acdbTrackReferenceLayer } from '../misc/AcDbReferenceLayer.js'
@@ -991,9 +992,17 @@ export class AcDbBlockReference extends AcDbEntity {
       const attribs: AcGiEntity[] = []
       this._attribs.forEach(attrib => {
         if (!attrib.isInvisible) {
-          const result = attrib.worldDraw(renderer)
+          const hasInlineColor = attrib.hasInlineByBlockColor
+          const result = acdbDrawWithByBlockColor(
+            renderer,
+            this.resolvedBlockColor,
+            hasInlineColor,
+            () => attrib.worldDraw(renderer)
+          )
           if (result) attribs.push(result)
-          acdbTrackReferenceLayer(this, { color: attrib.color.isByBlock })
+          acdbTrackReferenceLayer(this, {
+            color: attrib.color.isByBlock || hasInlineColor
+          })
         }
       })
       const matrices = this.getInstanceBlockTransforms()
