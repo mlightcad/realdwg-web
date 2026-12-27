@@ -426,7 +426,7 @@ function createBoundsCollectorRenderer(box: AcGeBox3d): AcGiRenderer {
         width,
         mtext.height,
         mtext.attachmentPoint ?? AcGiMTextAttachmentPoint.BaselineLeft,
-        ((mtext.rotation ?? 0) * Math.PI) / 180
+        mtext.rotation ?? 0
       )
       return dummyEntity
     },
@@ -2014,7 +2014,7 @@ export class AcDbProxyGraphic {
       width: Infinity,
       widthFactor,
       position: insert,
-      rotation: (rotation * 180) / Math.PI,
+      rotation,
       drawingDirection: options.isVertical
         ? AcGiMTextFlowDirection.TOP_TO_BOTTOM
         : AcGiMTextFlowDirection.BOTTOM_TO_TOP,
@@ -2025,6 +2025,7 @@ export class AcDbProxyGraphic {
       standardFlag: options.isVertical ? 4 : 0,
       fixedTextHeight: 0,
       widthFactor,
+      // Unlike the rotation above, renderers take the oblique angle in degrees.
       obliqueAngle: (options.obliqueAngle * 180) / Math.PI,
       textGenerationFlag,
       lastHeight: height,
