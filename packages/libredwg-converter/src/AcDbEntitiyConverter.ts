@@ -494,8 +494,21 @@ export class AcDbEntityConverter {
   }
 
   private convertSpline(spline: DwgSplineEntity) {
+    // Same payload shape as commercial dwg-converter convertSpline.
     // One invalid spline must not interrupt block conversion.
-    return AcDbSpline.fromDwgSpline(spline)
+    return AcDbSpline.fromDwgSpline({
+      flag: spline.flag,
+      degree: spline.degree,
+      numberOfControlPoints: spline.numberOfControlPoints,
+      numberOfKnots: spline.numberOfKnots,
+      numberOfFitPoints: spline.numberOfFitPoints,
+      controlPoints: spline.controlPoints,
+      knots: spline.knots,
+      weights: spline.weights,
+      fitPoints: spline.fitPoints,
+      startTangent: spline.startTangent,
+      endTangent: spline.endTangent
+    })
   }
 
   private convertPoint(point: DwgPointEntity) {
@@ -1034,42 +1047,72 @@ export class AcDbEntityConverter {
     if (mtext.extentsHeight != null && mtext.extentsHeight > 0) {
       dbEntity.extentsHeight = mtext.extentsHeight
     }
-    // Background mask (DXF groups 90 / 63 / 45 / 441) — object-level only.
-    const backgroundFlags = mtext.backgroundFill ?? 0
-    if (backgroundFlags !== 0) {
-      dbEntity.backgroundFill = true
-      // 1 = fill colour; 2 = window colour; 3 = canvas / layout background
-      // (AutoCAD "Use drawing background" — bit 0x02 set).
-      dbEntity.useBackgroundColor = (backgroundFlags & 0x02) !== 0
-      // Only apply an explicit fill colour for colour-fill mode. LibreDWG often
-      // still stores a ByLayer CMC placeholder (e.g. 0xC0000000) when flags are
-      // 2/3; treating that as RGB paints the mask black.
-      if (!dbEntity.useBackgroundColor && mtext.backgroundFillColor != null) {
-        const fill = mtext.backgroundFillColor >>> 0
-        const method = (fill >>> 24) & 0xff
-        if (method >= 0xc0 && method <= 0xc8) {
-          // Packed CMC that slipped through an older libredwg-web: keep ACI
-          // in the low byte when present, otherwise ignore the placeholder.
-          const aci = fill & 0xff
-          // AcCmEntityColor: 0xC2 = kByColor (RGB), 0xC3 = kByACI, 0xC5 = kForeground.
-          if (method === 0xc5 || (method === 0xc3 && aci >= 1 && aci <= 255)) {
-            dbEntity.backgroundFillColor = method === 0xc5 ? 7 : aci
-          } else if (method === 0xc2) {
-            const rgb24 = fill & 0xffffff
-            if (rgb24 !== 0) dbEntity.backgroundFillColor = rgb24
-          }
-        } else {
-          dbEntity.backgroundFillColor = fill
-        }
-      }
-      if (mtext.fillBoxScale != null && mtext.fillBoxScale > 0) {
-        dbEntity.backgroundScaleFactor = mtext.fillBoxScale
-      }
-      if (mtext.backgroundFillTransparency != null) {
-        dbEntity.backgroundFillTransparency = mtext.backgroundFillTransparency
+    this.applyMTextBackgroundMask(dbEntity, mtext)
+    return dbEntity
+  }
+
+  /**
+   * Maps MTEXT background-mask fields (DXF groups 90 / 63 / 45 / 441).
+   *
+   * Same rules as commercial `dwg-converter` `applyMTextBackgroundMask`:
+   * flags `0` off, bit `0x02` uses the drawing background, and colour-fill
+   * mode prefers ACI `1..255` so ACI 7 stays foreground.
+   *
+   * `useBackgroundColor` is cast for compatibility until the published
+   * `@mlightcad/data-model` that declares it is bumped in this package.
+   */
+  private applyMTextBackgroundMask(
+    dbEntity: AcDbMText,
+    mtext: Pick<
+      DwgMTextEntity,
+      | 'backgroundFill'
+      | 'fillBoxScale'
+      | 'backgroundFillColor'
+      | 'backgroundFillTransparency'
+    >
+  ) {
+    const flags = mtext.backgroundFill ?? 0
+    if (flags === 0) return
+
+    const entity = dbEntity as AcDbMText & { useBackgroundColor: boolean }
+    entity.backgroundFill = true
+    // Bit 0x02 covers both DXF 90 = 2 (window) and 90 = 3 (canvas).
+    entity.useBackgroundColor = (flags & 0x02) !== 0
+    if (mtext.fillBoxScale != null && mtext.fillBoxScale > 0) {
+      entity.backgroundScaleFactor = mtext.fillBoxScale
+    }
+    if (!entity.useBackgroundColor && mtext.backgroundFillColor != null) {
+      const fill = this.mtextBackgroundFillColor(mtext.backgroundFillColor)
+      if (fill != null) {
+        entity.backgroundFillColor = fill
       }
     }
-    return dbEntity
+    if (mtext.backgroundFillTransparency != null) {
+      entity.backgroundFillTransparency = mtext.backgroundFillTransparency
+    }
+  }
+
+  /**
+   * Resolves a LibreDWG MTEXT mask colour to the ACI / RGB integer stored on
+   * {@link AcDbMText}. Prefer ACI `1..255`; otherwise keep 24-bit RGB.
+   * Packed CMC words from older convertEx output are decoded the same way.
+   */
+  private mtextBackgroundFillColor(value: number): number | undefined {
+    const fill = value >>> 0
+    const method = (fill >>> 24) & 0xff
+    if (method >= 0xc0 && method <= 0xc8) {
+      const aci = fill & 0xff
+      if (method === 0xc5) return 7
+      if (method === 0xc3 && aci >= 1 && aci <= 255) return aci
+      if (method === 0xc2) {
+        const rgb24 = fill & 0xffffff
+        return rgb24 !== 0 ? rgb24 : undefined
+      }
+      return undefined
+    }
+    // Prefer ACI indices so ACI 7 stays foreground (background-aware).
+    if (fill >= 1 && fill <= 255) return fill
+    return fill
   }
 
   private convertLeader(leader: DwgLeaderEntity) {
@@ -1339,8 +1382,7 @@ export class AcDbEntityConverter {
       this.readNumber(rawTextContentRecord ?? {}, [
         'textAttachmentPoint',
         'attachmentPoint'
-      ]) ??
-      this.readNumber(raw, ['textAttachmentPoint', 'attachmentPoint'])
+      ]) ?? this.readNumber(raw, ['textAttachmentPoint', 'attachmentPoint'])
     if (textAttachmentPoint != null && textAttachmentPoint !== 0) {
       dbEntity.textAttachmentPoint =
         textAttachmentPoint as unknown as AcGiMTextAttachmentPoint
@@ -1425,7 +1467,11 @@ export class AcDbEntityConverter {
         // contentBasePosition / textAnchor when LibreDWG omits it.
         const blockPosition =
           mleader.blockContent.position ??
-          this.readPoint(blockRecord, ['position', 'location', 'insertionPoint']) ??
+          this.readPoint(blockRecord, [
+            'position',
+            'location',
+            'insertionPoint'
+          ]) ??
           this.readPoint(raw, [
             'contentBasePosition',
             'textAnchor',
