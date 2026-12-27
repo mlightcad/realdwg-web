@@ -1,5 +1,15 @@
 # @mlightcad/geometry-engine
 
+## 3.17.6
+
+### Patch Changes
+
+- fix: builds open cubic splines through fit points as AutoCAD does, using chord-length knots, unit-speed tangents and natural ends, so splines with only two or three fit points, or repeated ones, render correctly. Spline lengths are now cached for faster path arrays and parameter queries, and MTEXT background masks are flagged with isTextMask so they keep their colour when selected
+- d721963: Build an open cubic SPLINE defined by fit points as AutoCAD does: chord length knots at the fit points, tangents of unit speed and natural ends where a tangent is missing. Two or three fit points are enough, and repeated fit points no longer drop the spline. Adds `AcGeNurbsCurve.byFitPoints`.
+- 65e989a: `AcGeNurbsCurve` now remembers its length instead of integrating it on every call. `AcDbSpline.getPointAtParam`, `getDistAtParam` and the operations that call them in a loop, such as path arrays, are faster on splines.
+- Updated dependencies
+  - @mlightcad/common@1.17.6
+
 ## 3.17.5
 
 ### Patch Changes

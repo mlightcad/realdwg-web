@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.17.6
+
+### Patch Changes
+
+- fix: builds open cubic splines through fit points as AutoCAD does, using chord-length knots, unit-speed tangents and natural ends, so splines with only two or three fit points, or repeated ones, render correctly. Spline lengths are now cached for faster path arrays and parameter queries, and MTEXT background masks are flagged with isTextMask so they keep their colour when selected
+
 ## 1.17.5
 
 ### Patch Changes

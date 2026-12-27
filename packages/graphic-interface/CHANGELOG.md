@@ -1,5 +1,17 @@
 # @mlightcad/graphic-interface
 
+## 3.17.6
+
+### Patch Changes
+
+- 76d1512: Mark the MTEXT background mask with the new `AcGiSubEntityTraits.isTextMask` trait, whether it uses the drawing background colour or a fill colour, so renderers can keep the mask in its colour when the text is selected, as AutoCAD does.
+- fix: builds open cubic splines through fit points as AutoCAD does, using chord-length knots, unit-speed tangents and natural ends, so splines with only two or three fit points, or repeated ones, render correctly. Spline lengths are now cached for faster path arrays and parameter queries, and MTEXT background masks are flagged with isTextMask so they keep their colour when selected
+- Updated dependencies
+- Updated dependencies [d721963]
+- Updated dependencies [65e989a]
+  - @mlightcad/common@1.17.6
+  - @mlightcad/geometry-engine@3.17.6
+
 ## 3.17.5
 
 ### Patch Changes
