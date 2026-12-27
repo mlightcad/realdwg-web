@@ -542,6 +542,40 @@ describe('AcDbDatabase.dxfOut', () => {
     expect(valuesByCode(proxyRecord!, '1')).toEqual([])
   })
 
+  it.each(['AC1009', 'AC1015', 'AC1024', 'AC1032'])(
+    'writes a value for every header variable (%s)',
+    version => {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+
+      // Not trimmed: the value of a variable can be an empty line.
+      const lines = getSection(db.dxfOut(undefined, 6, version), 'HEADER')
+        .replace(/\n$/, '')
+        .split('\n')
+      expect(lines.length % 2).toBe(0)
+
+      const withoutValue: string[] = []
+      for (let i = 0; i < lines.length; i += 2) {
+        const next = lines[i + 2]
+        if (lines[i] === '9' && (next === undefined || next === '9')) {
+          withoutValue.push(lines[i + 1])
+        }
+      }
+      expect(withoutValue).toEqual([])
+    }
+  )
+
+  it('writes an empty $UCSBASE and $UCSNAME as an empty value line', () => {
+    const db = new AcDbDatabase()
+    db.createDefaultData()
+    expect(db.ucsbase).toBe('')
+    expect(db.ucsname).toBe('')
+
+    const header = getSection(db.dxfOut(undefined, 6), 'HEADER')
+    expect(header).toContain('9\n$UCSBASE\n2\n\n9\n')
+    expect(header).toContain('9\n$UCSNAME\n2\n\n9\n')
+  })
+
   it('round-trips $NORTHDIRECTION as group-40 radians', async () => {
     const db = new AcDbDatabase()
     db.createDefaultData()
