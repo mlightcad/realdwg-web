@@ -1,10 +1,12 @@
 import {
+  AcCmColor,
   AcCmColorMethod,
   AcDbAnnotScaleObjectContextData,
   AcDbBlkRefObjectContextData,
   AcDbBlockTableRecord,
   AcDbDatabase,
   AcDbDimensionObjectContextData,
+  AcDbLine,
   AcDbMTextObjectContextData,
   AcDbScale,
   AcDbSysVarManager,
@@ -61,6 +63,74 @@ describe('AcDbLibreDwgConverter', () => {
     )
 
     expect(db.thumbnailImage).toEqual(bytes)
+  })
+
+  it('sets the database version from ACADVER', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    for (const acadver of ['AC1012', 'AC1015', 'AC1027', 'AC1032']) {
+      const db = new AcDbDatabase()
+      converter.processHeaderPublic({ header: { ACADVER: acadver } }, db)
+      expect(db.version.name).toBe(acadver)
+    }
+  })
+
+  it('keeps the default version when ACADVER is missing or unknown', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+    const initial = new AcDbDatabase().version.name
+
+    // LibreDWG names some releases AcDbDwgVersion does not list.
+    for (const acadver of [undefined, '', 'AC1.3', 'AC103-4', 'AC1050', 27]) {
+      const db = new AcDbDatabase()
+      converter.processHeaderPublic(
+        { header: { ACADVER: acadver, LWDISPLAY: 1 } },
+        db
+      )
+      expect(db.version.name).toBe(initial)
+      // The rest of the header is still read.
+      expect(db.lwdisplay).toBe(true)
+    }
+  })
+
+  it('keeps the default version for drawings before R13', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+    const initial = new AcDbDatabase().version.name
+
+    for (const acadver of ['AC2.10', 'AC1006', 'AC1009', 'AC1011']) {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      converter.processHeaderPublic({ header: { ACADVER: acadver } }, db)
+      expect(db.version.name).toBe(initial)
+      expect(db.dxfOut()).toContain('\nOBJECTS\n')
+    }
+  })
+
+  it('resets a reused database for pre-R13 or unknown DWG versions', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    for (const acadver of ['AC1009', 'AC1.3', undefined]) {
+      const db = new AcDbDatabase()
+      converter.processHeaderPublic({ header: { ACADVER: 'AC1032' } }, db)
+      expect(db.version.name).toBe('AC1032')
+
+      converter.processHeaderPublic({ header: { ACADVER: acadver } }, db)
+      expect(db.version.name).toBe('AC1014')
+    }
+  })
+
+  it('exports true colours of a DWG when dxfOut gets no version', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+    const db = new AcDbDatabase()
+    db.createDefaultData()
+    converter.processHeaderPublic({ header: { ACADVER: 'AC1027' } }, db)
+
+    const line = new AcDbLine({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 })
+    line.color = new AcCmColor(AcCmColorMethod.ByColor, 0x123456)
+    db.tables.blockTable.modelSpace.appendEntity(line)
+
+    const dxf = db.dxfOut() as string
+    expect(dxf).toMatch(/\$ACADVER\n1\nAC1027\n/)
+    expect(dxf).toContain(`\n420\n${0x123456}\n`)
   })
 
   it('maps TILEMODE from the DWG header', () => {

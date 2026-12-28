@@ -3500,7 +3500,7 @@ export class AcDbDatabase extends AcDbObject {
       ? this.planDxfObjectsSection(filer)
       : undefined
     filer.writtenObjectIds = objectsPlan?.writtenObjectIds ?? new Set()
-    this.ensureXDataAppIds(objectsPlan)
+    this.ensureXDataAppIds(objectsPlan, filer.capabilities.supportsTransparency)
 
     this.writeDxfHeaderSection(filer)
     this.writeDxfClassesSection(filer, objectsPlan)
@@ -4713,7 +4713,10 @@ export class AcDbDatabase extends AcDbObject {
    * be written. AutoCAD rejects a DXF whose XData names an unregistered
    * application (ezdxf's auditor adds the missing records the same way).
    */
-  private ensureXDataAppIds(plan: AcDbDxfObjectsPlan | undefined) {
+  private ensureXDataAppIds(
+    plan: AcDbDxfObjectsPlan | undefined,
+    supportsTransparency: boolean
+  ) {
     const appIdTable = this.tables.appIdTable
     const register = (object: AcDbObject) => {
       for (const appId of object.xDataAppIds()) {
@@ -4725,6 +4728,14 @@ export class AcDbDatabase extends AcDbObject {
     for (const table of Object.values(this.tables) as AcDbSymbolTable[]) {
       for (const record of table.newIterator() as Iterable<AcDbObject>) {
         register(record)
+      }
+    }
+    if (supportsTransparency && !appIdTable.has('AcCmTransparency')) {
+      for (const layer of this.tables.layerTable.newIterator()) {
+        if (layer.transparency?.isByAlpha || layer.transparency?.isByBlock) {
+          appIdTable.add(new AcDbRegAppTableRecord('AcCmTransparency'))
+          break
+        }
       }
     }
     for (const btr of this.tables.blockTable.newIterator()) {

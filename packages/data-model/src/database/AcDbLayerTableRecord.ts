@@ -11,6 +11,8 @@ import {
   AcDbSymbolTableRecordAttrs
 } from './AcDbSymbolTableRecord.js'
 
+const LAYER_TRANSPARENCY_APP = 'AcCmTransparency'
+
 /**
  * Interface defining the attributes for layer table records.
  *
@@ -436,9 +438,50 @@ export class AcDbLayerTableRecord extends AcDbSymbolTableRecord<AcDbLayerTableRe
     filer.writeString(6, this.linetype || 'Continuous')
     filer.writeInt16(290, this.isPlottable ? 1 : 0)
     filer.writeLineWeight(370, this.lineWeight)
-    filer.writeTransparency(this.transparency)
     if (this.description) {
       filer.writeString(4, this.description)
+    }
+    return this
+  }
+
+  protected override skipDxfXDataApp(
+    _filer: AcDbDxfFiler,
+    appId: string
+  ): boolean {
+    return appId.toLowerCase() === LAYER_TRANSPARENCY_APP.toLowerCase()
+  }
+
+  /** AutoCAD stores layer transparency in `AcCmTransparency` extended data. */
+  protected override dxfOutXData(filer: AcDbDxfFiler): void {
+    super.dxfOutXData(filer)
+    if (!filer.capabilities.supportsTransparency) return
+    const transparency = this.transparency
+    if (!transparency || transparency.isInvalid) return
+    if (transparency.isByAlpha) {
+      filer.writeString(1001, LAYER_TRANSPARENCY_APP)
+      filer.writeInt32(1071, transparency.serialize())
+    } else if (transparency.isByBlock) {
+      filer.writeString(1001, LAYER_TRANSPARENCY_APP)
+      filer.writeInt32(1071, 0x01000000)
+    } else if (
+      this.xDataAppIds().some(
+        appId => appId.toLowerCase() === LAYER_TRANSPARENCY_APP.toLowerCase()
+      )
+    ) {
+      filer.writeString(1001, LAYER_TRANSPARENCY_APP)
+      filer.writeInt32(1071, 0)
+    }
+  }
+
+  override dxfIn(filer: AcDbDxfFiler): this {
+    super.dxfIn(filer)
+    for (const appId of this.xDataAppIds()) {
+      if (appId.toLowerCase() !== LAYER_TRANSPARENCY_APP.toLowerCase()) continue
+      for (const item of this.iterateXData(appId)) {
+        if (Number(item.code) === 1071) {
+          this.transparency = AcCmTransparency.deserialize(Number(item.value))
+        }
+      }
     }
     return this
   }
@@ -495,4 +538,3 @@ export class AcDbLayerTableRecord extends AcDbSymbolTableRecord<AcDbLayerTableRe
     return this
   }
 }
-

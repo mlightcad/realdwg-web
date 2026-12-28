@@ -770,7 +770,12 @@ export class AcDbDxfFiler {
     ) {
       return this
     }
-    return this.writeInt32(code, transparency.serialize())
+    // AutoCAD stores only the method bits for ByLayer and ByBlock.
+    const value =
+      transparency.isByLayer || transparency.isByBlock
+        ? transparency.method << 24
+        : transparency.serialize()
+    return this.writeInt32(code, value)
   }
 
   writeResultBuffer(data?: AcDbResultBuffer | null) {

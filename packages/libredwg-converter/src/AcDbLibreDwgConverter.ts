@@ -17,6 +17,7 @@ import {
   AcDbDimVerticalJustification,
   AcDbDimZeroSuppression,
   AcDbDimZeroSuppressionAngular,
+  AcDbDwgVersion,
   AcDbEntity,
   AcDbGroup,
   acdbHexStringsToBytes,
@@ -728,6 +729,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     }
 
     const header = model.header
+    this.processAcadVersion(header.ACADVER, db)
     if (typeof header.DWGCODEPAGE === 'string' && header.DWGCODEPAGE.trim()) {
       db.dwgCodePage = header.DWGCODEPAGE.trim()
     }
@@ -832,6 +834,33 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
         (header as { CMLEADERSTYLE?: string }).CMLEADERSTYLE
       ) ?? DEFAULT_MLEADER_STYLE
     db.cmleaderstyle = cmleaderStyle
+  }
+
+  /**
+   * Sets the database version from `$ACADVER`, as the DXF header reader does.
+   *
+   * Two kinds of drawings use the default R14 version:
+   * - LibreDWG reports names {@link AcDbDwgVersion} does not list, such as
+   *   `AC1.3` or `AC103-4`. They must not fail the open.
+   * - Before R13 there are no handles, layouts or OBJECTS. The database has
+   *   them anyway, and `dxfOut()` without a version would drop them.
+   *
+   * Always assign a version so a reused database does not keep the version of
+   * the previously opened drawing.
+   */
+  private processAcadVersion(acadver: unknown, db: AcDbDatabase) {
+    let target = 'AC1014'
+    if (typeof acadver === 'string') {
+      try {
+        const version = new AcDbDwgVersion(acadver.trim())
+        if (version.capabilities.supportsObjectsSection) {
+          target = version.name
+        }
+      } catch {
+        // Unknown versions use the default.
+      }
+    }
+    db.version = target
   }
 
   private processCommonTableEntryAttrs(
