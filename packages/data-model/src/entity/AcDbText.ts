@@ -1088,6 +1088,7 @@ export class AcDbText extends AcDbEntity {
       if (ctx instanceof AcDbTextObjectContextData) {
         const useAlignment =
           ctx.horizontalMode !== AcDbTextHorizontalMode.LEFT ||
+          this._verticalModel !== AcDbTextVerticalMode.BASELINE ||
           ctx.alignmentPoint.x !== 0 ||
           ctx.alignmentPoint.y !== 0 ||
           ctx.alignmentPoint.z !== 0
@@ -1221,14 +1222,10 @@ export class AcDbText extends AcDbEntity {
     }
 
     const ap = this._alignmentPoint
-    // "Unset" is decided by the explicit-presence flag, not by coordinate
-    // equality: spec-compliant writers (ezdxf `set_placement`, AutoCAD) emit
-    // group 11 equal to group 10 when the insertion point coincides with the
-    // alignment point. The all-zero check stays as a guard for files that
-    // carry a degenerate zero group 11.
-    const apIsUnset =
-      !this._hasAlignmentPoint || (ap.x === 0 && ap.y === 0 && ap.z === 0)
-    if (apIsUnset) {
+    // "Unset" is decided by the explicit-presence flag, not by coordinates.
+    // AutoCAD allows justified text to be aligned at the origin or at a point
+    // equal to the insertion point.
+    if (!this._hasAlignmentPoint) {
       return {
         anchor: this.pointToWcs(this._position),
         attachmentPoint: AcGiMTextAttachmentPoint.BaselineLeft
@@ -1487,10 +1484,10 @@ export class AcDbText extends AcDbEntity {
   ) {
     this.position = new AcGePoint3d(px, py, pz)
     // The assignment goes through the setter (which marks the alignment
-    // point as provided), so set the flag explicitly afterwards: only a
-    // present and non-zero group 11 counts as provided; the fallback branch
-    // merely mirrors `position` into `alignmentPoint`.
-    if (hasAlignment && !(ax === 0 && ay === 0 && az === 0)) {
+    // point as provided), so set the flag explicitly afterwards. Every
+    // present group 11 counts as provided, including the origin; the fallback
+    // branch merely mirrors `position` into `alignmentPoint`.
+    if (hasAlignment) {
       this.alignmentPoint = new AcGePoint3d(ax, ay, az)
       this._hasAlignmentPoint = true
     } else {

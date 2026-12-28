@@ -134,6 +134,64 @@ describe('AcDbText', () => {
     )
   })
 
+  it.each([0, 7])(
+    'anchors justified text at an explicitly stored origin (z=%s)',
+    z => {
+      const text = new AcDbText()
+      text.dxfInFields(
+        AcDbDxfFiler.fromString(
+          [
+            '100',
+            'AcDbEntity',
+            '100',
+            'AcDbText',
+            '10',
+            '-2',
+            '20',
+            '-1',
+            '30',
+            String(z),
+            '40',
+            '2',
+            '1',
+            'WM',
+            '72',
+            '1',
+            '11',
+            '0',
+            '21',
+            '0',
+            '31',
+            String(z),
+            '100',
+            'AcDbText',
+            '73',
+            '2',
+            ''
+          ].join('\n')
+        )
+      )
+      expect(text.hasAlignmentPoint).toBe(true)
+      expect(text.alignmentPoint).toMatchObject({ x: 0, y: 0, z })
+
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = db
+      text.database = db
+      const renderer = { mtext: jest.fn(() => ({})) } as unknown as {
+        mtext: jest.Mock
+      }
+      text.subWorldDraw(renderer as never, true)
+
+      const [mtextData] = renderer.mtext.mock.calls[0]
+      expect(mtextData.position).toMatchObject({ x: 0, y: 0, z })
+      expect(mtextData.attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.MiddleCenter
+      )
+      expect(text.subGetGripPoints()[0]).toMatchObject({ x: 0, y: 0, z })
+    }
+  )
+
   it('falls back to baseline-left anchor when group 11 is absent', () => {
     const text = new AcDbText()
     text.dxfInFields(
