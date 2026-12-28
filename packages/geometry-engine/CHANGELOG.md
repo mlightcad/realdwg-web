@@ -1,5 +1,13 @@
 # @mlightcad/geometry-engine
 
+## 3.17.9
+
+### Patch Changes
+
+- fix: improves AutoCAD compatibility by preserving image definition pixel sizes and writing them with the correct DXF groups, so ezdxf can open saved drawings containing images. Justified text aligned at the origin now renders as it does in AutoCAD, and the LibreDWG converter upgrades libredwg-web to v0.10.2
+- Updated dependencies
+  - @mlightcad/common@1.17.9
+
 ## 3.17.8
 
 ### Patch Changes

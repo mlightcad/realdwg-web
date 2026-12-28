@@ -1,5 +1,15 @@
 # @mlightcad/libredwg-converter
 
+## 3.17.9
+
+### Patch Changes
+
+- fix: improves AutoCAD compatibility by preserving image definition pixel sizes and writing them with the correct DXF groups, so ezdxf can open saved drawings containing images. Justified text aligned at the origin now renders as it does in AutoCAD, and the LibreDWG converter upgrades libredwg-web to v0.10.2
+- a0bb329: Read and write the pixel size of image definitions as DXF groups 11/21, as AutoCAD does, instead of 11/12. The height of a pixel was lost when a drawing was read, and ezdxf could not open a saved drawing that has an image. Preserve image definition sizes, loaded state, and resolution units when converting DWG files, and write empty image file names as AutoCAD does.
+- Updated dependencies
+- Updated dependencies [a0bb329]
+  - @mlightcad/data-model@1.17.9
+
 ## 3.17.8
 
 ### Patch Changes
