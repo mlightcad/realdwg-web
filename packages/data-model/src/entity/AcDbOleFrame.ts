@@ -2,10 +2,7 @@ import { AcGeBox3d } from '@mlightcad/geometry-engine'
 import { AcGiEntity, AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
-import {
-  acdbBytesToHexString,
-  acdbCombineDxfBinaryChunks
-} from '../misc/proxyGraphic/index.js'
+import { acdbCombineDxfBinaryChunks } from '../misc/proxyGraphic/index.js'
 import {
   AcDbEntityProperties,
   AcDbEntityPropertyGroup
@@ -208,7 +205,7 @@ export class AcDbOleFrame extends AcDbFrame {
       let index = 0
       while (index < this._oleObject.length) {
         const chunk = this._oleObject.subarray(index, index + 127)
-        filer.writeString(310, acdbBytesToHexString(chunk))
+        filer.writeGroup(310, chunk)
         index += 127
       }
     }

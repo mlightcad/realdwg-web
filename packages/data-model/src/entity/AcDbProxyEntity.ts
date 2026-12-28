@@ -7,8 +7,9 @@ import {
 import { AcGiEntity, AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
+import type { AcDbTypedValue } from '../base/AcDbTypedValue.js'
+import { AcDbDwgVersion } from '../database/AcDbDwgVersion.js'
 import {
-  acdbBytesToHexString,
   acdbLoadProxyGraphicFromDxf,
   AcDbProxyGraphic
 } from '../misc/proxyGraphic/index.js'
@@ -114,10 +115,13 @@ export class AcDbProxyEntity extends AcDbEntity {
   /**
    * Raw binary proxy-graphics payload.
    *
-   * Length is stored in DXF group code **160**; the bytes themselves are
-   * serialized as hexadecimal strings in group code **310** chunks.
+   * Length is stored in DXF group code **92** before R2010 and **160** from
+   * R2010; the bytes are stored in group code **310** chunks.
    */
   private _proxyGraphic?: Uint8Array
+
+  /** Original custom-entity data, string stream and object references from DXF. */
+  private _originalProxyData?: AcDbTypedValue[]
 
   /**
    * Optional entity-origin anchor points associated with the proxy entity.
@@ -587,8 +591,9 @@ export class AcDbProxyEntity extends AcDbEntity {
    * Writes DXF subclass fields for this proxy entity.
    *
    * Emits the `AcDbProxyEntity` subclass marker followed by Autodesk group
-   * codes **90**, **91**, **95**, **70**, **160**, and **310**, plus optional
-   * **1** / **3** when original class metadata is available.
+   * codes **90**, **91**, **95** (or **71** and **97**), **70**, **92** or **160**,
+   * and **310**, plus optional **1** / **3** when original class metadata is
+   * available.
    *
    * @param filer - DXF output filer.
    * @returns This entity for chaining.
@@ -607,17 +612,47 @@ export class AcDbProxyEntity extends AcDbEntity {
     if (this._applicationEntityClassId) {
       filer.writeInt32(91, this._applicationEntityClassId)
     }
+    const version = (filer.version ?? AcDbDwgVersion.latest).value
+    const r2010OrLater = version >= 29
     if (this._objectDrawingFormat) {
-      filer.writeInt32(95, this._objectDrawingFormat)
+      if (version >= 33) {
+        // R2018 stores the drawing version and maintenance release separately.
+        const format = this._objectDrawingFormat >>> 0
+        filer.writeInt16(71, format & 0xffff)
+        filer.writeInt32(97, format >>> 16)
+      } else {
+        filer.writeInt32(95, this._objectDrawingFormat)
+      }
     }
     filer.writeInt16(70, this._originalDataFormat)
     if (this._proxyGraphic?.length) {
-      filer.writeInt32(160, this._proxyGraphic.length)
+      filer.writeInt32(r2010OrLater ? 160 : 92, this._proxyGraphic.length)
       let index = 0
       while (index < this._proxyGraphic.length) {
         const chunk = this._proxyGraphic.subarray(index, index + 127)
-        filer.writeString(310, acdbBytesToHexString(chunk))
+        filer.writeGroup(310, chunk)
         index += 127
+      }
+    }
+    for (const item of this._originalProxyData ?? []) {
+      let code = Number(item.code)
+      if (code === 93 || code === 161) {
+        code = r2010OrLater ? 161 : 93
+        filer.writeGroup(code, Number(item.value))
+      } else if (code === 96 || code === 162) {
+        code = r2010OrLater ? 162 : 96
+        filer.writeGroup(code, Number(item.value))
+      } else if (
+        (code === 310 || code === 311) &&
+        item.value instanceof Uint8Array &&
+        item.value.length > 127
+      ) {
+        for (let i = 0; i < item.value.length; i += 127) {
+          filer.writeGroup(code, item.value.subarray(i, i + 127))
+        }
+      } else {
+        // Keep null object references: proxy data refers to them by position.
+        filer.writeRawPairs([item])
       }
     }
     return this
@@ -629,7 +664,11 @@ export class AcDbProxyEntity extends AcDbEntity {
 
     // ASCII readers may leave hex as string; typed binary pairs yield Uint8Array.
     const dataChunks: Array<string | Uint8Array> = []
+    const originalData: AcDbTypedValue[] = []
     let graphicLength: number | undefined
+    let inOriginalData = false
+    let splitVersion: number | undefined
+    let splitMaintenance: number | undefined
 
     while (!filer.atEndOfObject && !filer.atEof && !filer.atExtendedData) {
       const item = filer.readItem()
@@ -646,30 +685,62 @@ export class AcDbProxyEntity extends AcDbEntity {
         case 70:
           this.originalDataFormat = n
           break
+        case 71:
+          splitVersion = n
+          break
         case 90:
           this.proxyEntityClassId = n
           break
         case 91:
           this.applicationEntityClassId = n
           break
+        case 92:
+        case 160:
+          graphicLength = n
+          inOriginalData = false
+          break
         case 95:
           this.objectDrawingFormat = n
           break
-        case 160:
-          graphicLength = n
+        case 97:
+          splitMaintenance = n
           break
         case 310:
-          if (item.value instanceof Uint8Array) {
+          if (inOriginalData) {
+            originalData.push({ code: item.code, value: item.value })
+          } else if (item.value instanceof Uint8Array) {
             dataChunks.push(item.value)
           } else {
             dataChunks.push(String(item.value))
           }
           break
+        case 93:
+        case 94:
+        case 96:
+        case 161:
+        case 162:
+        case 311:
+        case 330:
+        case 340:
+        case 350:
+        case 360:
+          // AutoCAD reuses 310 for the original entity data after the graphics.
+          inOriginalData = true
+          originalData.push({ code: item.code, value: item.value })
+          break
         default:
+          if (inOriginalData) {
+            originalData.push({ code: item.code, value: item.value })
+          }
           break
       }
     }
 
+    if (splitVersion !== undefined || splitMaintenance !== undefined) {
+      this.objectDrawingFormat =
+        (((splitMaintenance ?? 0) << 16) | ((splitVersion ?? 0) & 0xffff)) >>> 0
+    }
+    this._originalProxyData = originalData.length > 0 ? originalData : undefined
     if (dataChunks.length > 0) {
       this.loadProxyGraphicFromDxf(graphicLength, dataChunks)
     }
@@ -677,7 +748,7 @@ export class AcDbProxyEntity extends AcDbEntity {
   }
 
   /**
-   * Loads proxy-graphic bytes from DXF group codes **160** and **310**.
+   * Loads proxy-graphic bytes from DXF group codes **92** or **160**, and **310**.
    *
    * @param length - Expected byte length from group code **160**. When provided
    *   and positive, the result is truncated to this length.

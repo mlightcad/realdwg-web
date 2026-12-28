@@ -5025,7 +5025,7 @@ export class AcDbDatabase extends AcDbObject {
     filer.writeInt32(90, bytes.length)
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const chunk = bytes.subarray(offset, offset + chunkSize)
-      filer.writeString(310, acdbBytesToHexString(chunk))
+      filer.writeGroup(310, chunk)
     }
     filer.endSection()
   }
