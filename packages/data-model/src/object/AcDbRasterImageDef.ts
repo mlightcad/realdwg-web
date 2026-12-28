@@ -153,7 +153,12 @@ export class AcDbRasterImageDef extends AcDbObject {
     super.dxfOutFields(filer)
     filer.writeSubclassMarker('AcDbRasterImageDef')
     filer.writeInt32(90, this.classVersion)
-    filer.writeString(1, this.sourceFileName)
+    // AutoCAD writes the file name group even when the file name is empty.
+    if (this.sourceFileName === '') {
+      filer.writeRawPairs([{ code: 1, value: '' }])
+    } else {
+      filer.writeString(1, this.sourceFileName)
+    }
     filer.writePoint2d(10, this.imageSize)
     filer.writePoint2d(11, this.pixelSize)
     filer.writeInt16(280, this.isLoaded ? 1 : 0)
@@ -206,4 +211,3 @@ export class AcDbRasterImageDef extends AcDbObject {
     return this
   }
 }
-

@@ -1239,6 +1239,18 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     imageDefs.forEach(imageDef => {
       const dbImageDef = new AcDbRasterImageDef()
       dbImageDef.sourceFileName = imageDef.fileName
+      if (imageDef.size) {
+        dbImageDef.imageSize.copy(imageDef.size)
+      }
+      if (imageDef.sizeOfOnePixel) {
+        dbImageDef.pixelSize.copy(imageDef.sizeOfOnePixel)
+      }
+      if (imageDef.isLoaded != null) {
+        dbImageDef.isLoaded = Boolean(imageDef.isLoaded)
+      }
+      if (imageDef.resolutionUnits != null) {
+        dbImageDef.resolutionUnits = imageDef.resolutionUnits
+      }
       this.processCommonObjectAttrs(imageDef, dbImageDef)
       imageDefDict.setAt(dbImageDef.objectId, dbImageDef)
     })

@@ -52,4 +52,15 @@ describe('AcDbRasterImageDef', () => {
 
     expect(filer.toString()).toContain(dxf(21))
   })
+
+  it('writes an empty image file name as AutoCAD does', () => {
+    const imageDef = read(dxf(21).replace('C:\\images\\site.png', ''))
+    const filer = new AcDbDxfFiler()
+
+    imageDef.dxfOutFields(filer)
+
+    expect(filer.toString()).toContain(
+      dxf(21).replace('C:\\images\\site.png', '')
+    )
+  })
 })
