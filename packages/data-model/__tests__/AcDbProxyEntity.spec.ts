@@ -1,4 +1,5 @@
 import { AcGeMatrix3d, AcGePoint3d } from '@mlightcad/geometry-engine'
+import type { AcGiMTextData, AcGiTextStyle } from '@mlightcad/graphic-interface'
 
 import { AcDbDatabase, AcDbLayerTableRecord } from '../src'
 import { AcDbProxyEntity } from '../src/entity/AcDbProxyEntity'
@@ -472,6 +473,169 @@ describe('AcDbProxyGraphic', () => {
     expect(extents![0].y).toBeCloseTo(50, 5)
     expect(extents![1].x).toBeGreaterThan(100)
     expect(extents![1].y).toBeCloseTo(53.5, 5)
+  })
+
+  describe('text angles', () => {
+    type Vec = [number, number, number]
+    interface TextOptions {
+      direction: Vec
+      normal?: Vec
+      oblique?: number
+      upsideDown?: boolean
+    }
+    const { Text, Text2, UnicodeText, UnicodeText2 } = AcDbProxyGraphicType
+    const textTypes = [Text, Text2, UnicodeText, UnicodeText2]
+
+    function doubles(...values: number[]): Uint8Array {
+      return new Uint8Array(new Float64Array(values).buffer)
+    }
+    function longs(...values: number[]): Uint8Array {
+      return new Uint8Array(new Uint32Array(values).buffer)
+    }
+    function concat(...parts: Uint8Array[]): Uint8Array {
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+      let offset = 0
+      for (const part of parts) {
+        out.set(part, offset)
+        offset += part.length
+      }
+      return out
+    }
+    function chunk(type: number, ...payload: Uint8Array[]): Uint8Array {
+      const data = concat(...payload)
+      return concat(longs(8 + data.length, type), data)
+    }
+    function stream(...chunks: Uint8Array[]): Uint8Array {
+      return concat(new Uint8Array(8), ...chunks)
+    }
+
+    /** `M0921` at (10, 20), 2 high. */
+    function textChunk(type: AcDbProxyGraphicType, options: TextOptions) {
+      const { direction, normal = [0, 0, 1], oblique = 0 } = options
+      const placement = doubles(10, 20, 0, ...normal, ...direction)
+      const wide = type === UnicodeText || type === UnicodeText2
+      // Ends with a zero and is padded to four bytes.
+      const text = wide
+        ? new Uint8Array(Uint16Array.from('M0921\0', charCode).buffer)
+        : Uint8Array.from('M0921\0\0\0', charCode)
+      const size = doubles(2, 1, oblique)
+      return type === Text || type === UnicodeText
+        ? chunk(type, placement, size, text)
+        : chunk(
+            type,
+            placement,
+            text,
+            longs(5, 0),
+            size,
+            doubles(1), // tracking
+            longs(0, options.upsideDown ? 1 : 0, 0, 0, 0)
+          )
+    }
+    function charCode(char: string) {
+      return char.charCodeAt(0)
+    }
+
+    /** Row-major, as the stream has it. */
+    function matrixChunk(...rows: number[]): Uint8Array {
+      return chunk(AcDbProxyGraphicType.PushMatrix, doubles(...rows))
+    }
+    const quarterTurn = matrixChunk(
+      ...[0, -1, 0, 0],
+      ...[1, 0, 0, 0],
+      ...[0, 0, 1, 0],
+      ...[0, 0, 0, 1]
+    )
+    const mirrorX = matrixChunk(
+      ...[-1, 0, 0, 0],
+      ...[0, 1, 0, 0],
+      ...[0, 0, 1, 0],
+      ...[0, 0, 0, 1]
+    )
+
+    function draw(...chunks: Uint8Array[]) {
+      const mtext = jest.fn((_data: AcGiMTextData, _style: AcGiTextStyle) => ({
+        id: 'mtext'
+      }))
+      const renderer = {
+        subEntityTraits: {
+          color: { clone: () => ({}) },
+          lineType: { name: 'Continuous', definitionLines: [] },
+          lineTypeScale: 1,
+          lineWeight: -3,
+          layer: '0',
+          thickness: 0
+        },
+        mtext,
+        group: jest.fn(() => ({ id: 'group' }))
+      }
+      new AcDbProxyGraphic(stream(...chunks)).worldDraw(renderer as never)
+      expect(mtext).toHaveBeenCalledTimes(1)
+      const [data, style] = mtext.mock.calls[0]
+      expect(data.text).toBe('M0921')
+      return { data, style }
+    }
+    function size(...chunks: Uint8Array[]) {
+      const [min, max] = new AcDbProxyGraphic(stream(...chunks)).scanExtents()!
+      return { min, max, x: max.x - min.x, y: max.y - min.y }
+    }
+
+    it.each(textTypes)('gives text of type %i a rotation in radians', type => {
+      for (const angle of [0, Math.PI / 6, Math.PI / 2, -Math.PI / 4]) {
+        const direction: Vec = [Math.cos(angle), Math.sin(angle), 0]
+        const { data } = draw(textChunk(type, { direction }))
+        expect(data.rotation).toBeCloseTo(angle, 10)
+      }
+    })
+
+    it.each(textTypes)('gives text of type %i its slant in degrees', type => {
+      const { data, style } = draw(
+        textChunk(type, { direction: [0, 1, 0], oblique: Math.PI / 12 })
+      )
+      expect(style.obliqueAngle).toBeCloseTo(15, 10)
+      expect(data.rotation).toBeCloseTo(Math.PI / 2, 10)
+    })
+
+    it('adds half a turn to upside-down text', () => {
+      const { data } = draw(
+        textChunk(Text2, { direction: [1, 0, 0], upsideDown: true })
+      )
+      expect(data.rotation).toBeCloseTo(Math.PI, 10)
+    })
+
+    it('turns text by the matrices it stands under', () => {
+      const direction: Vec = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6), 0]
+      const text = textChunk(UnicodeText2, { direction })
+
+      const once = draw(quarterTurn, text)
+      expect(once.data.rotation).toBeCloseTo((Math.PI * 2) / 3, 10)
+      expect(once.data.position).toMatchObject({ x: -20, y: 10, z: 0 })
+
+      const twice = draw(quarterTurn, quarterTurn, text)
+      expect(twice.data.rotation).toBeCloseTo((-Math.PI * 5) / 6, 10)
+
+      const mirrored = draw(mirrorX, text)
+      expect(mirrored.data.rotation).toBeCloseTo((Math.PI * 5) / 6, 10)
+    })
+
+    it('measures text along its direction', () => {
+      const flat = size(textChunk(Text2, { direction: [1, 0, 0] }))
+      expect(flat.x).toBeGreaterThan(flat.y)
+      expect(flat.y).toBeCloseTo(2, 10)
+
+      // The box of a text turned by 90 degrees is the same box, turned.
+      const upright = size(textChunk(Text2, { direction: [0, 1, 0] }))
+      expect(upright.x).toBeCloseTo(flat.y, 10)
+      expect(upright.y).toBeCloseTo(flat.x, 10)
+      expect(upright.max.x).toBeCloseTo(10, 10)
+      expect(upright.min.y).toBeCloseTo(20, 10)
+
+      const turned = size(
+        quarterTurn,
+        textChunk(Text2, { direction: [1, 0, 0] })
+      )
+      expect(turned.x).toBeCloseTo(flat.y, 10)
+      expect(turned.y).toBeCloseTo(flat.x, 10)
+    })
   })
 })
 
