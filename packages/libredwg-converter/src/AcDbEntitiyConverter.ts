@@ -930,11 +930,10 @@ export class AcDbEntityConverter {
     // alignment point on a TEXT entity. Justified text uses group 11 even
     // when it is the origin.
     const justified = !!text.halign || !!text.valign
+    // DWG text stores one elevation for both points, so only X and Y
+    // determine whether the alignment point is at the origin.
     const isEndPointZero =
-      !text.endPoint ||
-      (text.endPoint.x === 0 &&
-        text.endPoint.y === 0 &&
-        ((text.endPoint as { z?: number }).z ?? 0) === 0)
+      !text.endPoint || (text.endPoint.x === 0 && text.endPoint.y === 0)
     if (text.endPoint && !isEndPointZero) {
       dbEntity.alignmentPoint.copy(text.endPoint)
       dbEntity.hasAlignmentPoint = true
@@ -1887,10 +1886,7 @@ export class AcDbEntityConverter {
     const alignmentPoint = attrib.alignmentPoint ?? text.endPoint
     const justified = !!text.halign || !!text.valign
     const isAlignmentPointZero =
-      !alignmentPoint ||
-      (alignmentPoint.x === 0 &&
-        alignmentPoint.y === 0 &&
-        ((alignmentPoint as { z?: number }).z ?? 0) === 0)
+      !alignmentPoint || (alignmentPoint.x === 0 && alignmentPoint.y === 0)
     if (alignmentPoint && !isAlignmentPointZero) {
       dbAttrib.alignmentPoint.copy(alignmentPoint)
       dbAttrib.hasAlignmentPoint = true

@@ -717,6 +717,7 @@ export class AcDbAttributeDefinition extends AcDbText {
           break
       }
     }
+    this.finishDxfTextAlignment()
     return this
   }
 }

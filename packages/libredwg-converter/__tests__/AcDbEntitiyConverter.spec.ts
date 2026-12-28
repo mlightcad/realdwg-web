@@ -1291,4 +1291,77 @@ describe('libredwg AcDbEntityConverter', () => {
     expect(attrib.position.z).toBeCloseTo(3)
     expect(attrib.alignmentPoint.z).toBeCloseTo(3)
   })
+
+  describe.each(['TEXT', 'ATTRIB', 'ATTDEF'])(
+    '%s alignment at the origin',
+    type => {
+      const convert = (
+        halign: number,
+        valign: number,
+        elevation: number,
+        alignment: { x: number; y: number; z?: number }
+      ) => {
+        acdbHostApplicationServices().workingDatabase = new AcDbDatabase()
+        const text = {
+          text: 'WM',
+          styleName: 'STANDARD',
+          textHeight: 2,
+          startPoint: { x: 10, y: 20 },
+          endPoint: alignment,
+          rotation: 0,
+          thickness: 0,
+          elevation,
+          halign,
+          valign,
+          xScale: 1
+        }
+        const source =
+          type === 'TEXT'
+            ? { type, handle: 'A1', layer: '0', ...text }
+            : baseAttrib({ type, text, alignmentPoint: alignment })
+        return new AcDbEntityConverter().convert(source as any) as AcDbText
+      }
+
+      it.each([
+        [1, 0, 0],
+        [0, 3, 0],
+        [1, 2, 7],
+        [0, 3, 7]
+      ])(
+        'preserves justified alignment at the origin (h=%s, v=%s, z=%s)',
+        (halign, valign, elevation) => {
+          const text = convert(halign, valign, elevation, { x: 0, y: 0 })
+          expect(text.hasAlignmentPoint).toBe(true)
+          expect(text.alignmentPoint).toMatchObject({
+            x: 0,
+            y: 0,
+            z: elevation
+          })
+          expect(text.subGetGripPoints()[0]).toMatchObject({
+            x: 0,
+            y: 0,
+            z: elevation
+          })
+        }
+      )
+
+      it.each([0, 7])(
+        'uses the insertion point for default left-baseline text (z=%s)',
+        elevation => {
+          const text = convert(0, 0, elevation, { x: 0, y: 0, z: elevation })
+          expect(text.hasAlignmentPoint).toBe(false)
+          expect(text.alignmentPoint).toMatchObject({
+            x: 10,
+            y: 20,
+            z: elevation
+          })
+          expect(text.subGetGripPoints()[0]).toMatchObject({
+            x: 10,
+            y: 20,
+            z: elevation
+          })
+        }
+      )
+    }
+  )
 })

@@ -1,4 +1,4 @@
-import { AcGePoint3d } from '@mlightcad/geometry-engine'
+import { AcGeMathUtil, AcGePoint3d } from '@mlightcad/geometry-engine'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import { AcDbAnnotScaleObjectContextData } from './AcDbAnnotScaleObjectContextData.js'
@@ -42,12 +42,13 @@ export class AcDbTextObjectContextData extends AcDbAnnotScaleObjectContextData {
   }
 
   override dxfOutFields(filer: AcDbDxfFiler) {
+    // AutoCAD writes these fields directly after AcDbAnnotScaleObjectContextData.
+    // The points are 2D and the rotation is stored in degrees.
     super.dxfOutFields(filer)
-    filer.writeSubclassMarker('AcDbTextObjectContextData')
     filer.writeInt16(70, this._horizontalMode)
-    filer.writeDouble(50, this._rotation)
-    filer.writePoint3d(10, this._alignmentPoint)
-    filer.writePoint3d(11, this._position)
+    filer.writeAngle(50, this._rotation)
+    filer.writePoint2d(10, this._position)
+    filer.writePoint2d(11, this._alignmentPoint)
     return this
   }
 
@@ -89,35 +90,35 @@ export class AcDbTextObjectContextData extends AcDbAnnotScaleObjectContextData {
         continue
       }
 
-      if (section === 'annot') {
-        if (code === 340) this.scaleId = String(item.value)
-        continue
-      }
-
+      // AutoCAD omits the AcDbTextObjectContextData marker. Accept the marker
+      // as well for files that include it.
       switch (code) {
+        case 340:
+          this.scaleId = String(item.value)
+          break
         case 70:
           this._horizontalMode = Number(item.value)
           break
         case 50:
-          this._rotation = Number(item.value)
+          this._rotation = AcGeMathUtil.degToRad(Number(item.value))
           break
         case 10:
-          this._alignmentPoint.x = Number(item.value)
-          break
-        case 20:
-          this._alignmentPoint.y = Number(item.value)
-          break
-        case 30:
-          this._alignmentPoint.z = Number(item.value)
-          break
-        case 11:
           this._position.x = Number(item.value)
           break
-        case 21:
+        case 20:
           this._position.y = Number(item.value)
           break
-        case 31:
+        case 30:
           this._position.z = Number(item.value)
+          break
+        case 11:
+          this._alignmentPoint.x = Number(item.value)
+          break
+        case 21:
+          this._alignmentPoint.y = Number(item.value)
+          break
+        case 31:
+          this._alignmentPoint.z = Number(item.value)
           break
         default:
           break
