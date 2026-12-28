@@ -565,16 +565,82 @@ describe('AcDbDatabase.dxfOut', () => {
     }
   )
 
-  it('writes an empty $UCSBASE and $UCSNAME as an empty value line', () => {
-    const db = new AcDbDatabase()
-    db.createDefaultData()
-    expect(db.ucsbase).toBe('')
-    expect(db.ucsname).toBe('')
+  describe.each(['ascii', 'binary'] as const)(
+    'UCS header variables (%s)',
+    format => {
+      it.each([
+        ['AC1009', false],
+        ['AC1012', false],
+        ['AC1014', false],
+        ['AC1015', true],
+        ['AC1018', true],
+        ['AC1021', true],
+        ['AC1032', true]
+      ] as const)(
+        'writes and reads UCS names for %s',
+        async (version, hasBase) => {
+          const { AcDbDxfDocumentReader } = await import(
+            '../src/dxf/AcDbDxfDocumentReader'
+          )
+          const { AcDbDxfFiler } = await import('../src/base/AcDbDxfFiler')
+          const { acdbCreateDxfPairReader } = await import(
+            '../src/base/AcDbDxfPairReader'
+          )
 
-    const header = getSection(db.dxfOut(undefined, 6), 'HEADER')
-    expect(header).toContain('9\n$UCSBASE\n2\n\n9\n')
-    expect(header).toContain('9\n$UCSNAME\n2\n\n9\n')
-  })
+          for (const [base, name] of [
+            ['', ''],
+            ['BaseUCS', 'CurrentUCS'],
+            ['基础坐标', '当前坐标']
+          ]) {
+            const db = new AcDbDatabase()
+            db.createDefaultData()
+            acdbHostApplicationServices().workingDatabase = db
+            db.ucsbase = base
+            db.ucsname = name
+
+            const out = db.dxfOut(undefined, 6, version, { format })
+            const reader = acdbCreateDxfPairReader(
+              typeof out === 'string' ? new TextEncoder().encode(out) : out
+            )
+            const values: Record<
+              string,
+              Array<{ code: number; value: unknown }>
+            > = {}
+            let current: string | undefined
+            for (let pair = reader.next(); pair; pair = reader.next()) {
+              if (pair.code === 0 && pair.value === 'ENDSEC') break
+              if (pair.code === 9) {
+                current = String(pair.value)
+                values[current] = []
+              } else if (current) {
+                values[current].push({ code: pair.code, value: pair.value })
+              }
+            }
+
+            if (hasBase) {
+              expect(values['$UCSBASE']).toEqual([{ code: 2, value: base }])
+            } else {
+              expect(values).not.toHaveProperty('$UCSBASE')
+            }
+            expect(values['$UCSNAME']).toEqual([{ code: 2, value: name }])
+
+            const db2 = new AcDbDatabase()
+            db2.createDefaultData()
+            acdbHostApplicationServices().workingDatabase = db2
+            db2.ucsbase = 'PreviousBase'
+            db2.ucsname = 'PreviousCurrent'
+            await new AcDbDxfDocumentReader(db2).read(
+              typeof out === 'string'
+                ? AcDbDxfFiler.fromString(out)
+                : AcDbDxfFiler.fromBuffer(out)
+            )
+            if (hasBase) expect(db2.ucsbase).toBe(base)
+            expect(db2.ucsname).toBe(name)
+          }
+        }
+      )
+    }
+  )
 
   it('round-trips $NORTHDIRECTION as group-40 radians', async () => {
     const db = new AcDbDatabase()
