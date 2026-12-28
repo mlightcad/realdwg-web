@@ -41,6 +41,10 @@ import {
   acdbSetAnnotative
 } from '../misc/AcDbAnnotationScale.js'
 import { DEFAULT_MLEADER_STYLE } from '../misc/AcDbConstants.js'
+import {
+  acdbDrawWithByBlockColor,
+  acdbHasInlineByBlockColor
+} from '../misc/AcDbInlineByBlockColor.js'
 import { acdbDecodeMLeaderStyleRawColor } from '../misc/AcDbMLeaderStyleColorCodec.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { acdbTrackReferenceLayer } from '../misc/AcDbReferenceLayer.js'
@@ -2570,6 +2574,11 @@ export class AcDbMLeader extends AcDbEntity {
     }
   }
 
+  /** @inheritdoc */
+  override get hasInlineByBlockColor() {
+    return acdbHasInlineByBlockColor(this.getRenderableMTextContent()?.text)
+  }
+
   subWorldDraw(
     renderer: AcGiRenderer,
     delay?: boolean
@@ -4819,6 +4828,21 @@ export class AcDbMLeader extends AcDbEntity {
     const transform = this.getBlockContentTransform(block)
     const normal = content.normal ?? new AcGeVector3d(this.normal)
     const color = this.getResolvedBlockContentColor()
+    const byLayer = color.isByLayer
+    const blockColor = this.resolveBlockContentLayerColor(color)
+    // The content block color can be ByLayer even when the multileader itself
+    // has an explicit color.
+    const owner = byLayer
+      ? {
+          layer: this.layer,
+          color,
+          lineType: this.lineType,
+          lineWeight: this.lineWeight,
+          resolvedLayer: this.resolvedLayer,
+          resolvedLineType: this.resolvedLineType,
+          resolvedLineWeight: this.resolvedLineWeight
+        }
+      : this
 
     // Draw the block body (CIRCLE, etc.) without caching. MLeader content
     // blocks are tiny (_TagCircle = one CIRCLE) and caching them interacted
@@ -4828,12 +4852,12 @@ export class AcDbMLeader extends AcDbEntity {
     const body = AcDbRenderingCache.instance.draw(
       renderer,
       block,
-      color,
+      blockColor,
       [],
       false,
       transform,
       normal,
-      this
+      owner
     )
 
     const attribs = this.createBlockContentAttributeGraphics(
@@ -4931,6 +4955,18 @@ export class AcDbMLeader extends AcDbEntity {
   }
 
   /**
+   * Resolves a ByLayer block content color against the effective layer of this
+   * multileader, which is the layer of the outer reference on layer 0.
+   */
+  private resolveBlockContentLayerColor(color: AcCmColor): AcCmColor {
+    if (color.isByLayer) {
+      const layerColor = this.resolvedLayer?.color
+      if (layerColor?.RGB != null) return layerColor
+    }
+    return color
+  }
+
+  /**
    * Color set for the block content, `undefined` when it is ByBlock and the
    * content takes the color of the multileader.
    */
@@ -4974,6 +5010,7 @@ export class AcDbMLeader extends AcDbEntity {
     traits.color = color
     traits.isColorByLayer = color.isByLayer
 
+    let inlineByBlockAttribute = false
     try {
       let attdefIndex = 0
       for (const entity of block.newIterator()) {
@@ -4989,6 +5026,8 @@ export class AcDbMLeader extends AcDbEntity {
         attdefIndex++
         const text = override?.text ?? entity.textString
         if (text == null || text === '') continue
+        const hasInlineColor = acdbHasInlineByBlockColor(text)
+        inlineByBlockAttribute ||= hasInlineColor
 
         const height = entity.height * scaleX
         // Balloon tags sit in the circle: MiddleCenter at the block insertion
@@ -5008,14 +5047,22 @@ export class AcDbMLeader extends AcDbEntity {
           attachmentPoint: AcGiMTextAttachmentPoint.MiddleCenter
         }
         const style = textStyle?.textStyle ?? this.getTextStyle()
-        attribs.push(renderer.mtext(mtextData, style, delay))
+        attribs.push(
+          acdbDrawWithByBlockColor(
+            renderer,
+            this.resolveBlockContentLayerColor(color),
+            hasInlineColor,
+            () => renderer.mtext(mtextData, style, delay)
+          )
+        )
       }
     } finally {
       traits.color = savedColor
       traits.isColorByLayer = savedIsByLayer
     }
     acdbTrackReferenceLayer(this, {
-      color: attribs.length > 0 && !this.getOwnBlockContentColor()
+      color: attribs.length > 0 && !this.getOwnBlockContentColor(),
+      layer: color.isByLayer && inlineByBlockAttribute
     })
     return attribs
   }

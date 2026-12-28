@@ -10,6 +10,7 @@ import { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
 import { AcDbLayerTableRecord } from '../database/AcDbLayerTableRecord.js'
 import { AcDbEntity } from '../entity/AcDbEntity.js'
 import { ByBlock } from './AcDbConstants.js'
+import { acdbDrawWithByBlockColor } from './AcDbInlineByBlockColor.js'
 import {
   AcDbReferenceLayerScope,
   acdbReferenceLayerScope,
@@ -793,6 +794,7 @@ export class AcDbRenderingCache {
             if (isByBlockLineType || isByBlockLineWeight) {
               sawByBlockLineStyle = true
             }
+            if (entity.hasInlineByBlockColor) sawByBlockColor = true
             // ByBlock entities temporarily inherit the INSERT color for material
             // creation. Scratch stack is nest-safe across recursive draw().
             // Linetype and lineweight are inherited the same way.
@@ -810,7 +812,7 @@ export class AcDbRenderingCache {
               }
               if (isByBlockLineType) entity.lineType = blockLineType
               if (isByBlockLineWeight) entity.lineWeight = blockLineWeight
-              this.addEntity(entity, results, renderer)
+              this.addEntity(entity, results, renderer, blockColor)
             } finally {
               if (savedColor) {
                 entity.color.copy(savedColor)
@@ -988,8 +990,8 @@ export class AcDbRenderingCache {
   }
 
   /**
-   * Returns whether any visible entity in the block uses a ByBlock color,
-   * linetype or lineweight.
+   * Returns whether any visible entity in the block uses a ByBlock color, also
+   * inside its text, linetype or lineweight.
    *
    * @param blockTableRecord - Block whose entities are scanned.
    * @returns `true` when at least one such entity exists.
@@ -1001,6 +1003,7 @@ export class AcDbRenderingCache {
       if (
         entity.visibility &&
         (entity.color.isByBlock ||
+          entity.hasInlineByBlockColor ||
           entity.lineType === ByBlock ||
           entity.lineWeight === AcGiLineWeight.ByBlock)
       ) {
@@ -1016,16 +1019,23 @@ export class AcDbRenderingCache {
    * @param entity - Database entity to convert.
    * @param results - Accumulator for graphic-interface entities.
    * @param renderer - Renderer used for `worldDraw`.
+   * @param blockColor - Color of the entity referencing the block.
    */
   private addEntity(
     entity: AcDbEntity,
     results: AcGiEntity[],
-    renderer: AcGiRenderer
+    renderer: AcGiRenderer,
+    blockColor: AcCmColor
   ) {
     if (!entity.visibility) {
       return
     }
-    const object = entity.worldDraw(renderer)
+    const object = acdbDrawWithByBlockColor(
+      renderer,
+      blockColor,
+      entity.hasInlineByBlockColor,
+      () => entity.worldDraw(renderer)
+    )
     if (object) {
       this.attachEntityInfo(object, entity)
       results.push(object)

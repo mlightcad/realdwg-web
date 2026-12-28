@@ -22,6 +22,10 @@ import type {
 import type { AcDbBlockTableRecord } from '../database/AcDbBlockTableRecord.js'
 import { acdbDxfVersionCaps } from '../dxf/AcDbDxfVersionCaps.js'
 import {
+  acdbDrawWithByBlockColor,
+  acdbHasInlineByBlockColor
+} from '../misc/AcDbInlineByBlockColor.js'
+import {
   acdbReferenceLayerScope,
   acdbSetReferenceLayerScope,
   acdbTrackReferenceLayer
@@ -687,7 +691,17 @@ export class AcDbTable extends AcDbBlockReference {
               attachmentPoint: attachmentPoint
             }
             const textStyle: AcGiTextStyle = this.getTextStyle(cell)
-            results.push(renderer.mtext(mtextData, textStyle))
+            // As in the anonymous block of a table, ByBlock is its color.
+            const hasInlineColor = acdbHasInlineByBlockColor(cell.text)
+            results.push(
+              acdbDrawWithByBlockColor(
+                renderer,
+                this.resolvedBlockColor,
+                hasInlineColor,
+                () => renderer.mtext(mtextData, textStyle)
+              )
+            )
+            acdbTrackReferenceLayer(this, { color: hasInlineColor })
           }
         }
       }
@@ -716,6 +730,12 @@ export class AcDbTable extends AcDbBlockReference {
     try {
       for (const entity of entities) {
         let object: AcGiEntity | undefined
+        const hasInlineColor = entity.hasInlineByBlockColor
+        if (hasInlineColor) sawByBlockColor = true
+        const draw = () =>
+          acdbDrawWithByBlockColor(renderer, tableColor, hasInlineColor, () =>
+            entity.worldDraw(renderer)
+          )
         if (entity.color.isByBlock) {
           _tmpColor.copy(entity.color)
           sawByBlockColor = true
@@ -724,10 +744,10 @@ export class AcDbTable extends AcDbBlockReference {
           } else if (tableColor.RGB != null) {
             entity.color.setRGBValue(tableColor.RGB)
           }
-          object = entity.worldDraw(renderer)
+          object = draw()
           entity.color.copy(_tmpColor)
         } else {
-          object = entity.worldDraw(renderer)
+          object = draw()
         }
 
         if (object) {

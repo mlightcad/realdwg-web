@@ -17,6 +17,7 @@ import {
   acdbIsAnnotativeObject,
   acdbMatchAnnotationScaleContext
 } from '../misc/AcDbAnnotationScale.js'
+import { acdbHasInlineByBlockColor } from '../misc/AcDbInlineByBlockColor.js'
 import { AcDbMTextObjectContextData } from '../object/AcDbMTextObjectContextData.js'
 import {
   AcDbAttributeFlags,
@@ -437,6 +438,11 @@ export class AcDbAttribute extends AcDbText {
   set displayText(value: string) {
     this.textString = value
     if (this.isMTextAttribute && this.mtext) this.mtext.contents = value
+  }
+
+  /** @inheritdoc */
+  override get hasInlineByBlockColor() {
+    return acdbHasInlineByBlockColor(this.displayText)
   }
 
   /**
