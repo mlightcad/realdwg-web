@@ -821,6 +821,11 @@ export class AcDbDxfFiler {
       // XData ASCII strings are limited to 255 bytes per group 1000.
       // Pre-R2007 writes expand non-ASCII to `\U+nnnn`, so chunk against the
       // post-escape size; UTF-8 targets still chunk by UTF-8 byte length.
+      if (code === 1000 && item.value === '') {
+        // AutoCAD preserves empty extended-data strings, e.g. in OLE2FRAME data.
+        this.writeRawPairs([item])
+        continue
+      }
       if (code === 1000 && typeof item.value === 'string') {
         const chunks = this.capabilities.supportsUtf8CodePage
           ? acdbChunkUtf8ByMaxBytes(

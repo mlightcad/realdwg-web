@@ -14,10 +14,7 @@ import { acdbDrawImageFrame } from '../misc/acdbDrawImageFrame.js'
 import { acdbParseOle2FrameGeometryHeader } from '../misc/AcDbOle2FrameGeometry.js'
 import { acdbExtractOleImageBlob } from '../misc/AcDbOleImageExtractor.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
-import {
-  acdbBytesToHexString,
-  acdbCombineDxfBinaryChunks
-} from '../misc/proxyGraphic/index.js'
+import { acdbCombineDxfBinaryChunks } from '../misc/proxyGraphic/index.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 import {
@@ -996,7 +993,7 @@ export class AcDbOle2Frame extends AcDbOleFrame {
       let index = 0
       while (index < oleObject.length) {
         const chunk = oleObject.subarray(index, index + 127)
-        filer.writeString(310, acdbBytesToHexString(chunk))
+        filer.writeGroup(310, chunk)
         index += 127
       }
     }
