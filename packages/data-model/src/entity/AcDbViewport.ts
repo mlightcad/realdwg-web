@@ -24,6 +24,7 @@ import { acdbGetViewportAnnotationScale } from '../misc/AcDbAnnotationScale.js'
 import { acdbDrawCircleSides } from '../misc/AcDbDrawTessellate.js'
 import { acdbIsDefaultPaperSpaceViewport } from '../misc/acdbIsDefaultPaperSpaceViewport.js'
 import { AcDbCurve } from './AcDbCurve.js'
+import { acdbCurveOnTol } from './AcDbCurveParamHelpers.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 import {
@@ -618,8 +619,10 @@ export class AcDbViewport extends AcDbEntity {
    * Returns `undefined` when non-rectangular clipping is off, the clip id is
    * missing, or the boundary cannot be tessellated into a closed polygon.
    * Circles, ellipses, closed polylines and closed splines are sampled with
-   * the database circle-side count. Polyline vertex parameters are kept so
-   * clip corners stay on the polygon.
+   * the database circle-side count. Splines whose start and end points
+   * coincide are also accepted when their closed flag is not set, provided
+   * they enclose an area. Polyline vertex parameters are kept so clip corners
+   * stay on the polygon.
    */
   resolveClipBoundary(): AcGePoint2dLike[] | undefined {
     if (!this.isNonRectClipOn()) {
@@ -630,14 +633,25 @@ export class AcDbViewport extends AcDbEntity {
       return undefined
     }
     const entity = this.database.getObjectById(clipId)
-    if (!(entity instanceof AcDbCurve) || !entity.closed) {
+    if (
+      !(entity instanceof AcDbCurve) ||
+      (!entity.closed && !isGeometricallyClosedSpline(entity))
+    ) {
       return undefined
     }
     const points = tessellateClosedCurve(
       entity,
       acdbDrawCircleSides(this.database)
     )
-    return points.length >= MIN_CLIP_POINTS ? points : undefined
+    if (points.length < MIN_CLIP_POINTS) {
+      return undefined
+    }
+    // A spline can return to its start along the same line without enclosing
+    // any area. Keep the rectangular fallback for such inferred boundaries.
+    if (!entity.closed && !hasClipArea(points)) {
+      return undefined
+    }
+    return points
   }
 
   /**
@@ -1620,6 +1634,67 @@ export class AcDbViewport extends AcDbEntity {
 
 const CLIP_PARAM_EPS = 1e-9
 const MAX_CLIP_VERTEX_PARAMS = 8192
+
+/**
+ * DWG converters store fit-point splines without the closed flag. Such a
+ * spline still defines a viewport boundary when its evaluated ends coincide.
+ */
+function isGeometricallyClosedSpline(curve: AcDbCurve): boolean {
+  if (curve.dxfTypeName !== 'SPLINE') return false
+  const startParam = curve.startParam
+  const endParam = curve.endParam
+  if (
+    !Number.isFinite(startParam) ||
+    !Number.isFinite(endParam) ||
+    !(endParam > startParam)
+  ) {
+    return false
+  }
+  const start = curve.getPointAtParam(startParam)
+  const end = curve.getPointAtParam(endParam)
+  if (!start || !end) return false
+  const scale = Math.max(
+    Math.abs(start.x),
+    Math.abs(start.y),
+    Math.abs(start.z),
+    Math.abs(end.x),
+    Math.abs(end.y),
+    Math.abs(end.z)
+  )
+  return (
+    Math.hypot(start.x - end.x, start.y - end.y, start.z - end.z) <=
+    acdbCurveOnTol(scale)
+  )
+}
+
+/**
+ * Checks whether the projected points are non-collinear. Unlike signed area,
+ * this also accepts self-intersecting loops whose signed areas cancel out.
+ */
+function hasClipArea(points: readonly AcGePoint2dLike[]): boolean {
+  const origin = points[0]
+  let far = origin
+  let maxDistance = 0
+  let scale = 0
+  for (const point of points) {
+    const distance = Math.hypot(point.x - origin.x, point.y - origin.y)
+    if (distance > maxDistance) {
+      maxDistance = distance
+      far = point
+    }
+    scale = Math.max(scale, Math.abs(point.x), Math.abs(point.y))
+  }
+  if (!(maxDistance > 0)) return false
+  const dx = (far.x - origin.x) / maxDistance
+  const dy = (far.y - origin.y) / maxDistance
+  const tolerance = Math.max(maxDistance * 1e-10, scale * Number.EPSILON * 16)
+  return points.some(point => {
+    const distance = Math.abs(
+      dx * (point.y - origin.y) - dy * (point.x - origin.x)
+    )
+    return distance > tolerance
+  })
+}
 
 function tessellateClosedCurve(
   curve: AcDbCurve,
