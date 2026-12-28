@@ -18,6 +18,7 @@ import {
   AcDbMLeaderContentType,
   AcDbMText,
   AcDbTable,
+  AcDbTchMText,
   AcDbText
 } from '../src'
 import { acdbDrawWithByBlockColor } from '../src/misc/AcDbInlineByBlockColor'
@@ -216,6 +217,21 @@ describe('inline ByBlock color of text', () => {
     })
   })
 
+  it('is the color of the insert in Tianzheng multiline text', () => {
+    const text = on(new AcDbTchMText())
+    text.contents = TEXT
+    addBlock(db, 'TCH', text)
+    expect(drawOn('TCH', 'GREEN', 'BLUE', 'GREEN')).toEqual([
+      [GREEN],
+      [BLUE],
+      [GREEN]
+    ])
+    expect(drawIn(db, createInsert('TCH', 'GREEN', aci(RED)))).toEqual([RED])
+    const outside = on(new AcDbTchMText())
+    outside.contents = TEXT
+    expect(drawIn(db, outside)).toEqual([undefined])
+  })
+
   it('is the color of the insert if the text itself is ByBlock', () => {
     const mtext = createMText()
     mtext.color = new AcCmColor().setByBlock()
@@ -393,6 +409,66 @@ describe('inline ByBlock color of text', () => {
       [BLUE, BLUE]
     ])
   })
+
+  it.each([true, false])(
+    'follows the layer of ByLayer multileader block content (body text: %s)',
+    bodyText => {
+      const definition = on(new AcDbAttributeDefinition())
+      definition.textString = TEXT
+      const byBlock = createMText('plain')
+      byBlock.color = new AcCmColor().setByBlock()
+      const block = addBlock(
+        db,
+        'TAG',
+        ...(bodyText ? [createMText(), byBlock] : []),
+        definition
+      )
+      const create = (layer: string) => {
+        const mleader = on(new AcDbMLeader(), layer, aci(RED))
+        mleader.arrowheadId = '_NONE'
+        mleader.contentType = AcDbMLeaderContentType.BlockContent
+        mleader.blockContent = {
+          blockContentId: block.objectId,
+          position: new AcGePoint3d(10, 0, 0),
+          scale: new AcGeVector3d(1, 1, 1),
+          rotation: 0,
+          color: new AcCmColor(),
+          transformationMatrix: []
+        }
+        return mleader
+      }
+      const expected = (color: number) =>
+        bodyText ? [color, undefined, color] : [color]
+
+      expect(drawIn(db, create('GREEN'))).toEqual(expected(GREEN))
+      expect(drawIn(db, create('BLUE'))).toEqual(expected(BLUE))
+
+      addBlock(db, 'SHEET', create('0'))
+      expect(drawOn('SHEET', 'GREEN', 'BLUE', 'GREEN')).toEqual([
+        expected(GREEN),
+        expected(BLUE),
+        expected(GREEN)
+      ])
+
+      if (bodyText) {
+        const renderer = createRenderer()
+        const bases: (number | undefined)[] = []
+        const original = renderer.mtext
+        renderer.mtext = data => {
+          if (data.text === 'plain') {
+            const color = renderer.subEntityTraits.color
+            bases.push(indexOf(color))
+          }
+          return original(data)
+        }
+        AcDbRenderingCache.instance.clear()
+        const insert = createInsert('SHEET', 'BLUE')
+        db.tables.blockTable.modelSpace.appendEntity(insert)
+        draw(insert, renderer)
+        expect(bases).toEqual([BLUE])
+      }
+    }
+  )
 
   it.each([
     ['\\C0;A', 2],

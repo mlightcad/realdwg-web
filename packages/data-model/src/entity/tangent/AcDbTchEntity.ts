@@ -348,6 +348,13 @@ export abstract class AcDbTchEntity extends AcDbProxyEntity {
     return this._cachedPrimitives
   }
 
+  /** @inheritdoc */
+  override get hasInlineByBlockColor(): boolean {
+    return this.getCachedPrimitives().some(
+      primitive => primitive.hasInlineByBlockColor
+    )
+  }
+
   protected preparePrimitiveForContext(primitive: AcDbEntity): AcDbEntity {
     const db = this.tryGetDatabase()
     if (db) {
