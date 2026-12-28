@@ -543,6 +543,106 @@ describe('AcDbDatabase.dxfOut', () => {
     expect(valuesByCode(proxyRecord!, '1')).toEqual([])
   })
 
+  it.each(['AC1009', 'AC1015', 'AC1024', 'AC1032'])(
+    'writes a value for every header variable (%s)',
+    version => {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+
+      // Not trimmed: the value of a variable can be an empty line.
+      const lines = getSection(db.dxfOut(undefined, 6, version), 'HEADER')
+        .replace(/\n$/, '')
+        .split('\n')
+      expect(lines.length % 2).toBe(0)
+
+      const withoutValue: string[] = []
+      for (let i = 0; i < lines.length; i += 2) {
+        const next = lines[i + 2]
+        if (lines[i] === '9' && (next === undefined || next === '9')) {
+          withoutValue.push(lines[i + 1])
+        }
+      }
+      expect(withoutValue).toEqual([])
+    }
+  )
+
+  describe.each(['ascii', 'binary'] as const)(
+    'UCS header variables (%s)',
+    format => {
+      it.each([
+        ['AC1009', false],
+        ['AC1012', false],
+        ['AC1014', false],
+        ['AC1015', true],
+        ['AC1018', true],
+        ['AC1021', true],
+        ['AC1032', true]
+      ] as const)(
+        'writes and reads UCS names for %s',
+        async (version, hasBase) => {
+          const { AcDbDxfDocumentReader } = await import(
+            '../src/dxf/AcDbDxfDocumentReader'
+          )
+          const { AcDbDxfFiler } = await import('../src/base/AcDbDxfFiler')
+          const { acdbCreateDxfPairReader } = await import(
+            '../src/base/AcDbDxfPairReader'
+          )
+
+          for (const [base, name] of [
+            ['', ''],
+            ['BaseUCS', 'CurrentUCS'],
+            ['基础坐标', '当前坐标']
+          ]) {
+            const db = new AcDbDatabase()
+            db.createDefaultData()
+            acdbHostApplicationServices().workingDatabase = db
+            db.ucsbase = base
+            db.ucsname = name
+
+            const out = db.dxfOut(undefined, 6, version, { format })
+            const reader = acdbCreateDxfPairReader(
+              typeof out === 'string' ? new TextEncoder().encode(out) : out
+            )
+            const values: Record<
+              string,
+              Array<{ code: number; value: unknown }>
+            > = {}
+            let current: string | undefined
+            for (let pair = reader.next(); pair; pair = reader.next()) {
+              if (pair.code === 0 && pair.value === 'ENDSEC') break
+              if (pair.code === 9) {
+                current = String(pair.value)
+                values[current] = []
+              } else if (current) {
+                values[current].push({ code: pair.code, value: pair.value })
+              }
+            }
+
+            if (hasBase) {
+              expect(values['$UCSBASE']).toEqual([{ code: 2, value: base }])
+            } else {
+              expect(values).not.toHaveProperty('$UCSBASE')
+            }
+            expect(values['$UCSNAME']).toEqual([{ code: 2, value: name }])
+
+            const db2 = new AcDbDatabase()
+            db2.createDefaultData()
+            acdbHostApplicationServices().workingDatabase = db2
+            db2.ucsbase = 'PreviousBase'
+            db2.ucsname = 'PreviousCurrent'
+            await new AcDbDxfDocumentReader(db2).read(
+              typeof out === 'string'
+                ? AcDbDxfFiler.fromString(out)
+                : AcDbDxfFiler.fromBuffer(out)
+            )
+            if (hasBase) expect(db2.ucsbase).toBe(base)
+            expect(db2.ucsname).toBe(name)
+          }
+        }
+      )
+    }
+  )
+
   it('round-trips $NORTHDIRECTION as group-40 radians', async () => {
     const db = new AcDbDatabase()
     db.createDefaultData()

@@ -4217,8 +4217,14 @@ export class AcDbDatabase extends AcDbObject {
     filer.writeDouble(40, this.chamferc)
     filer.writeString(9, '$CHAMFERD')
     filer.writeDouble(40, this.chamferd)
-    filer.writeString(9, '$UCSBASE')
-    filer.writeString(2, this.ucsbase)
+    // $UCSBASE was introduced in AutoCAD 2000 (AC1015).
+    // Empty for World. AutoCAD writes the empty value too, and ezdxf does not open
+    // a DXF file with a header variable that has no value.
+    const headerVersion = (filer.version ?? this.version).value
+    if (headerVersion >= new AcDbDwgVersion('AC1015').value) {
+      filer.writeString(9, '$UCSBASE')
+      filer.writeRawPairs([{ code: 2, value: this.ucsbase }])
+    }
     // $UCSFOLLOW / $UCSICON mirror VPORT *Active (ObjectARX), not db fields.
     {
       const active = this.tables.viewportTable.getActiveVport()
@@ -4230,8 +4236,9 @@ export class AcDbDatabase extends AcDbObject {
         active?.getUcsIconSysVar() ?? ACDB_UCSICON_DEFAULT
       )
     }
+    // Empty for World or an unnamed UCS, and written like $UCSBASE.
     filer.writeString(9, '$UCSNAME')
-    filer.writeString(2, this.ucsname)
+    filer.writeRawPairs([{ code: 2, value: this.ucsname }])
     filer.writeString(9, '$UCSORG')
     filer.writePoint3d(10, this.ucsorg)
     filer.writeString(9, '$UCSXDIR')
