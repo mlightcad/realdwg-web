@@ -1248,11 +1248,17 @@ export class AcDbObject<ATTRS extends AcDbObjectAttrs = AcDbObjectAttrs> {
     filer.writeString(102, '}')
   }
 
+  /** Allows subclasses to replace stored XData while writing DXF. */
+  protected skipDxfXDataApp(_filer: AcDbDxfFiler, _appId: string): boolean {
+    return false
+  }
+
   /** Emit all attached XData buffers (DXF groups 1000–1071). */
   protected dxfOutXData(filer: AcDbDxfFiler): void {
     const order = this._xDataOrder
     if (order) {
       for (const appId of order) {
+        if (this.skipDxfXDataApp(filer, appId)) continue
         const materialized = this._xDataMap?.get(appId)
         if (materialized) {
           filer.writeResultBuffer(materialized)
@@ -1279,7 +1285,9 @@ export class AcDbObject<ATTRS extends AcDbObjectAttrs = AcDbObjectAttrs> {
           end += 2
         }
 
-        filer.writeTypedValues(this.importedXDataValues(start, end))
+        if (!this.skipDxfXDataApp(filer, String(compact[start + 1] ?? ''))) {
+          filer.writeTypedValues(this.importedXDataValues(start, end))
+        }
         start = end
       }
     }
@@ -1287,8 +1295,10 @@ export class AcDbObject<ATTRS extends AcDbObjectAttrs = AcDbObjectAttrs> {
     const map = this._xDataMap
     if (!map) return
 
-    for (const data of map.values()) {
-      filer.writeResultBuffer(data)
+    for (const [appId, data] of map) {
+      if (!this.skipDxfXDataApp(filer, appId)) {
+        filer.writeResultBuffer(data)
+      }
     }
   }
 

@@ -522,7 +522,10 @@ export abstract class AcDbEntity extends AcDbObject {
     filer.writeInt16(60, this.visibility ? 0 : 1)
     filer.writeCmColor(this.color)
     filer.writeLineWeight(370, this.lineWeight)
-    filer.writeTransparency(this.transparency)
+    // AutoCAD omits group 440 when the entity transparency is ByLayer.
+    if (!this.transparency.isByLayer) {
+      filer.writeTransparency(this.transparency)
+    }
     const owner = this.database.tables.blockTable.getIdAt(this.ownerId)
     if (owner?.isPaperSapce) {
       filer.writeInt16(67, 1)

@@ -105,6 +105,19 @@ describe('AcDbLibreDwgConverter', () => {
     }
   })
 
+  it('resets a reused database for pre-R13 or unknown DWG versions', () => {
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+
+    for (const acadver of ['AC1009', 'AC1.3', undefined]) {
+      const db = new AcDbDatabase()
+      converter.processHeaderPublic({ header: { ACADVER: 'AC1032' } }, db)
+      expect(db.version.name).toBe('AC1032')
+
+      converter.processHeaderPublic({ header: { ACADVER: acadver } }, db)
+      expect(db.version.name).toBe('AC1014')
+    }
+  })
+
   it('exports true colours of a DWG when dxfOut gets no version', () => {
     const converter = new TestLibreDwgConverter({ useWorker: false })
     const db = new AcDbDatabase()

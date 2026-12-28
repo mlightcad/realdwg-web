@@ -839,22 +839,28 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   /**
    * Sets the database version from `$ACADVER`, as the DXF header reader does.
    *
-   * Two kinds of drawings leave the version of the database alone:
+   * Two kinds of drawings use the default R14 version:
    * - LibreDWG reports names {@link AcDbDwgVersion} does not list, such as
    *   `AC1.3` or `AC103-4`. They must not fail the open.
    * - Before R13 there are no handles, layouts or OBJECTS. The database has
    *   them anyway, and `dxfOut()` without a version would drop them.
+   *
+   * Always assign a version so a reused database does not keep the version of
+   * the previously opened drawing.
    */
   private processAcadVersion(acadver: unknown, db: AcDbDatabase) {
-    if (typeof acadver !== 'string') return
-    let version: AcDbDwgVersion
-    try {
-      version = new AcDbDwgVersion(acadver.trim())
-    } catch {
-      return
+    let target = 'AC1014'
+    if (typeof acadver === 'string') {
+      try {
+        const version = new AcDbDwgVersion(acadver.trim())
+        if (version.capabilities.supportsObjectsSection) {
+          target = version.name
+        }
+      } catch {
+        // Unknown versions use the default.
+      }
     }
-    if (!version.capabilities.supportsObjectsSection) return
-    db.version = version.name
+    db.version = target
   }
 
   private processCommonTableEntryAttrs(
