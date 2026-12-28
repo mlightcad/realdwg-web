@@ -26,7 +26,7 @@ export class AcDbRasterImageDef extends AcDbObject {
   private _classVersion: number
   /** Image size in pixels, U and V values (DXF groups 10/20). */
   private _imageSize: AcGePoint2d
-  /** Default size of one pixel in drawing units, U and V values (DXF groups 11/12). */
+  /** Default size of one pixel in drawing units, U and V values (DXF groups 11/21). */
   private _pixelSize: AcGePoint2d
   /** Whether the image file is loaded (DXF group 280). */
   private _isLoaded = true
@@ -111,7 +111,7 @@ export class AcDbRasterImageDef extends AcDbObject {
 
   /**
    * Gets the default size of one pixel in drawing units (U/V values,
-   * DXF groups 11/12).
+   * DXF groups 11/21).
    */
   get pixelSize() {
     return this._pixelSize
@@ -119,7 +119,7 @@ export class AcDbRasterImageDef extends AcDbObject {
 
   /**
    * Sets the default size of one pixel in drawing units (U/V values,
-   * DXF groups 11/12).
+   * DXF groups 11/21).
    */
   set pixelSize(value: AcGePoint2d) {
     this._pixelSize.copy(value)
@@ -153,11 +153,14 @@ export class AcDbRasterImageDef extends AcDbObject {
     super.dxfOutFields(filer)
     filer.writeSubclassMarker('AcDbRasterImageDef')
     filer.writeInt32(90, this.classVersion)
-    filer.writeString(1, this.sourceFileName)
+    // AutoCAD writes the file name group even when the file name is empty.
+    if (this.sourceFileName === '') {
+      filer.writeRawPairs([{ code: 1, value: '' }])
+    } else {
+      filer.writeString(1, this.sourceFileName)
+    }
     filer.writePoint2d(10, this.imageSize)
-    // Pixel size uses groups 11/12 (not the usual 11/21 pairing).
-    filer.writeDouble(11, this.pixelSize.x)
-    filer.writeDouble(12, this.pixelSize.y)
+    filer.writePoint2d(11, this.pixelSize)
     filer.writeInt16(280, this.isLoaded ? 1 : 0)
     filer.writeInt16(281, this.resolutionUnits)
     return this
@@ -186,10 +189,10 @@ export class AcDbRasterImageDef extends AcDbObject {
           this.imageSize.y = n
           break
         case 11:
-          // Pixel size uses groups 11/12 (not the usual 11/21 pairing).
           this.pixelSize.x = n
           break
-        case 12:
+        case 12: // Written instead of 21 up to version 1.17.8.
+        case 21:
           this.pixelSize.y = n
           break
         case 280:
@@ -208,4 +211,3 @@ export class AcDbRasterImageDef extends AcDbObject {
     return this
   }
 }
-
