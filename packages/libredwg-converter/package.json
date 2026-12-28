@@ -55,7 +55,7 @@
     "test:node": "tsx --test __tests__/dxfExportRoundTrip.node.test.ts __tests__/assocArray.node.test.ts __tests__/mapLibreDwgConvertEx.node.test.ts"
   },
   "dependencies": {
-    "@mlightcad/libredwg-web": "0.10.1"
+    "@mlightcad/libredwg-web": "0.10.2"
   },
   "devDependencies": {
     "@mlightcad/data-model": "workspace:^",
