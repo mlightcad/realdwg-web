@@ -1086,13 +1086,24 @@ export class AcDbText extends AcDbEntity {
       )
       const ctx = preferred.contextData
       if (ctx instanceof AcDbTextObjectContextData) {
+        // Left-baseline text starts at the insertion point. Aligned and fit
+        // text also start there; their second point is the end of the run.
+        const h = ctx.horizontalMode
         const useAlignment =
-          ctx.horizontalMode !== AcDbTextHorizontalMode.LEFT ||
-          ctx.alignmentPoint.x !== 0 ||
-          ctx.alignmentPoint.y !== 0 ||
-          ctx.alignmentPoint.z !== 0
+          h !== AcDbTextHorizontalMode.ALIGNED &&
+          h !== AcDbTextHorizontalMode.FIT &&
+          (h !== AcDbTextHorizontalMode.LEFT ||
+            this._verticalModel !== AcDbTextVerticalMode.BASELINE)
         const ctxAnchor = useAlignment ? ctx.alignmentPoint : ctx.position
-        position = this.pointToWcs(ctxAnchor)
+        // AutoCAD stores annotation-scale text positions as 2D points. The
+        // elevation comes from the parent text entity.
+        const elevation =
+          useAlignment && this._hasAlignmentPoint
+            ? this._alignmentPoint.z
+            : this._position.z
+        position = this.pointToWcs(
+          new AcGePoint3d(ctxAnchor.x, ctxAnchor.y, elevation)
+        )
         rotation = ctx.rotation
       }
       annotationScale = acdbBuildAnnotationScaleDrawInfo(contexts, preferred)
@@ -1221,14 +1232,10 @@ export class AcDbText extends AcDbEntity {
     }
 
     const ap = this._alignmentPoint
-    // "Unset" is decided by the explicit-presence flag, not by coordinate
-    // equality: spec-compliant writers (ezdxf `set_placement`, AutoCAD) emit
-    // group 11 equal to group 10 when the insertion point coincides with the
-    // alignment point. The all-zero check stays as a guard for files that
-    // carry a degenerate zero group 11.
-    const apIsUnset =
-      !this._hasAlignmentPoint || (ap.x === 0 && ap.y === 0 && ap.z === 0)
-    if (apIsUnset) {
+    // "Unset" is decided by the explicit-presence flag, not by coordinates.
+    // AutoCAD allows justified text to be aligned at the origin or at a point
+    // equal to the insertion point.
+    if (!this._hasAlignmentPoint) {
       return {
         anchor: this.pointToWcs(this._position),
         attachmentPoint: AcGiMTextAttachmentPoint.BaselineLeft
@@ -1487,10 +1494,10 @@ export class AcDbText extends AcDbEntity {
   ) {
     this.position = new AcGePoint3d(px, py, pz)
     // The assignment goes through the setter (which marks the alignment
-    // point as provided), so set the flag explicitly afterwards: only a
-    // present and non-zero group 11 counts as provided; the fallback branch
-    // merely mirrors `position` into `alignmentPoint`.
-    if (hasAlignment && !(ax === 0 && ay === 0 && az === 0)) {
+    // point as provided), so set the flag explicitly afterwards. Every
+    // present group 11 counts as provided, including the origin; the fallback
+    // branch merely mirrors `position` into `alignmentPoint`.
+    if (hasAlignment) {
       this.alignmentPoint = new AcGePoint3d(ax, ay, az)
       this._hasAlignmentPoint = true
     } else {
@@ -1500,6 +1507,29 @@ export class AcDbText extends AcDbEntity {
     const normal = new AcGeVector3d(nx, ny, nz)
     if (normal.lengthSq() > 0) {
       this.normal.copy(normal.normalize())
+    }
+    // ATTRIB and ATTDEF read their vertical justification (group 74) later.
+    if (this.dxfTypeName === 'TEXT') {
+      this.finishDxfTextAlignment()
+    }
+  }
+
+  /**
+   * AutoCAD ignores the second alignment point of left-baseline text, which is
+   * commonly stored as zero. Mirror the insertion point in that case so a
+   * later change of justification or a mirror does not move the text to the
+   * origin.
+   */
+  protected finishDxfTextAlignment() {
+    if (
+      this._horizontalMode === AcDbTextHorizontalMode.LEFT &&
+      this._verticalModel === AcDbTextVerticalMode.BASELINE &&
+      this._hasAlignmentPoint &&
+      this._alignmentPoint.x === 0 &&
+      this._alignmentPoint.y === 0
+    ) {
+      this._alignmentPoint.copy(this._position)
+      this._hasAlignmentPoint = false
     }
   }
 }

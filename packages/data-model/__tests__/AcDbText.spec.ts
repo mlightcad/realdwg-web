@@ -6,15 +6,22 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcGiMTextAttachmentPoint } from '@mlightcad/graphic-interface'
 
-import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
+import { AcDbDxfFiler,acdbHostApplicationServices } from '../src/base'
 import { AcDbDatabase } from '../src/database'
-import { AcDbOsnapMode } from '../src/misc'
-import { AcDbDictionary } from '../src/object'
 import {
+  AcDbAttribute,
+  AcDbAttributeDefinition,
   AcDbText,
   AcDbTextHorizontalMode,
   AcDbTextVerticalMode
 } from '../src/entity'
+import { AcDbOsnapMode } from '../src/misc'
+import {
+  acdbAddAnnotationScaleToObject,
+  acdbGetAnnotationScaleContexts
+} from '../src/misc/AcDbAnnotationScale'
+import { AcDbDictionary } from '../src/object'
+import { AcDbTextObjectContextData } from '../src/object/AcDbTextObjectContextData'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 describe('AcDbText', () => {
@@ -131,6 +138,218 @@ describe('AcDbText', () => {
     expect(mtextData.position).toMatchObject({ x: 20, y: 80, z: 0 })
     expect(mtextData.attachmentPoint).toBe(
       AcGiMTextAttachmentPoint.MiddleCenter
+    )
+  })
+
+  it.each([0, 7])(
+    'anchors justified text at an explicitly stored origin (z=%s)',
+    z => {
+      const text = new AcDbText()
+      text.dxfInFields(
+        AcDbDxfFiler.fromString(
+          [
+            '100',
+            'AcDbEntity',
+            '100',
+            'AcDbText',
+            '10',
+            '-2',
+            '20',
+            '-1',
+            '30',
+            String(z),
+            '40',
+            '2',
+            '1',
+            'WM',
+            '72',
+            '1',
+            '11',
+            '0',
+            '21',
+            '0',
+            '31',
+            String(z),
+            '100',
+            'AcDbText',
+            '73',
+            '2',
+            ''
+          ].join('\n')
+        )
+      )
+      expect(text.hasAlignmentPoint).toBe(true)
+      expect(text.alignmentPoint).toMatchObject({ x: 0, y: 0, z })
+
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = db
+      text.database = db
+      const renderer = { mtext: jest.fn(() => ({})) } as unknown as {
+        mtext: jest.Mock
+      }
+      text.subWorldDraw(renderer as never, true)
+
+      const [mtextData] = renderer.mtext.mock.calls[0]
+      expect(mtextData.position).toMatchObject({ x: 0, y: 0, z })
+      expect(mtextData.attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.MiddleCenter
+      )
+      expect(text.subGetGripPoints()[0]).toMatchObject({ x: 0, y: 0, z })
+    }
+  )
+
+  describe.each([
+    ['TEXT', AcDbText, ''],
+    ['ATTRIB', AcDbAttribute, 'AcDbAttribute'],
+    ['ATTDEF', AcDbAttributeDefinition, 'AcDbAttributeDefinition']
+  ] as const)('%s DXF alignment', (type, Entity, subclass) => {
+    const read = (vertical: number, z: number) => {
+      const entity = new Entity()
+      const fields: (string | number)[] = [
+        100,
+        'AcDbEntity',
+        100,
+        'AcDbText',
+        10,
+        20,
+        20,
+        30,
+        30,
+        z,
+        40,
+        2,
+        1,
+        'WM',
+        72,
+        0,
+        11,
+        0,
+        21,
+        0,
+        31,
+        z,
+        100,
+        type === 'TEXT' ? 'AcDbText' : subclass,
+        type === 'TEXT' ? 73 : 74,
+        vertical
+      ]
+      entity.dxfInFields(AcDbDxfFiler.fromString(fields.join('\n') + '\n'))
+      return entity
+    }
+
+    it.each([0, 7])(
+      'keeps vertical-only justification at the origin (z=%s)',
+      z => {
+        const entity = read(3, z)
+        expect(entity.hasAlignmentPoint).toBe(true)
+        expect(entity.subGetGripPoints()[0]).toMatchObject({ x: 0, y: 0, z })
+      }
+    )
+
+    it.each([0, 7])(
+      'starts from the insertion point when changing default justification (z=%s)',
+      z => {
+        const entity = read(0, z)
+        expect(entity.hasAlignmentPoint).toBe(false)
+        expect(entity.subGetGripPoints()[0]).toMatchObject({ x: 20, y: 30, z })
+        const prop = entity.properties.groups
+          .flatMap(group => group.properties)
+          .find(p => p.name === 'horizontalMode')!
+        prop.accessor.set?.(AcDbTextHorizontalMode.CENTER)
+        expect(entity.subGetGripPoints()[0]).toMatchObject({
+          x: 20,
+          y: 30,
+          z
+        })
+      }
+    )
+  })
+
+  describe('annotative text alignment', () => {
+    const contextDxf = (horizontal: number, alignment: [number, number]) =>
+      [
+        100,
+        'AcDbObjectContextData',
+        70,
+        4,
+        290,
+        1,
+        100,
+        'AcDbAnnotScaleObjectContextData',
+        340,
+        '138',
+        70,
+        horizontal,
+        50,
+        90,
+        10,
+        30,
+        20,
+        40,
+        11,
+        alignment[0],
+        21,
+        alignment[1],
+        ''
+      ].join('\n')
+
+    it('reads and writes annotation contexts in the AutoCAD DXF format', () => {
+      const ctx = new AcDbTextObjectContextData()
+      ctx.dxfInFields(AcDbDxfFiler.fromString(contextDxf(1, [0, 0])))
+      expect(ctx.horizontalMode).toBe(AcDbTextHorizontalMode.CENTER)
+      expect(ctx.rotation).toBeCloseTo(Math.PI / 2)
+      expect(ctx.position).toMatchObject({ x: 30, y: 40, z: 0 })
+      expect(ctx.alignmentPoint).toMatchObject({ x: 0, y: 0, z: 0 })
+
+      const filer = new AcDbDxfFiler()
+      ctx.dxfOutFields(filer)
+      const output = filer.toString()
+      expect(output).not.toContain('100\nAcDbTextObjectContextData\n')
+      expect(output).toContain('50\n90\n10\n30\n20\n40\n11\n0\n21\n0\n')
+    })
+
+    it.each([
+      [0, 0, [50, 60], [30, 40]],
+      [0, 3, [0, 0], [0, 0]],
+      [1, 0, [0, 0], [0, 0]],
+      [2, 2, [50, 60], [50, 60]],
+      [4, 0, [0, 0], [0, 0]],
+      [3, 0, [50, 60], [30, 40]],
+      [5, 0, [50, 60], [30, 40]]
+    ] as const)(
+      'places annotative text by justification (h=%s, v=%s)',
+      (horizontal, vertical, alignment, expected) => {
+        const db = new AcDbDatabase()
+        db.createDefaultData()
+        acdbHostApplicationServices().workingDatabase = db
+        const text = new AcDbText()
+        text.height = 2
+        text.position = new AcGePoint3d(20, 25, 7)
+        text.alignmentPoint = new AcGePoint3d(alignment[0], alignment[1], 7)
+        text.horizontalMode = horizontal
+        text.verticalMode = vertical
+        db.tables.blockTable.modelSpace.appendEntity(text)
+        expect(acdbAddAnnotationScaleToObject(text, '1:50')).toBe(true)
+
+        const ctx = acdbGetAnnotationScaleContexts(text)[0]
+          .contextData as AcDbTextObjectContextData
+        const scaleId = ctx.scaleId
+        ctx.dxfInFields(
+          AcDbDxfFiler.fromString(
+            contextDxf(horizontal, [alignment[0], alignment[1]])
+          )
+        )
+        ctx.scaleId = scaleId
+
+        const presentation = text.resolveAnnotativePresentation()
+        expect(presentation.position).toMatchObject({
+          x: expected[0],
+          y: expected[1],
+          z: 7
+        })
+        expect(presentation.rotation).toBeCloseTo(Math.PI / 2)
+      }
     )
   })
 

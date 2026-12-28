@@ -927,16 +927,18 @@ export class AcDbEntityConverter {
     dbEntity.position.copy(text.startPoint)
     // Propagate DXF group 11 (alignment point) so non-default justifications
     // place the text correctly. `endPoint` is libredwg's name for the
-    // alignment point on a TEXT entity. Fall back to startPoint when group
-    // 11 is missing or surfaces as the zero point ??see comment in
-    // `convertAttributeCommon`.
+    // alignment point on a TEXT entity. Justified text uses group 11 even
+    // when it is the origin.
+    const justified = !!text.halign || !!text.valign
+    // DWG text stores one elevation for both points, so only X and Y
+    // determine whether the alignment point is at the origin.
     const isEndPointZero =
-      !text.endPoint ||
-      (text.endPoint.x === 0 &&
-        text.endPoint.y === 0 &&
-        ((text.endPoint as { z?: number }).z ?? 0) === 0)
+      !text.endPoint || (text.endPoint.x === 0 && text.endPoint.y === 0)
     if (text.endPoint && !isEndPointZero) {
       dbEntity.alignmentPoint.copy(text.endPoint)
+      dbEntity.hasAlignmentPoint = true
+    } else if (justified) {
+      dbEntity.alignmentPoint.copy(new AcGePoint3d(0, 0, dbEntity.position.z))
       dbEntity.hasAlignmentPoint = true
     } else {
       dbEntity.alignmentPoint.copy(text.startPoint)
@@ -1879,18 +1881,17 @@ export class AcDbEntityConverter {
     // so DXF round-trip preserves the original value. Prefer the dedicated
     // field on the parent entity (3D for ATTRIB, 2D for ATTDEF); fall back
     // to the embedded text's `endPoint` which carries the same information.
-    // libredwg sometimes surfaces a zero point for entities that simply
-    // omit group 11 in the source DWG ??fall back to startPoint so the
-    // alignment anchor never collapses to the world origin and is always
-    // moved consistently with the position by `transformBy`.
+    // Justified attributes use group 11 even when it is the origin. Default
+    // left-baseline attributes fall back to startPoint when group 11 is zero.
     const alignmentPoint = attrib.alignmentPoint ?? text.endPoint
+    const justified = !!text.halign || !!text.valign
     const isAlignmentPointZero =
-      !alignmentPoint ||
-      (alignmentPoint.x === 0 &&
-        alignmentPoint.y === 0 &&
-        ((alignmentPoint as { z?: number }).z ?? 0) === 0)
+      !alignmentPoint || (alignmentPoint.x === 0 && alignmentPoint.y === 0)
     if (alignmentPoint && !isAlignmentPointZero) {
       dbAttrib.alignmentPoint.copy(alignmentPoint)
+      dbAttrib.hasAlignmentPoint = true
+    } else if (justified) {
+      dbAttrib.alignmentPoint.copy(new AcGePoint3d(0, 0, dbAttrib.position.z))
       dbAttrib.hasAlignmentPoint = true
     } else {
       dbAttrib.alignmentPoint.copy(text.startPoint)
