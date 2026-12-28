@@ -1,5 +1,15 @@
 # @mlightcad/graphic-interface
 
+## 3.17.8
+
+### Patch Changes
+
+- fix: improves DXF compatibility with AutoCAD by retaining the original DWG version, writing empty UCS header values, encoding transparency correctly, and preserving proxy entities, OLE objects, and thumbnails. Proxy graphic text now rotates to the correct angle, viewports clip to geometrically closed splines, and renderers receive block reference colours for text with inline ByBlock colours
+- 0a33934: Pass the color of the block reference to renderers as `AcGiSubEntityTraits.byBlockColor`, for text with an inline ByBlock color (`\C0`), and keep the templates of blocks with such text apart per color. Resolve ByLayer multileader block content colors against the effective layer.
+- Updated dependencies
+  - @mlightcad/common@1.17.8
+  - @mlightcad/geometry-engine@3.17.8
+
 ## 3.17.7
 
 ### Patch Changes

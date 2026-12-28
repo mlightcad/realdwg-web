@@ -1,5 +1,22 @@
 # @mlightcad/data-model
 
+## 1.17.8
+
+### Patch Changes
+
+- fix: improves DXF compatibility with AutoCAD by retaining the original DWG version, writing empty UCS header values, encoding transparency correctly, and preserving proxy entities, OLE objects, and thumbnails. Proxy graphic text now rotates to the correct angle, viewports clip to geometrically closed splines, and renderers receive block reference colours for text with inline ByBlock colours
+- b863350: Write the empty value of `$UCSBASE` and `$UCSNAME` to DXF, as AutoCAD does. Without it, ezdxf could not open any DXF file written by `dxfOut`. Omit `$UCSBASE` before AutoCAD 2000 (AC1015), matching AutoCAD.
+- f8f2f41: Write entity and layer transparency to DXF using AutoCAD's encoding.
+- 0a33934: Pass the color of the block reference to renderers as `AcGiSubEntityTraits.byBlockColor`, for text with an inline ByBlock color (`\C0`), and keep the templates of blocks with such text apart per color. Resolve ByLayer multileader block content colors against the effective layer.
+- 33c6031: Preserve proxy entity data, OLE objects, and thumbnail images when saving DXF files, using AutoCAD's binary encoding and version-specific proxy group codes.
+- 517ea5e: Draw text in the graphics of proxy entities at the right angle: pass its rotation in radians.
+- e2b25d7: Clip viewports to geometrically closed splines whose closed flag is not set.
+- Updated dependencies
+- Updated dependencies [0a33934]
+  - @mlightcad/common@1.17.8
+  - @mlightcad/geometry-engine@3.17.8
+  - @mlightcad/graphic-interface@3.17.8
+
 ## 1.17.7
 
 ### Patch Changes

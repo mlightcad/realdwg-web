@@ -1,5 +1,20 @@
 # @mlightcad/libredwg-converter
 
+## 3.17.8
+
+### Patch Changes
+
+- f8f2f41: Set the database version from the version of the DWG, so that `dxfOut()` without a version writes that version and proxy graphics are read with the right layout.
+- fix: improves DXF compatibility with AutoCAD by retaining the original DWG version, writing empty UCS header values, encoding transparency correctly, and preserving proxy entities, OLE objects, and thumbnails. Proxy graphic text now rotates to the correct angle, viewports clip to geometrically closed splines, and renderers receive block reference colours for text with inline ByBlock colours
+- Updated dependencies
+- Updated dependencies [b863350]
+- Updated dependencies [f8f2f41]
+- Updated dependencies [0a33934]
+- Updated dependencies [33c6031]
+- Updated dependencies [517ea5e]
+- Updated dependencies [e2b25d7]
+  - @mlightcad/data-model@1.17.8
+
 ## 3.17.7
 
 ### Patch Changes
