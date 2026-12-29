@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.17.10
+
+### Patch Changes
+
+- feat: draws shaded meshes from visual-style display settings so Realistic, Conceptual, and Shaded-with-edges lighting, face quality, and edge overlays match AutoCAD. Decoded Tianzheng objects now expose General and object properties in the inspector instead of proxy metadata, with points following the entity world transform. The LibreDWG converter also upgrades libredwg-web to v0.10.3
+
 ## 1.17.9
 
 ### Patch Changes
