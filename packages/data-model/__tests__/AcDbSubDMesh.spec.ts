@@ -5,9 +5,12 @@ import {
   DEFAULT_ACGI_CONTEXT
 } from '@mlightcad/graphic-interface'
 
-import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import { AcDbDatabase } from '../src/database'
-import { acdbCreateEntityForDxfIn, acdbDxfInEntity } from '../src/dxf/AcDbDxfEntityFactory'
+import {
+  acdbCreateEntityForDxfIn,
+  acdbDxfInEntity
+} from '../src/dxf/AcDbDxfEntityFactory'
 import { AcDbSubDMesh } from '../src/entity'
 import { AcDbVisualStyle } from '../src/object/AcDbVisualStyle'
 
@@ -463,6 +466,27 @@ describe('AcDbSubDMesh', () => {
 
       expect(renderer.triangleMesh).not.toHaveBeenCalled()
       expect(renderer.lineSegments).toHaveBeenCalled()
+    })
+
+    it('draws a filled mesh plus edges for ShadedWithEdges', () => {
+      const db = createWorkingDb()
+      const style = new AcDbVisualStyle()
+      style.description = 'ShadedWithEdges'
+      style.type = AcGiVisualStyleType.ShadedWithEdges
+      db.objects.visualStyle.setAt(style.description, style)
+      const active = db.ensureActiveVport()
+      active.visualStyleObjectId = style.objectId
+      active.renderMode = AcGiRenderMode.GOURAUD_SHADED_WITH_WIREFRAME
+
+      const mesh = unitQuadMesh()
+      db.tables.blockTable.modelSpace.appendEntity(mesh)
+      const renderer = createRenderer(db)
+
+      mesh.worldDraw(renderer as never)
+
+      expect(renderer.triangleMesh).toHaveBeenCalled()
+      expect(renderer.lineSegments).toHaveBeenCalled()
+      expect(renderer.group).toHaveBeenCalled()
     })
 
     it('draws a triangle mesh for Realistic when the renderer supports it', () => {

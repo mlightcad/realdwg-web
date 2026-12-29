@@ -37,7 +37,7 @@ import {
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import type { AcDbIdMapping } from '../base/AcDbIdMapping.js'
 import { AcDbDwgVersion } from '../database/AcDbDwgVersion.js'
-import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
+import { acdbResolveMeshDisplay } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 
@@ -565,11 +565,8 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
    * could be extracted.
    */
   subWorldDraw(renderer: AcGiRenderer) {
-    if (
-      this._mesh &&
-      renderer.triangleMesh &&
-      !acdbPreferMeshWireframe(renderer)
-    ) {
+    const display = acdbResolveMeshDisplay(renderer)
+    if (this._mesh && renderer.triangleMesh && display.kind !== 'wireframe') {
       const positions: number[] = []
       const indices: number[] = []
       for (const face of this._mesh.triangles) {
@@ -585,18 +582,17 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
           )
         }
       }
-      return renderer.triangleMesh(
+      const mesh = renderer.triangleMesh(
         new Float64Array(positions),
         new Uint32Array(indices)
       )
+      if (display.kind === 'shadedWithEdges' && this._wireframe.length >= 6) {
+        return renderer.group([mesh, this.drawWireframe(renderer)])
+      }
+      return mesh
     }
     if (this._wireframe.length >= 6) {
-      const vertexCount = this._wireframe.length / 3
-      const indices = new Uint16Array(vertexCount)
-      for (let i = 0; i < vertexCount; i++) {
-        indices[i] = i
-      }
-      return renderer.lineSegments(this._wireframe, 3, indices)
+      return this.drawWireframe(renderer)
     }
 
     if (this._points.length === 0) {
@@ -626,6 +622,28 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
       0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7
     ])
     return renderer.lineSegments(buffer, 3, indices)
+  }
+
+  /**
+   * Decoded ACIS edge segments used by wireframe and shaded-with-edges.
+   *
+   * `lineSegments()` takes 16-bit indices, so large edge buffers are split
+   * into even-sized chunks that keep each segment's two endpoints together.
+   */
+  private drawWireframe(renderer: AcGiRenderer) {
+    const maxPointsPerChunk = 0xfffe
+    const vertexCount = Math.floor(this._wireframe.length / 3)
+    const entities = []
+    for (let start = 0; start < vertexCount; start += maxPointsPerChunk) {
+      const count = Math.min(maxPointsPerChunk, vertexCount - start)
+      const buffer = this._wireframe.subarray(start * 3, (start + count) * 3)
+      const indices = new Uint16Array(count)
+      for (let i = 0; i < count; i++) {
+        indices[i] = i
+      }
+      entities.push(renderer.lineSegments(buffer, 3, indices))
+    }
+    return entities.length === 1 ? entities[0] : renderer.group(entities)
   }
 
   /**
@@ -890,10 +908,7 @@ export abstract class AcDbModelerGeometry extends AcDbEntity {
    * @param _value - Numeric group value.
    * @returns True when the group was consumed by the subclass.
    */
-  protected applyModelerEntityDxfGroup(
-    _code: number,
-    _value: number
-  ): boolean {
+  protected applyModelerEntityDxfGroup(_code: number, _value: number): boolean {
     return false
   }
 }

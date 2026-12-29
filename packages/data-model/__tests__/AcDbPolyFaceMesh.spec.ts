@@ -195,7 +195,9 @@ describe('AcDbPolyFaceMesh', () => {
 
     expect(result).toBe(rendered)
     expect(renderer.lines).toHaveBeenCalledTimes(1)
-    expect(linesArg).toHaveLength(12)
+    // Triangle contributes 3 edges; the second face hides the edge that
+    // starts at vertex 3, and index 99 is ignored.
+    expect(linesArg).toHaveLength(10)
     expect(linesArg[0]).toMatchObject({ x: 0, y: 0, z: 0 })
     expect(linesArg[1]).toMatchObject({ x: 1, y: 0, z: 0 })
     expect(linesArg[6]).toMatchObject({ x: 0, y: 0, z: 0 })

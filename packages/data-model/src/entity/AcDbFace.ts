@@ -12,7 +12,7 @@ import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
-import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
+import { acdbResolveMeshDisplay } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 import { acdbPointArrayProperty } from './AcDbEntityPropertyHelpers.js'
@@ -344,9 +344,10 @@ export class AcDbFace extends AcDbEntity {
    * Draws this face using the specified renderer.
    *
    * Shaded styles fill the face when the renderer supports triangle meshes;
-   * wireframe styles draw only the visible edges. 3DFACE always has four
-   * logical corners — a triangle repeats the third corner as the fourth —
-   * so wireframe wraps with `% 4` against that corner list.
+   * shaded-with-edges styles also draw the visible edges. Wireframe styles
+   * draw only the visible edges. 3DFACE always has four logical corners — a
+   * triangle repeats the third corner as the fourth — so edges wrap with
+   * `% 4` against that corner list.
    *
    * @param renderer - The renderer to use for drawing
    * @returns The rendered face entity, or undefined if drawing failed
@@ -360,8 +361,9 @@ export class AcDbFace extends AcDbEntity {
         this._vertices[2].y === this._vertices[3].y &&
         this._vertices[2].z === this._vertices[3].z)
 
+    const display = acdbResolveMeshDisplay(renderer)
     if (
-      !acdbPreferMeshWireframe(renderer) &&
+      display.kind !== 'wireframe' &&
       renderer.triangleMesh &&
       num >= 3 &&
       this._vertices.every(
@@ -384,11 +386,23 @@ export class AcDbFace extends AcDbEntity {
       const indices = isTriangle
         ? new Uint32Array([0, 1, 2])
         : new Uint32Array([0, 1, 2, 0, 2, 3])
-      return renderer.triangleMesh(positions, indices)
+      const mesh = renderer.triangleMesh(positions, indices)
+      if (display.kind === 'shadedWithEdges') {
+        return renderer.group([mesh, this.drawVisibleEdges(renderer)])
+      }
+      return mesh
     }
 
-    // Four logical corners via getVertexAt so a 3-vertex face still closes
-    // correctly (corner 3 clamps to corner 2) without indexing past the buffer.
+    return this.drawVisibleEdges(renderer)
+  }
+
+  /**
+   * Visible edges used by wireframe and shaded-with-edges display.
+   *
+   * Four logical corners via getVertexAt so a 3-vertex face still closes
+   * correctly (corner 3 clamps to corner 2) without indexing past the buffer.
+   */
+  private drawVisibleEdges(renderer: AcGiRenderer) {
     const buffer = new Float32Array(12)
     const edgePairs: number[] = []
     for (let i = 0; i < 4; i++) {

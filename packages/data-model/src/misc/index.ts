@@ -176,7 +176,14 @@ export {
 export {
   acdbIs2dWireframeDisplay,
   acdbIsWireframeVisualStyleType,
-  acdbPreferMeshWireframe
+  acdbPreferMeshWireframe,
+  acdbResolveMeshDisplay
+} from './AcDbVisualStyleDisplay.js'
+export type {
+  AcDbMeshDisplay,
+  AcDbMeshDisplayKind,
+  AcDbMeshFaceQuality,
+  AcDbMeshLighting
 } from './AcDbVisualStyleDisplay.js'
 export {
   acdbEstimateDatabaseMemory,

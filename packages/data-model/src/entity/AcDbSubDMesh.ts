@@ -8,7 +8,7 @@ import {
 import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
-import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
+import { acdbResolveMeshDisplay } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 
@@ -192,8 +192,16 @@ export class AcDbSubDMesh extends AcDbEntity {
     })
     if (triangles.length === 0) return undefined
 
-    if (!acdbPreferMeshWireframe(renderer) && renderer.triangleMesh) {
-      return renderer.triangleMesh(this._vertices, Uint32Array.from(triangles))
+    const display = acdbResolveMeshDisplay(renderer)
+    if (display.kind !== 'wireframe' && renderer.triangleMesh) {
+      const mesh = renderer.triangleMesh(
+        this._vertices,
+        Uint32Array.from(triangles)
+      )
+      if (display.kind === 'shadedWithEdges') {
+        return renderer.group([mesh, this.drawEdges(renderer, edges)])
+      }
+      return mesh
     }
     return this.drawEdges(renderer, edges)
   }
