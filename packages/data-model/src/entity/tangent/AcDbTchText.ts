@@ -122,20 +122,59 @@ export class AcDbTchText extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'text',
-        type: 'string',
-        editable: false,
-        accessor: { get: () => this.text }
-      },
-      {
-        name: 'height',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.height }
-      }
+    const props: AcDbEntityRuntimeProperty[] = [
+      this.tchProp('text', 'string', () => this.text),
+      ...this.tchPointProps(
+        ['positionX', 'positionY', 'positionZ'],
+        () => this.position
+      ),
+      this.tchProp('height', 'float', () => this.height),
+      this.tchProp('widthFactor', 'float', () => this.widthFactor),
+      this.tchProp('oblique', 'float', () => this.obliqueAngle),
+      this.tchProp('rotation', 'float', () => this.rotation),
+      this.tchEnumProp('horizontalMode', () => this.horizontalMode, [
+        { label: 'Left', value: AcDbTextHorizontalMode.LEFT },
+        { label: 'Center', value: AcDbTextHorizontalMode.CENTER },
+        { label: 'Right', value: AcDbTextHorizontalMode.RIGHT },
+        { label: 'Aligned', value: AcDbTextHorizontalMode.ALIGNED },
+        { label: 'Middle', value: AcDbTextHorizontalMode.MIDDLE },
+        { label: 'Fit', value: AcDbTextHorizontalMode.FIT }
+      ]),
+      this.tchEnumProp('verticalMode', () => this.verticalMode, [
+        { label: 'Baseline', value: AcDbTextVerticalMode.BASELINE },
+        { label: 'Bottom', value: AcDbTextVerticalMode.BOTTOM },
+        { label: 'Middle', value: AcDbTextVerticalMode.MIDDLE },
+        { label: 'Top', value: AcDbTextVerticalMode.TOP }
+      ]),
+      this.tchProp('showDoubleRule', 'boolean', () => this.showDoubleRule)
     ]
+    if (this.alignmentPoint) {
+      props.push(
+        ...this.tchPointProps(
+          ['alignmentPointX', 'alignmentPointY', 'alignmentPointZ'],
+          () => this.alignmentPoint!
+        )
+      )
+    }
+    if (this.paperHeight !== undefined) {
+      props.push(
+        this.tchProp('paperHeight', 'float', () => this.paperHeight ?? 0)
+      )
+    }
+    if (this.styleName) {
+      props.push(
+        this.tchProp('styleName', 'string', () => this.styleName ?? '')
+      )
+    }
+    if (this.subText) {
+      props.push(this.tchProp('subText', 'string', () => this.subText ?? ''))
+      if (this.subTextHeight !== undefined) {
+        props.push(
+          this.tchProp('subTextHeight', 'float', () => this.subTextHeight ?? 0)
+        )
+      }
+    }
+    return props
   }
 }
 
@@ -172,25 +211,37 @@ export class AcDbTchMText extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'contents',
-        type: 'string',
-        editable: false,
-        accessor: { get: () => this.contents }
-      },
-      {
-        name: 'height',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.height }
-      },
-      {
-        name: 'width',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.width }
-      }
+    const props: AcDbEntityRuntimeProperty[] = [
+      this.tchProp('contents', 'string', () => this.contents),
+      ...this.tchPointProps(
+        ['positionX', 'positionY', 'positionZ'],
+        () => this.position
+      ),
+      this.tchProp('height', 'float', () => this.height),
+      this.tchProp('width', 'float', () => this.width),
+      this.tchProp('widthFactor', 'float', () => this.widthFactor),
+      this.tchProp('rotation', 'float', () => this.rotation),
+      this.tchProp('lineSpacingFactor', 'float', () => this.lineSpacingFactor),
+      this.tchEnumProp(
+        'attachmentPoint',
+        () => this.attachmentPoint,
+        [1, 2, 3, 4, 5, 6, 7, 8, 9].map(value => ({
+          label: AcGiMTextAttachmentPoint[value]!,
+          value
+        }))
+      ),
+      this.tchProp('borderType', 'int', () => this.borderType)
     ]
+    if (this.paperHeight !== undefined) {
+      props.push(
+        this.tchProp('paperHeight', 'float', () => this.paperHeight ?? 0)
+      )
+    }
+    if (this.styleName) {
+      props.push(
+        this.tchProp('styleName', 'string', () => this.styleName ?? '')
+      )
+    }
+    return props
   }
 }

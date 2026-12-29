@@ -76,20 +76,43 @@ export class AcDbTchMepSegment extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'segmentKind',
-        type: 'string',
-        editable: false,
-        accessor: { get: () => this.segmentKind }
-      },
-      {
-        name: 'width',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.width }
-      }
+    const props: AcDbEntityRuntimeProperty[] = [
+      this.tchEnumProp('segmentKind', () => this.segmentKind, [
+        { label: 'TchSegPipe', value: 'pipe' },
+        { label: 'TchSegFloorPipe', value: 'floorPipe' },
+        { label: 'TchSegDoubleLinePipe', value: 'doubleLinePipe' },
+        { label: 'TchSegHvacDuct', value: 'hvacDuct' },
+        { label: 'TchSegCableTray', value: 'cableTray' },
+        { label: 'TchSegTrench', value: 'trench' }
+      ]),
+      this.tchProp('width', 'float', () => this.width),
+      this.tchProp('doubleLine', 'boolean', () => this.doubleLine),
+      this.tchProp('centerLine', 'boolean', () => this.centerLine),
+      this.tchProp('vertexCount', 'int', () => this.vertices.length)
     ]
+    if (this.vertices.length > 0) {
+      props.push(
+        ...this.tchPointProps(['startX', 'startY', 'startZ'], () => {
+          const vertex = this.vertices[0]!
+          return { x: vertex.x, y: vertex.y, z: vertex.z ?? 0 }
+        }),
+        ...this.tchPointProps(['endX', 'endY', 'endZ'], () => {
+          const vertex = this.vertices[this.vertices.length - 1]!
+          return { x: vertex.x, y: vertex.y, z: vertex.z ?? 0 }
+        })
+      )
+    }
+    if (this.height !== undefined) {
+      props.push(this.tchProp('height', 'float', () => this.height ?? 0))
+    }
+    if (this.diameter !== undefined) {
+      props.push(this.tchProp('diameter', 'float', () => this.diameter ?? 0))
+    }
+    if (this.label) {
+      props.push(this.tchProp('label', 'string', () => this.label ?? ''))
+      props.push(this.tchProp('labelHeight', 'float', () => this.labelHeight))
+    }
+    return props
   }
 }
 
@@ -153,25 +176,28 @@ export class AcDbTchEquipment extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'equipmentKind',
-        type: 'string',
-        editable: false,
-        accessor: { get: () => this.equipmentKind }
-      },
-      {
-        name: 'width',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.width }
-      },
-      {
-        name: 'depth',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.depth }
-      }
+    const props: AcDbEntityRuntimeProperty[] = [
+      this.tchEnumProp(
+        'equipmentKind',
+        () => this.equipmentKind,
+        this.tchKindOptions(this.equipmentKind)
+      ),
+      ...this.tchPointProps(
+        ['centerX', 'centerY', 'centerZ'],
+        () => this.center
+      ),
+      this.tchProp('width', 'float', () => this.width),
+      this.tchProp('depth', 'float', () => this.depth),
+      this.tchProp('rotation', 'float', () => this.rotation)
     ]
+    if (this.label) {
+      props.push(this.tchProp('label', 'string', () => this.label ?? ''))
+    }
+    if (this.blockName) {
+      props.push(
+        this.tchProp('blockName', 'string', () => this.blockName ?? '')
+      )
+    }
+    return props
   }
 }

@@ -151,32 +151,24 @@ export class AcDbTchWall extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'thickness',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.totalThickness }
-      },
-      {
-        name: 'leftOffset',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.leftOffset }
-      },
-      {
-        name: 'rightOffset',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.rightOffset }
-      },
-      {
-        name: 'height',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.height }
-      }
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchPointProps(['startX', 'startY', 'startZ'], () => this.start),
+      ...this.tchPointProps(['endX', 'endY', 'endZ'], () => this.end),
+      this.tchProp('thickness', 'float', () => this.totalThickness),
+      this.tchProp('leftOffset', 'float', () => this.leftOffset),
+      this.tchProp('rightOffset', 'float', () => this.rightOffset),
+      this.tchProp('height', 'float', () => this.height),
+      this.tchProp('bulge', 'float', () => this.bulge),
+      this.tchProp('isCurtainWall', 'boolean', () => this.isCurtainWall),
+      this.tchProp('drawStartCap', 'boolean', () => this.drawStartCap),
+      this.tchProp('drawEndCap', 'boolean', () => this.drawEndCap)
     ]
+    if (this.isCurtainWall) {
+      props.push(
+        this.tchProp('mullionSpacing', 'float', () => this.mullionSpacing)
+      )
+    }
+    return props
   }
 }
 
@@ -364,36 +356,44 @@ export class AcDbTchOpening extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'width',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.width }
-      },
-      {
-        name: 'height',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.height }
-      },
-      {
-        name: 'sillHeight',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.sillHeight }
-      },
-      ...(this.label
-        ? [
-            {
-              name: 'label',
-              type: 'string' as const,
-              editable: false,
-              accessor: { get: () => this.label ?? '' }
-            }
-          ]
-        : [])
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchPointProps(
+        ['centerX', 'centerY', 'centerZ'],
+        () => this.center
+      ),
+      this.tchProp('width', 'float', () => this.width),
+      this.tchProp('height', 'float', () => this.height),
+      this.tchProp('halfThickness', 'float', () => this.halfThickness),
+      this.tchProp('sillHeight', 'float', () => this.sillHeight),
+      this.tchProp('rotation', 'float', () => this.rotation),
+      this.tchEnumProp('swingType', () => this.swingType, [
+        { label: 'TchSwingWindow', value: 0 },
+        { label: 'TchSwingSingleDoor', value: 1 },
+        { label: 'TchSwingDoubleDoor', value: 2 },
+        { label: 'TchSwingSliding', value: 3 },
+        { label: 'TchSwingCorner', value: 4 }
+      ]),
+      this.tchProp('flipX', 'boolean', () => this.flipX),
+      this.tchProp('flipY', 'boolean', () => this.flipY)
     ]
+    if (this.swingType === 4) {
+      props.push(this.tchProp('cornerAngle', 'float', () => this.cornerAngle))
+    }
+    if (this.secondWidth !== undefined) {
+      props.push(
+        this.tchProp('secondWidth', 'float', () => this.secondWidth ?? 0)
+      )
+    }
+    if (this.label) {
+      props.push(this.tchProp('label', 'string', () => this.label ?? ''))
+      props.push(this.tchProp('labelHeight', 'float', () => this.labelHeight))
+    }
+    if (this.blockName) {
+      props.push(
+        this.tchProp('blockName', 'string', () => this.blockName ?? '')
+      )
+    }
+    return props
   }
 }
 
@@ -456,22 +456,31 @@ export class AcDbTchSpace extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    const props: AcDbEntityRuntimeProperty[] = []
+    const props: AcDbEntityRuntimeProperty[] = [
+      this.tchProp('closed', 'boolean', () => this.closed),
+      this.tchProp('labelHeight', 'float', () => this.labelHeight)
+    ]
     if (this.name !== undefined) {
-      props.push({
-        name: 'roomName',
-        type: 'string',
-        editable: false,
-        accessor: { get: () => this.name ?? '' }
-      })
+      props.push(this.tchProp('roomName', 'string', () => this.name ?? ''))
+    }
+    if (this.number !== undefined) {
+      props.push(this.tchProp('number', 'string', () => this.number ?? ''))
     }
     if (this.areaM2 !== undefined) {
-      props.push({
-        name: 'areaM2',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.areaM2 ?? 0 }
-      })
+      props.push(this.tchProp('areaM2', 'float', () => this.areaM2 ?? 0))
+    }
+    if (this.perimeterMm !== undefined) {
+      props.push(
+        this.tchProp('perimeterMm', 'float', () => this.perimeterMm ?? 0)
+      )
+    }
+    if (this.labelPosition) {
+      props.push(
+        ...this.tchPointProps(
+          ['positionX', 'positionY', 'positionZ'],
+          () => this.labelPosition!
+        )
+      )
     }
     return props
   }
@@ -499,6 +508,23 @@ export class AcDbTchSheet extends AcDbTchEntity {
   title?: string
   titleHeight = 450
   cells: AcDbTchSheetCellSpec[] = []
+
+  protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchPointProps(
+        ['originX', 'originY', 'originZ'],
+        () => this.origin
+      ),
+      this.tchProp('rotation', 'float', () => this.rotation),
+      this.tchProp('rowCount', 'int', () => this.rowHeights.length),
+      this.tchProp('columnCount', 'int', () => this.colWidths.length),
+      this.tchProp('titleHeight', 'float', () => this.titleHeight)
+    ]
+    if (this.title) {
+      props.push(this.tchProp('title', 'string', () => this.title ?? ''))
+    }
+    return props
+  }
 
   override buildPrimitives(): AcDbEntity[] {
     if (this.rowHeights.length === 0 || this.colWidths.length === 0) return []
@@ -580,6 +606,22 @@ export class AcDbTchOutline extends AcDbTchEntity {
   loops: AcDbTchPolylineLoopLike[] = []
   extraLines: Array<{ start: AcGePoint3d; end: AcGePoint3d }> = []
   labels: AcDbTchLabelLike[] = []
+
+  protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchLoopProps(() => this.loops)
+    ]
+    if (this.labels.some(item => item.text)) {
+      props.push(
+        this.tchProp(
+          'label',
+          'string',
+          () => this.labels.find(item => item.text)?.text ?? ''
+        )
+      )
+    }
+    return props
+  }
 
   override buildPrimitives(): AcDbEntity[] {
     const out: AcDbEntity[] = []
@@ -748,26 +790,39 @@ export class AcDbTchStair extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'stairType',
-        type: 'string',
-        editable: false,
-        accessor: { get: () => this.stairType }
-      },
-      {
-        name: 'stepCount',
-        type: 'int',
-        editable: false,
-        accessor: { get: () => this.stepCount }
-      },
-      {
-        name: 'stepTread',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.stepTread }
-      }
+    const props: AcDbEntityRuntimeProperty[] = [
+      this.tchEnumProp('stairType', () => this.stairType, [
+        { label: 'TchStairRect', value: 'rect' },
+        { label: 'TchStairParallel', value: 'parallel' },
+        { label: 'TchStairMulti', value: 'multi' },
+        { label: 'TchStairCross', value: 'cross' },
+        { label: 'TchStairLine', value: 'line' },
+        { label: 'TchStairArc', value: 'arc' }
+      ]),
+      ...this.tchPointProps(
+        ['originX', 'originY', 'originZ'],
+        () => this.origin
+      ),
+      this.tchProp('rotation', 'float', () => this.rotation),
+      this.tchProp('width', 'float', () => this.width),
+      this.tchProp('length', 'float', () => this.length),
+      this.tchProp('flightWidth', 'float', () => this.flightWidth),
+      this.tchProp('wellWidth', 'float', () => this.wellWidth),
+      this.tchProp('landingStart', 'float', () => this.landingStart),
+      this.tchProp('landingEnd', 'float', () => this.landingEnd),
+      this.tchProp('stepCount', 'int', () => this.stepCount),
+      this.tchProp('stepTread', 'float', () => this.stepTread),
+      this.tchProp('showHandrail', 'boolean', () => this.showHandrail),
+      this.tchProp('showArrow', 'boolean', () => this.showArrow)
     ]
+    if (this.stairType === 'arc') {
+      props.push(
+        this.tchProp('innerRadius', 'float', () => this.innerRadius),
+        this.tchProp('outerRadius', 'float', () => this.outerRadius),
+        this.tchProp('sweepAngle', 'float', () => this.sweepAngle)
+      )
+    }
+    return props
   }
 }
 
@@ -779,6 +834,13 @@ export class AcDbTchMountRoof extends AcDbTchEntity {
 
   loops: AcDbTchPolylineLoopLike[] = []
   ridgeSegments: Array<{ start: AcGePoint3d; end: AcGePoint3d }> = []
+
+  protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
+    return [
+      ...this.tchLoopProps(() => this.loops),
+      this.tchProp('ridgeCount', 'int', () => this.ridgeSegments.length)
+    ]
+  }
 
   override buildPrimitives(): AcDbEntity[] {
     const out: AcDbEntity[] = []
@@ -804,6 +866,28 @@ export class AcDbTchSlab extends AcDbTchEntity {
   loops: AcDbTchPolylineLoopLike[] = []
   stepCount?: number
   offsetWidth?: number
+
+  protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
+    const props: AcDbEntityRuntimeProperty[] = [
+      this.tchEnumProp('slabKind', () => this.slabKind, [
+        { label: 'TchSlabSlab', value: 'slab' },
+        { label: 'TchSlabBalcony', value: 'balcony' },
+        { label: 'TchSlabHandrail', value: 'handrail' },
+        { label: 'TchSlabApron', value: 'apron' },
+        { label: 'TchSlabStep', value: 'step' }
+      ])
+    ]
+    if (this.stepCount !== undefined) {
+      props.push(this.tchProp('stepCount', 'int', () => this.stepCount ?? 0))
+    }
+    if (this.offsetWidth !== undefined) {
+      props.push(
+        this.tchProp('offsetWidth', 'float', () => this.offsetWidth ?? 0)
+      )
+    }
+    props.push(...this.tchLoopProps(() => this.loops))
+    return props
+  }
 
   override buildPrimitives(): AcDbEntity[] {
     const out: AcDbEntity[] = []

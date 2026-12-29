@@ -84,6 +84,80 @@ export interface AcDbTchBlockRefLike {
 
 const IDENTITY_MATRIX = /*@__PURE__*/ new AcGeMatrix3d()
 
+/** Palette enum labels for Tianzheng `TCH_*` kinds. */
+const TCH_KIND_OPTIONS: { label: string; value: string }[] = [
+  { label: 'TchKindText', value: 'TCH_TEXT' },
+  { label: 'TchKindMText', value: 'TCH_MTEXT' },
+  { label: 'TchKindMTextNew', value: 'TCH_MTEXTNEW' },
+  { label: 'TchKindDrawingName', value: 'TCH_DRAWINGNAME' },
+  { label: 'TchKindPipeText', value: 'TCH_PIPETEXT' },
+  { label: 'TchKindWall', value: 'TCH_WALL' },
+  { label: 'TchKindCurtainWall', value: 'TCH_CURTAIN_WALL' },
+  { label: 'TchKindWallPatch', value: 'TCH_WALL_PATCH' },
+  { label: 'TchKindOpening', value: 'TCH_OPENING' },
+  { label: 'TchKindCornerWindow', value: 'TCH_CORNER_WINDOW' },
+  { label: 'TchKindSpace', value: 'TCH_SPACE' },
+  { label: 'TchKindSheet', value: 'TCH_SHEET' },
+  { label: 'TchKindColumn', value: 'TCH_COLUMN' },
+  { label: 'TchKindRectStair', value: 'TCH_RECTSTAIR' },
+  { label: 'TchKindParallelStair', value: 'TCH_PARALLELSTAIR' },
+  { label: 'TchKindMultiStair', value: 'TCH_MULTISTAIR' },
+  { label: 'TchKindCrossStair', value: 'TCH_CROSSSTAIR' },
+  { label: 'TchKindLineStair', value: 'TCH_LINESTAIR' },
+  { label: 'TchKindArcStair', value: 'TCH_ARCSTAIR' },
+  { label: 'TchKindMountRoof', value: 'TCH_MOUNTROOF' },
+  { label: 'TchKindSlopeRoof', value: 'TCH_SLOPEROOF' },
+  { label: 'TchKindSlab', value: 'TCH_SLAB' },
+  { label: 'TchKindBalcony', value: 'TCH_BALCONY' },
+  { label: 'TchKindHandrail', value: 'TCH_HANDRAIL' },
+  { label: 'TchKindApron', value: 'TCH_APRON' },
+  { label: 'TchKindStep', value: 'TCH_STEP' },
+  { label: 'TchKindBlockInsert', value: 'TCH_BLOCK_INSERT' },
+  { label: 'TchKindRect', value: 'TCH_RECT' },
+  { label: 'TchKindDimension', value: 'TCH_DIMENSION' },
+  { label: 'TchKindDimension2', value: 'TCH_DIMENSION2' },
+  { label: 'TchKindRadiusDim', value: 'TCH_RADIUSDIM' },
+  { label: 'TchKindElevation', value: 'TCH_ELEVATION' },
+  { label: 'TchKindDrawingIndex', value: 'TCH_DRAWINGINDEX' },
+  { label: 'TchKindArrow', value: 'TCH_ARROW' },
+  { label: 'TchKindCut', value: 'TCH_CUT' },
+  { label: 'TchKindSymbSection', value: 'TCH_SYMB_SECTION' },
+  { label: 'TchKindIndexPointer', value: 'TCH_INDEXPOINTER' },
+  { label: 'TchKindMultiLeader', value: 'TCH_MULTILEADER' },
+  { label: 'TchKindComposing', value: 'TCH_COMPOSING' },
+  { label: 'TchKindAxisLabel', value: 'TCH_AXIS_LABEL' },
+  { label: 'TchKindAxis', value: 'TCH_AXIS' },
+  { label: 'TchKindRupture', value: 'TCH_RUPTURE' },
+  { label: 'TchKindNorthThumb', value: 'TCH_NORTHTHUMB' },
+  { label: 'TchKindCoord', value: 'TCH_COORD' },
+  { label: 'TchKindPathArray', value: 'TCH_PATH_ARRAY' },
+  { label: 'TchKindModi', value: 'TCH_MODI' },
+  { label: 'TchKindErrorMsg', value: 'TCH_ERRORMSG' },
+  { label: 'TchKindPipe', value: 'TCH_PIPE' },
+  { label: 'TchKindPipeFitting', value: 'TCH_PIPEFITTING' },
+  { label: 'TchKindPipeValve', value: 'TCH_PIPEVALVE' },
+  { label: 'TchKindVPipeDim', value: 'TCH_VPIPEDIM' },
+  { label: 'TchKindPipeMultDim', value: 'TCH_PIPEMULTDIM' },
+  { label: 'TchKindFloorPipe', value: 'TCH_FLOORPIPE' },
+  { label: 'TchKindDoubleLinePipe', value: 'TCH_DOUBLELINEPIPE' },
+  { label: 'TchKindHvacDuct', value: 'TCH_DBHVACDUCT' },
+  { label: 'TchKindHvacFitting', value: 'TCH_DBHFITTING' },
+  { label: 'TchKindHvacEquipment', value: 'TCH_DBHEQUIPMENT' },
+  { label: 'TchKindHvacDimension', value: 'TCH_HVACDIMENSION' },
+  { label: 'TchKindEquipment', value: 'TCH_EQUIPMENT' },
+  { label: 'TchKindCableTray', value: 'TCH_CABLETRY' },
+  { label: 'TchKindElectricalFitting', value: 'TCH_EFITTING' },
+  { label: 'TchKindTrench', value: 'TCH_TRENCH' },
+  { label: 'TchKindTrenchFitting', value: 'TCH_TRENCHFITTING' },
+  { label: 'TchKindWireDim', value: 'TCH_WIREDIM2' },
+  { label: 'TchKindRadiator', value: 'TCH_RADIATOR' },
+  { label: 'TchKindPump', value: 'TCH_PUMP' },
+  { label: 'TchKindWaterTank', value: 'TCH_WATERTANK' },
+  { label: 'TchKindFireExtinguisher', value: 'TCH_FIRE_EXTINGUISHER' },
+  { label: 'TchKindWell', value: 'TCH_WELL' },
+  { label: 'TchKindCustom', value: 'TCH_CUSTOM' }
+]
+
 /**
  * Builds an {@link AcDbPolyline} from a 2D bulge-capable vertex list.
  */
@@ -439,25 +513,136 @@ export abstract class AcDbTchEntity extends AcDbProxyEntity {
     return []
   }
 
+  /** Read-only inspector property bound to a live getter. */
+  protected tchProp(
+    name: string,
+    type: AcDbEntityPropertyType,
+    get: () => unknown
+  ): AcDbEntityRuntimeProperty {
+    return {
+      name,
+      type,
+      editable: false,
+      accessor: { get }
+    }
+  }
+
+  /** Read-only enum inspector property with palette option labels. */
+  protected tchEnumProp(
+    name: string,
+    get: () => unknown,
+    options: { label: string; value: unknown }[]
+  ): AcDbEntityRuntimeProperty {
+    return {
+      name,
+      type: 'enum',
+      editable: false,
+      options,
+      accessor: { get }
+    }
+  }
+
+  /**
+   * Maps a stored Tianzheng point into WCS.
+   *
+   * MOVE / ROTATE / SCALE accumulate on {@link AcDbProxyEntity}'s world
+   * transform instead of rewriting the semantic fields.
+   */
+  protected tchToWcs(point: { x: number; y: number; z?: number }): AcGePoint3d {
+    const wcs = new AcGePoint3d(point.x, point.y, point.z ?? 0)
+    if (!this._worldTransform.equals(IDENTITY_MATRIX)) {
+      wcs.applyMatrix4(this._worldTransform)
+    }
+    return wcs
+  }
+
+  /** WCS X/Y/Z inspector rows for a point field. */
+  protected tchPointProps(
+    names: readonly [string, string, string],
+    get: () => { x: number; y: number; z?: number }
+  ): AcDbEntityRuntimeProperty[] {
+    return [
+      this.tchProp(names[0], 'float', () => this.tchToWcs(get()).x),
+      this.tchProp(names[1], 'float', () => this.tchToWcs(get()).y),
+      this.tchProp(names[2], 'float', () => this.tchToWcs(get()).z)
+    ]
+  }
+
+  /** Enum options for a Tianzheng kind, keeping unknown drawing values visible. */
+  protected tchKindOptions(kind: string): { label: string; value: unknown }[] {
+    if (TCH_KIND_OPTIONS.some(option => option.value === kind)) {
+      return TCH_KIND_OPTIONS
+    }
+    return [...TCH_KIND_OPTIONS, { label: kind, value: kind }]
+  }
+
+  /**
+   * Closed flag, vertex count, and start/end of a bulge-capable loop list.
+   * Start/end rows appear only when the first loop has vertices.
+   */
+  protected tchLoopProps(
+    getLoops: () => readonly AcDbTchPolylineLoopLike[]
+  ): AcDbEntityRuntimeProperty[] {
+    const props: AcDbEntityRuntimeProperty[] = [
+      this.tchProp('closed', 'boolean', () => getLoops()[0]?.closed === true),
+      this.tchProp('vertexCount', 'int', () =>
+        getLoops().reduce((sum, loop) => sum + loop.vertices.length, 0)
+      )
+    ]
+    const asPoint = (
+      vertex: AcDbTchBulgeVertexLike | undefined
+    ): AcGePoint3dLike =>
+      vertex
+        ? { x: vertex.x, y: vertex.y, z: vertex.z ?? 0 }
+        : { x: 0, y: 0, z: 0 }
+    const start = () => getLoops()[0]?.vertices[0]
+    const end = () => {
+      const loops = getLoops()
+      const loop = loops[loops.length - 1]
+      const vertices = loop?.vertices
+      return vertices?.[vertices.length - 1]
+    }
+    if (start()) {
+      props.push(
+        ...this.tchPointProps(['startX', 'startY', 'startZ'], () =>
+          asPoint(start())
+        ),
+        ...this.tchPointProps(['endX', 'endY', 'endZ'], () =>
+          asPoint(end() ?? start())
+        )
+      )
+    }
+    return props
+  }
+
   override get properties(): AcDbEntityProperties {
     const baseProps: AcDbEntityRuntimeProperty[] = [
-      {
-        name: 'tchKind',
-        type: 'string',
-        editable: false,
-        accessor: { get: () => this._tchKind }
-      },
+      this.tchEnumProp(
+        'tchKind',
+        () => this._tchKind,
+        this.tchKindOptions(this._tchKind)
+      ),
       {
         name: 'objectScale',
         type: 'float',
         editable: false,
         accessor: { get: () => this._objectScale }
-      },
-      ...this.getTianzhengProperties()
+      }
     ]
+    if (this._tchGenerationTag !== undefined) {
+      baseProps.push({
+        name: 'tchGenerationTag',
+        type: 'int',
+        editable: false,
+        accessor: { get: () => this._tchGenerationTag ?? 0 }
+      })
+    }
+    baseProps.push(...this.getTianzhengProperties())
 
     if (this._rawProperties) {
+      const used = new Set(baseProps.map(prop => prop.name))
       for (const [key, val] of Object.entries(this._rawProperties)) {
+        if (used.has(key)) continue
         const propType: AcDbEntityPropertyType =
           typeof val === 'boolean'
             ? 'boolean'
@@ -466,10 +651,12 @@ export abstract class AcDbTchEntity extends AcDbProxyEntity {
                 ? 'int'
                 : 'float'
               : 'string'
+        // Datamap keys come from the drawing (often Chinese labels).
         baseProps.push({
           name: key,
           type: propType,
           editable: false,
+          skipTranslation: true,
           accessor: { get: () => val }
         })
       }
@@ -480,10 +667,12 @@ export abstract class AcDbTchEntity extends AcDbProxyEntity {
       properties: baseProps
     }
 
-    const parentGroups = this.getProxyProperties().groups
+    // Decoded TCH objects are custom entities, not proxies. AutoCAD/Tianzheng
+    // palettes show General + object properties; they do not list proxy
+    // metadata (original DXF name, class IDs, drawing format, …).
     return {
       type: this.type,
-      groups: [parentGroups[0]!, tianzhengGroup, ...parentGroups.slice(1)]
+      groups: [this.getGeneralProperties(), tianzhengGroup]
     }
   }
 }
