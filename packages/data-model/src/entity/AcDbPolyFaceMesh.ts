@@ -11,13 +11,16 @@ import { AcGiRenderer } from '@mlightcad/graphic-interface'
 
 import { AcDbDxfFiler } from '../base/AcDbDxfFiler.js'
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
-import { acdbPreferMeshWireframe } from '../misc/AcDbVisualStyleDisplay.js'
+import { acdbResolveMeshDisplay } from '../misc/AcDbVisualStyleDisplay.js'
 import { AcDbCurve } from './AcDbCurve.js'
 import { AcDbEntity } from './AcDbEntity.js'
 import { AcDbEntityProperties } from './AcDbEntityProperties.js'
 import { acdbPointArrayProperty } from './AcDbEntityPropertyHelpers.js'
 import { AcDbFace } from './AcDbFace.js'
-import { acdbForEachGripIndex, acdbMoveStretchPointsViaGrips } from './AcDbGripHelpers.js'
+import {
+  acdbForEachGripIndex,
+  acdbMoveStretchPointsViaGrips
+} from './AcDbGripHelpers.js'
 import { acdbIntersectPrimitivesFromPointPath } from './AcDbIntersectHelpers.js'
 import { AcDbLine } from './AcDbLine.js'
 import { AcDbPoint } from './AcDbPoint.js'
@@ -211,13 +214,9 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
   /**
    * Local stretch: move selected stretch points via grip editing.
    */
-  override subMoveStretchPointsAt(
-    indices: number[],
-    offset: AcGeVector3dLike
-  ) {
+  override subMoveStretchPointsAt(indices: number[], offset: AcGeVector3dLike) {
     return acdbMoveStretchPointsViaGrips(this, indices, offset)
   }
-
 
   /**
    * Gets the object snap points for this mesh.
@@ -361,7 +360,8 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
    * @returns The rendered entity.
    */
   subWorldDraw(renderer: AcGiRenderer) {
-    if (!acdbPreferMeshWireframe(renderer) && renderer.triangleMesh) {
+    const display = acdbResolveMeshDisplay(renderer)
+    if (display.kind !== 'wireframe' && renderer.triangleMesh) {
       const triangles = this.triangulateFaces()
       if (triangles.length > 0) {
         const positions = new Float64Array(this._vertices.length * 3)
@@ -373,29 +373,43 @@ export class AcDbPolyFaceMesh extends AcDbCurve {
           positions[i * 3 + 1] = vertex.position.y
           positions[i * 3 + 2] = vertex.position.z
         })
-        return renderer.triangleMesh(positions, Uint32Array.from(triangles))
+        const mesh = renderer.triangleMesh(
+          positions,
+          Uint32Array.from(triangles)
+        )
+        if (display.kind === 'shadedWithEdges') {
+          return renderer.group([mesh, this.drawOutlines(renderer)])
+        }
+        return mesh
       }
     }
 
+    return this.drawOutlines(renderer)
+  }
+
+  /** Face outlines used by wireframe and shaded-with-edges display. */
+  private drawOutlines(renderer: AcGiRenderer) {
     const lines: AcGePoint3d[] = []
 
     this._faces.forEach(face => {
-      const faceVertices: AcGePoint3d[] = []
+      const corners: { position: AcGePoint3d; visible: boolean }[] = []
       face.vertexIndices.forEach(index => {
-        // Convert 1-based index to 0-based, ignoring negative indices (which indicate edge visibility)
+        // Face indices are signed and 1-based; a negative index hides the
+        // edge that starts at that vertex.
         const absIndex = Math.abs(index) - 1
         if (absIndex >= 0 && absIndex < this._vertices.length) {
-          faceVertices.push(this._vertices[absIndex].position)
+          corners.push({
+            position: this._vertices[absIndex].position,
+            visible: index > 0
+          })
         }
       })
 
-      // Draw the face as a closed polygon
-      if (faceVertices.length >= 3) {
-        for (let i = 0; i < faceVertices.length; i++) {
-          const current = faceVertices[i]
-          const next = faceVertices[(i + 1) % faceVertices.length]
-          lines.push(current)
-          lines.push(next)
+      if (corners.length >= 3) {
+        for (let i = 0; i < corners.length; i++) {
+          if (!corners[i]!.visible) continue
+          lines.push(corners[i]!.position)
+          lines.push(corners[(i + 1) % corners.length]!.position)
         }
       }
     })

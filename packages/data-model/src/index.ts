@@ -461,6 +461,7 @@ export {
   acdbIs2dWireframeDisplay,
   acdbIsWireframeVisualStyleType,
   acdbPreferMeshWireframe,
+  acdbResolveMeshDisplay,
   ByBlock,
   ByLayer,
   DEFAULT_GRADIENT_HATCH_NAME,
@@ -587,7 +588,11 @@ export type {
   AcDbDynBlockRepresentationSource,
   AcDbImportDynBlockMetadataOptions,
   AcDbSetSpatialFilterOptions,
-  AcDbSpatialClipUserData
+  AcDbSpatialClipUserData,
+  AcDbMeshDisplay,
+  AcDbMeshDisplayKind,
+  AcDbMeshFaceQuality,
+  AcDbMeshLighting
 } from './misc/index.js'
 export {
   AcDbDictionary,
