@@ -424,6 +424,33 @@ describe('blocks that contain a reference to themselves', () => {
       expect(draw(addToModel(createInsert('ARROW')))).toBe('1 -19')
     })
 
+    it('handles a multileader whose content block contains it', () => {
+      const block = addBlock('A', createLine(1))
+      const mleader = new AcDbMLeader()
+      mleader.contentType = AcDbMLeaderContentType.BlockContent
+      mleader.contentBasePosition = new AcGePoint3d(20, 0, 0)
+      mleader.blockContent = {
+        blockContentId: block.objectId,
+        position: new AcGePoint3d(20, 0, 0),
+        scale: new AcGeVector3d(1, 1, 1),
+        rotation: 0,
+        transformationMatrix: []
+      }
+      mleader.addLeaderLine(mleader.addLeader(), [
+        new AcGePoint3d(),
+        new AcGePoint3d(-20, 0, 0)
+      ])
+      block.appendEntity(mleader)
+      const insert = addToModel(createInsert('A'))
+
+      expect(draw(insert)).toBe('1 -20')
+      expect(draw(insert)).toBe('1 -20')
+      const [minX, , maxX] = extentsOf(insert)
+      expect([minX, maxX]).toEqual([-20, 20])
+      expect(insert.subGetIntersectCurves()).toHaveLength(3)
+      expect(snap(insert, AcDbOsnapMode.EndPoint)).toHaveLength(5)
+    })
+
     it('handles a TCH door in its own block', () => {
       const door = new AcDbTchOpening()
       door.blockName = 'DOOR'

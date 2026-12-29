@@ -49,6 +49,10 @@ import { acdbDecodeMLeaderStyleRawColor } from '../misc/AcDbMLeaderStyleColorCod
 import { AcDbOsnapMode } from '../misc/AcDbOsnapMode.js'
 import { acdbTrackReferenceLayer } from '../misc/AcDbReferenceLayer.js'
 import { AcDbRenderingCache } from '../misc/AcDbRenderingCache.js'
+import {
+  acdbMeasuredBlocks,
+  acdbVisitBlock
+} from '../misc/AcDbVisitedBlocks.js'
 import { AcDbMLeaderObjectContextData } from '../object/AcDbMLeaderObjectContextData.js'
 import { AcDbMLeaderStyle } from '../object/AcDbMLeaderStyle.js'
 import { AcDbAttribute } from './AcDbAttribute.js'
@@ -4440,20 +4444,20 @@ export class AcDbMLeader extends AcDbEntity {
     let radius = 0
     let maxAbsX = 0
     let maxAbsY = 0
-    for (const entity of block.newIterator()) {
+    acdbVisitBlock(acdbMeasuredBlocks, block, entity => {
       if (entity instanceof AcDbCircle) {
         const r = entity.radius * scaleX
         if (r > radius) radius = r
       }
       const extents = entity.geometricExtents
-      if (extents.isEmpty()) continue
+      if (extents.isEmpty()) return
       const hx =
         Math.max(Math.abs(extents.min.x), Math.abs(extents.max.x)) * scaleX
       const hy =
         Math.max(Math.abs(extents.min.y), Math.abs(extents.max.y)) * scaleX
       if (hx > maxAbsX) maxAbsX = hx
       if (hy > maxAbsY) maxAbsY = hy
-    }
+    })
 
     const dir = new AcGeVector3d().subVectors(to, from)
     const len = dir.length()
@@ -4732,11 +4736,11 @@ export class AcDbMLeader extends AcDbEntity {
 
     const basePoint = blockTableRecord.origin ?? AcGePoint3d.ORIGIN
     let maxX = basePoint.x
-    for (const entity of blockTableRecord.newIterator()) {
+    acdbVisitBlock(acdbMeasuredBlocks, blockTableRecord, entity => {
       const extents = entity.geometricExtents
-      if (extents.isEmpty()) continue
+      if (extents.isEmpty()) return
       if (extents.max.x > maxX) maxX = extents.max.x
-    }
+    })
     return Math.max(0, (maxX - basePoint.x) * size)
   }
 
