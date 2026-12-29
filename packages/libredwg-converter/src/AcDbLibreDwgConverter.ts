@@ -566,16 +566,16 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
         dbBlock.flags = AcDbBlockTableRecord.sanitizeImportedFlags(
           btr.flags ?? 0
         )
-        dbBlock.pathName = btr.xrefPath ?? ''
-        dbBlock.isUnloaded = btr.isUnloaded ?? false
         dbBlock.blockInsertUnits = btr.insertionUnits
         dbBlock.explodability = btr.explodability
         dbBlock.blockScaling = btr.scalability as AcDbBlockScaling
         dbBlock.objectId = btr.handle
         db.tables.blockTable.add(dbBlock)
       }
-      // Always sync PreviewIcon (DXF/DWG group 310) — including when the BTR
-      // already existed (e.g. lazily created model/paper space).
+      // Always sync file-sourced metadata — including when the BTR already
+      // existed (e.g. lazily created model/paper space).
+      dbBlock.pathName = btr.xrefPath ?? ''
+      dbBlock.isUnloaded = btr.isUnloaded ?? false
       if (btr.bmpPreview) {
         dbBlock.previewIcon = acdbHexStringsToBytes([btr.bmpPreview])
       }

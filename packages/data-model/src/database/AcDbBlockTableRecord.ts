@@ -91,8 +91,9 @@ export interface AcDbBlockTableRecordAttrs extends AcDbSymbolTableRecordAttrs {
    */
   pathName: string
   /**
-   * Whether this external reference is unloaded. Read only from DWG files
-   * since R2000.
+   * Whether this external reference is unloaded. Matches ObjectARX
+   * `AcDbBlockTableRecord::isUnloaded()` and DXF BLOCK group code 71 (bit 0).
+   * Only meaningful for xref block table records.
    */
   isUnloaded: boolean
   /**
@@ -331,11 +332,13 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
    * Gets or sets whether this external reference is unloaded (Unload in
    * AutoCAD), so its drawing should not be shown.
    *
-   * Read only from DWG files since R2000, which have a bit for it. False for
-   * ordinary blocks, and also if the state is not read (older DWG files, DXF).
+   * Matches ObjectARX `AcDbBlockTableRecord::isUnloaded()`: true only for an
+   * unloaded xref, false for ordinary blocks. Written to DXF BLOCK group code
+   * 71 (bit 0) and read from DWG (R2000+ bit, or R13/R14 ACAD_UNLOAD xdata)
+   * and DXF. The state is unknown — and therefore false — for older DWG files.
    */
   get isUnloaded() {
-    return this.getAttr('isUnloaded') ?? false
+    return this.isXref && (this.getAttr('isUnloaded') ?? false)
   }
   set isUnloaded(value: boolean) {
     this.setAttr('isUnloaded', value)
@@ -764,6 +767,11 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
     filer.writeSubclassMarker('AcDbBlockBegin')
     filer.writeString(2, this.name)
     filer.writeInt16(70, this.flags)
+    if (this.isUnloaded) {
+      // AutoCAD stores the unloaded state of an xref in the first bit of
+      // BLOCK group code 71 (ObjectARX AcDbBlockTableRecord::isUnloaded).
+      filer.writeInt16(71, 1)
+    }
     filer.writePoint3d(10, this.origin)
     filer.writeString(3, this.name)
     if (this.pathName) {

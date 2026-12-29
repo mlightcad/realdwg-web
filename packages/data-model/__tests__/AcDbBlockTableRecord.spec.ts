@@ -66,4 +66,17 @@ describe('AcDbBlockTableRecord', () => {
       )
     ).toBe(AcDbBlockTableRecordFlag.Xref)
   })
+
+  it('reports isUnloaded only for xref block table records', () => {
+    const xref = new AcDbBlockTableRecord()
+    xref.flags = AcDbBlockTableRecordFlag.Xref
+    xref.isUnloaded = true
+    expect(xref.isUnloaded).toBe(true)
+
+    // Like ObjectARX AcDbBlockTableRecord::isUnloaded(), ordinary blocks are
+    // never unloaded xrefs.
+    const ordinary = new AcDbBlockTableRecord()
+    ordinary.isUnloaded = true
+    expect(ordinary.isUnloaded).toBe(false)
+  })
 })
