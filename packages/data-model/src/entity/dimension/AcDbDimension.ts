@@ -27,6 +27,12 @@ import type { AcDbBlockTableRecord } from '../../database/AcDbBlockTableRecord.j
 import { AcDbDatabase } from '../../database/index.js'
 import { AcDbDimStyleTableRecord } from '../../database/index.js'
 import {
+  acdbIntersectedBlocks,
+  acdbMeasuredBlocks,
+  acdbSnappedBlocks,
+  acdbVisitBlock
+} from '../../misc/AcDbVisitedBlocks.js'
+import {
   ACDB_DSTYLE_XDATA_APP,
   type AcDbAnnotationScaleContext,
   type AcDbAnnotationScaleDrawInfo,
@@ -629,7 +635,7 @@ export abstract class AcDbDimension extends AcDbEntity {
       }
     }
 
-    if (gsMark) {
+    if (gsMark && gsMark !== this.objectId) {
       const target = blockTableRecord.getIdAt(gsMark)
       if (target) {
         appendEntitySnapPoints(target, gsMark)
@@ -637,9 +643,9 @@ export abstract class AcDbDimension extends AcDbEntity {
       }
     }
 
-    for (const entity of blockTableRecord.newIterator()) {
+    acdbVisitBlock(acdbSnappedBlocks, blockTableRecord, entity =>
       appendEntitySnapPoints(entity)
-    }
+    )
   }
 
   /**
@@ -789,14 +795,14 @@ export abstract class AcDbDimension extends AcDbEntity {
     if (!blockTableRecord) return []
     const matrix = this.getFullDimBlockTransform(presentation.blockPosition)
     const primitives: AcGeIntersectPrimitive[] = []
-    for (const entity of blockTableRecord.newIterator()) {
+    acdbVisitBlock(acdbIntersectedBlocks, blockTableRecord, entity => {
       primitives.push(
         ...acdbTransformIntersectPrimitives(
           entity.subGetIntersectCurves(),
           matrix
         )
       )
-    }
+    })
     return primitives
   }
 
@@ -811,9 +817,9 @@ export abstract class AcDbDimension extends AcDbEntity {
     )
     if (!blockTableRecord) return box
 
-    for (const entity of blockTableRecord.newIterator()) {
+    acdbVisitBlock(acdbMeasuredBlocks, blockTableRecord, entity => {
       box.union(entity.geometricExtents)
-    }
+    })
 
     box.applyMatrix4(this.getFullDimBlockTransform(presentation.blockPosition))
     return box

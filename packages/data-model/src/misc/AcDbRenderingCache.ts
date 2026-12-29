@@ -18,6 +18,11 @@ import {
   acdbSetReferenceLayerScope,
   acdbTrackReferenceLayer
 } from './AcDbReferenceLayer.js'
+import {
+  acdbDrawnBlocks,
+  acdbIsRecursiveBlock,
+  acdbOpenBlock
+} from './AcDbVisitedBlocks.js'
 
 /**
  * Line properties that ByBlock entities inherit from the entity referencing
@@ -659,6 +664,7 @@ export class AcDbRenderingCache {
    *
    * This method renders the block table record using the specified renderer
    * and color, and optionally stores the result in the cache for future use.
+   * A block that is reached from its own content draws nothing there.
    *
    * @param renderer - The renderer to use for drawing
    * @param blockTableRecord - The block table record to draw
@@ -696,6 +702,10 @@ export class AcDbRenderingCache {
     normal?: AcGeVector3d,
     owner?: AcDbByBlockLineStyle
   ) {
+    const depth = acdbDrawnBlocks.length
+    if (blockTableRecord && !acdbOpenBlock(acdbDrawnBlocks, blockTableRecord)) {
+      return renderer.group([])
+    }
     const profile = AcDbRenderingCache.profiling
     if (profile) {
       AcDbRenderingCache._drawDepth++
@@ -724,9 +734,14 @@ export class AcDbRenderingCache {
         let sawByBlockLineStyle = false
         let sawReferenceLayer = false
         const referenceLayer = owner?.resolvedLayer
-        if (scopedName && this.has(scopedName)) {
+        // Inside of a cycle a block lacks the blocks that are open already, so
+        // only templates drawn on their own are complete and can be shared.
+        const isShareable = () =>
+          depth === 0 || !acdbIsRecursiveBlock(blockTableRecord)
+        const canLookUp = !!scopedName && isShareable()
+        if (canLookUp && this.has(scopedName)) {
           key = scopedName
-        } else if (scopedName) {
+        } else if (canLookUp) {
           const colorKey = this.createKey(scopedName, blockColor)
           if (this.has(colorKey)) {
             key = colorKey
@@ -847,7 +862,8 @@ export class AcDbRenderingCache {
             !!cache &&
             !!blockName &&
             !blockName.startsWith('*U') &&
-            (!sawReferenceLayer || !!referenceLayer)
+            (!sawReferenceLayer || !!referenceLayer) &&
+            isShareable()
           if (block && willCache) {
             const tCompact0 = profile ? performance.now() : 0
             const compacted = this.maybeCompactTemplate(block, false)
@@ -950,6 +966,7 @@ export class AcDbRenderingCache {
         return renderer.group(results)
       }
     } finally {
+      acdbDrawnBlocks.length = depth
       acdbSetReferenceLayerScope(outerScope)
       if (profile) {
         AcDbRenderingCache._drawDepth--
