@@ -915,14 +915,13 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   /**
-   * Imports extension dictionaries and (when present) representation pointers
-   * so {@link AcDbDynBlockReference} works with LibreDWG-parsed drawings.
+   * Imports extension dictionaries and `ACDB_BLOCKREPRESENTATION_DATA`
+   * objects so {@link AcDbDynBlockReference} works with LibreDWG-parsed
+   * drawings.
    *
-   * LibreDWG does not expose a typed `ACDB_BLOCKREPRESENTATION_DATA` object;
-   * we still import the dictionary graph so `AcDbBlockRepresentation` /
-   * `ACAD_ENHANCEDBLOCK` keys resolve. When a dictionary entry named
-   * `AcDbRepData` points at a handle that is not a converted object, a
-   * placeholder is created by {@link acdbImportDynBlockMetadata}.
+   * When a dictionary entry named `AcDbRepData` points at a handle that is not
+   * a converted object, a placeholder is created by
+   * {@link acdbImportDynBlockMetadata}.
    */
   private processDynBlockMetadata(model: DwgDatabase, db: AcDbDatabase) {
     const normalize = (handle?: string | number) =>
@@ -949,8 +948,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       }
     }
 
-    const dictObjects = model.objects.DICTIONARY
-    if (!dictObjects?.length) return
+    const dictObjects = model.objects.DICTIONARY ?? []
 
     // Fallback for older DWG parsers that omit BTR extensionDictionary: link any
     // dictionary owned by a BTR that carries ACAD_SORTENTS.
@@ -981,10 +979,21 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       }
     })
 
-    // LibreDWG does not currently surface typed representation-data objects.
-    // Leave representationData empty; DynBlock still works for *U inserts via
-    // blockName, and ACAD_ENHANCEDBLOCK detection works via dictionaries.
-    acdbImportDynBlockMetadata(db, { dictionaries, representationData: [] })
+    // AcDbDynBlockReference prefers this data to the AcDbBlockRepBTag xdata of
+    // the anonymous block, so leave out references that lead to no block.
+    // Import even when no dictionaries were decoded, so valid representation
+    // data is not lost on partially parsed drawings.
+    const representationData = (model.objects.BLOCKREPRESENTATION ?? [])
+      .map(data => ({
+        handle: normalize(data.handle),
+        ownerHandle: normalize(data.ownerHandle) || undefined,
+        blockHandle: normalize(data.blockHandle)
+      }))
+      .filter(
+        data => data.handle && db.tables.blockTable.getIdAt(data.blockHandle)
+      )
+
+    acdbImportDynBlockMetadata(db, { dictionaries, representationData })
   }
 
   /**
