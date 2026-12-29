@@ -450,6 +450,53 @@ describe('AcDbLibreDwgConverter', () => {
     ).toBe(1)
   })
 
+  it('imports the path and the unloaded state of xrefs', () => {
+    const db = new AcDbDatabase()
+    db.createDefaultData()
+    const converter = new TestLibreDwgConverter({ useWorker: false })
+    const record = {
+      ownerHandle: '1',
+      basePoint: { x: 0, y: 0, z: 0 },
+      entities: []
+    }
+    converter.processBlockTablesPublic(
+      {
+        tables: {
+          BLOCK_RECORD: {
+            entries: [
+              {
+                ...record,
+                name: 'A',
+                handle: 'A1',
+                flags: 68,
+                xrefPath: '..\\a.dwg'
+              },
+              {
+                ...record,
+                name: 'B',
+                handle: 'B1',
+                flags: 76,
+                xrefPath: 'b.dwg',
+                isUnloaded: true
+              },
+              { ...record, name: 'C', handle: 'C1', flags: 64 }
+            ]
+          }
+        }
+      },
+      db
+    )
+    const read = ['A', 'B', 'C'].map(name => {
+      const btr = db.tables.blockTable.getAt(name)!
+      return [btr.isXref, btr.pathName, btr.isUnloaded]
+    })
+    expect(read).toEqual([
+      [true, '..\\a.dwg', false],
+      [true, 'b.dwg', true],
+      [false, '', false]
+    ])
+  })
+
   it('appends paper-space entities after their extension dictionaries load', async () => {
     const db = new AcDbDatabase()
     db.createDefaultData()

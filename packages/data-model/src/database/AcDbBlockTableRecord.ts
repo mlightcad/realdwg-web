@@ -91,6 +91,12 @@ export interface AcDbBlockTableRecordAttrs extends AcDbSymbolTableRecordAttrs {
    */
   pathName: string
   /**
+   * Whether this external reference is unloaded. Matches ObjectARX
+   * `AcDbBlockTableRecord::isUnloaded()` and DXF BLOCK group code 71 (bit 0).
+   * Only meaningful for xref block table records.
+   */
+  isUnloaded: boolean
+  /**
    * Block description (DXF BLOCK group code 4, ObjectARX `comments()`).
    */
   comments: string
@@ -195,6 +201,7 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
       layoutId: '',
       flags: AcDbBlockTableRecordFlag.None,
       pathName: '',
+      isUnloaded: false,
       comments: '',
       blockInsertUnits: 0,
       explodability: 1,
@@ -319,6 +326,22 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
   }
   set pathName(value: string) {
     this.setAttr('pathName', value)
+  }
+
+  /**
+   * Gets or sets whether this external reference is unloaded (Unload in
+   * AutoCAD), so its drawing should not be shown.
+   *
+   * Matches ObjectARX `AcDbBlockTableRecord::isUnloaded()`: true only for an
+   * unloaded xref, false for ordinary blocks. Written to DXF BLOCK group code
+   * 71 (bit 0) and read from DWG (R2000+ bit, or R13/R14 ACAD_UNLOAD xdata)
+   * and DXF. The state is unknown — and therefore false — for older DWG files.
+   */
+  get isUnloaded() {
+    return this.isXref && (this.getAttr('isUnloaded') ?? false)
+  }
+  set isUnloaded(value: boolean) {
+    this.setAttr('isUnloaded', value)
   }
 
   /**
@@ -744,6 +767,11 @@ export class AcDbBlockTableRecord extends AcDbSymbolTableRecord<AcDbBlockTableRe
     filer.writeSubclassMarker('AcDbBlockBegin')
     filer.writeString(2, this.name)
     filer.writeInt16(70, this.flags)
+    if (this.isUnloaded) {
+      // AutoCAD stores the unloaded state of an xref in the first bit of
+      // BLOCK group code 71 (ObjectARX AcDbBlockTableRecord::isUnloaded).
+      filer.writeInt16(71, 1)
+    }
     filer.writePoint3d(10, this.origin)
     filer.writeString(3, this.name)
     if (this.pathName) {

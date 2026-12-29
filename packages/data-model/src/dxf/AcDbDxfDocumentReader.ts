@@ -703,6 +703,13 @@ export class AcDbDxfDocumentReader {
       btr.flags |= AcDbBlockTableRecordFlag.Xref
     }
 
+    // BLOCK group 71 bit 0 marks an unloaded xref (ObjectARX isUnloaded).
+    // Ignore it for ordinary blocks, matching AutoCAD and LibreDWG.
+    const isUnloaded = header.unloaded && btr.isXref
+    if (btr.isUnloaded !== isUnloaded) {
+      btr.isUnloaded = isUnloaded
+    }
+
     return sinceYield
   }
 
@@ -741,6 +748,7 @@ export class AcDbDxfDocumentReader {
   private readBlockBeginFields(filer: AcDbDxfFiler): {
     name: string
     flags: number
+    unloaded: boolean
     origin: AcGePoint3d
     pathName: string
     comments: string
@@ -750,6 +758,7 @@ export class AcDbDxfDocumentReader {
     const origin = new AcGePoint3d()
     let name = ''
     let flags = 0
+    let unloaded = false
     let pathName = ''
     let comments = ''
     let objectId: string | undefined
@@ -778,6 +787,9 @@ export class AcDbDxfDocumentReader {
         case 70:
           flags = n
           break
+        case 71:
+          unloaded = (n & 1) !== 0
+          break
         case 10:
           origin.x = n
           break
@@ -804,7 +816,16 @@ export class AcDbDxfDocumentReader {
       }
     }
 
-    return { name, flags, origin, pathName, comments, objectId, ownerId }
+    return {
+      name,
+      flags,
+      unloaded,
+      origin,
+      pathName,
+      comments,
+      objectId,
+      ownerId
+    }
   }
 
   private ensureBlockTableRecord(header: {

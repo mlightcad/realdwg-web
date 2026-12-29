@@ -1077,6 +1077,93 @@ describe('AcDbNativeDxfConverter', () => {
         [AcDbBlockTableRecordFlag.XrefOverlay, '.\\grid.dwg']
       ])
     })
+
+    it('reads AutoCAD BLOCK group 71 as the unloaded state of xrefs only', async () => {
+      const db = await readBlocks(
+        [
+          ...['0', 'BLOCK', '8', '0', '2', 'UNLOADED', '70', '36', '71', '1'],
+          ...[
+            '10',
+            '0',
+            '20',
+            '0',
+            '30',
+            '0',
+            '3',
+            'UNLOADED',
+            '1',
+            '.\\unloaded.dwg'
+          ],
+          ...['0', 'ENDBLK', '8', '0']
+        ],
+        [
+          ...['0', 'BLOCK', '8', '0', '2', 'ORDINARY', '70', '0', '71', '1'],
+          ...[
+            '10',
+            '0',
+            '20',
+            '0',
+            '30',
+            '0',
+            '3',
+            'ORDINARY',
+            '1',
+            '.\\note.dwg'
+          ],
+          ...line,
+          ...['0', 'ENDBLK', '8', '0']
+        ]
+      )
+
+      const unloaded = db.tables.blockTable.getAt('UNLOADED')!
+      expect(unloaded.isXref).toBe(true)
+      expect(unloaded.pathName).toBe('.\\unloaded.dwg')
+      expect(unloaded.isUnloaded).toBe(true)
+      expect(unloaded.isUnresolvedXref).toBe(true)
+
+      const ordinary = db.tables.blockTable.getAt('ORDINARY')!
+      expect(ordinary.isXref).toBe(false)
+      expect(ordinary.pathName).toBe('.\\note.dwg')
+      expect(ordinary.isUnloaded).toBe(false)
+    })
+
+    it('exports and re-imports the unloaded xref state via BLOCK group 71', async () => {
+      const db = await readBlocks(
+        block('LOADED', AcDbBlockTableRecordFlag.Xref, '.\\loaded.dwg'),
+        block('UNLOADED', AcDbBlockTableRecordFlag.Xref, '.\\unloaded.dwg')
+      )
+      db.tables.blockTable.getAt('UNLOADED')!.isUnloaded = true
+
+      const dxf = db.dxfOut() as string
+      const lines = dxf.split('\n')
+      const block71: string[] = []
+      let recordType = ''
+      for (let i = 0; i < lines.length - 1; i += 2) {
+        if (lines[i] === '0') {
+          recordType = lines[i + 1]
+        } else if (recordType === 'BLOCK' && lines[i] === '71') {
+          block71.push(lines[i + 1])
+        }
+      }
+      expect(block71).toEqual(['1'])
+
+      const copy = new AcDbDatabase()
+      copy.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = copy
+      const buffer = new TextEncoder().encode(dxf).buffer
+      await new AcDbNativeDxfConverter().read(buffer, copy, {
+        minimumChunkSize: 50
+      })
+
+      const read = ['LOADED', 'UNLOADED'].map(name => {
+        const btr = copy.tables.blockTable.getAt(name)!
+        return [btr.pathName, btr.isUnloaded]
+      })
+      expect(read).toEqual([
+        ['.\\loaded.dwg', false],
+        ['.\\unloaded.dwg', true]
+      ])
+    })
   })
 
   it('streams OBJECTS layouts, imagedefs, styles, and ATTRIB→INSERT linking', async () => {
