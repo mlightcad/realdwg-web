@@ -948,8 +948,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       }
     }
 
-    const dictObjects = model.objects.DICTIONARY
-    if (!dictObjects?.length) return
+    const dictObjects = model.objects.DICTIONARY ?? []
 
     // Fallback for older DWG parsers that omit BTR extensionDictionary: link any
     // dictionary owned by a BTR that carries ACAD_SORTENTS.
@@ -982,13 +981,17 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
 
     // AcDbDynBlockReference prefers this data to the AcDbBlockRepBTag xdata of
     // the anonymous block, so leave out references that lead to no block.
+    // Import even when no dictionaries were decoded, so valid representation
+    // data is not lost on partially parsed drawings.
     const representationData = (model.objects.BLOCKREPRESENTATION ?? [])
       .map(data => ({
         handle: normalize(data.handle),
         ownerHandle: normalize(data.ownerHandle) || undefined,
         blockHandle: normalize(data.blockHandle)
       }))
-      .filter(data => db.tables.blockTable.getIdAt(data.blockHandle))
+      .filter(
+        data => data.handle && db.tables.blockTable.getIdAt(data.blockHandle)
+      )
 
     acdbImportDynBlockMetadata(db, { dictionaries, representationData })
   }
