@@ -12,6 +12,7 @@ import {
   AcDbTchDimension,
   AcDbTchDrawingIndex,
   AcDbTchElevation,
+  AcDbTchEntity,
   AcDbTchEquipment,
   AcDbTchMepSegment,
   AcDbTchMountRoof,
@@ -102,8 +103,9 @@ describe('AcDbTchEntity family', () => {
     expect(movedExt.min.x).toBeCloseTo(500, 3)
     expect(movedExt.max.y).toBeCloseTo(320, 3)
 
-    // Property groups include general, tianzheng, and proxy
+    // Property groups include general and tianzheng; proxy metadata is omitted
     const groups = wall.properties.groups
+    expect(groups.some(g => g.groupName === 'proxy')).toBe(false)
     const tzGroup = groups.find(g => g.groupName === 'tianzheng')
     expect(tzGroup).toBeDefined()
     expect(
@@ -112,6 +114,15 @@ describe('AcDbTchEntity family', () => {
     expect(
       tzGroup?.properties.find(p => p.name === 'Material')?.accessor.get()
     ).toBe('Concrete')
+    expect(
+      tzGroup?.properties.find(p => p.name === 'Material')?.skipTranslation
+    ).toBe(true)
+    expect(
+      tzGroup?.properties.find(p => p.name === 'startX')?.accessor.get()
+    ).toBe(500)
+    expect(
+      tzGroup?.properties.find(p => p.name === 'startY')?.accessor.get()
+    ).toBe(200)
 
     // Curved wall
     const curved = new AcDbTchWall()
@@ -462,6 +473,265 @@ describe('AcDbTchEntity family', () => {
       expect(d.objectId).toBe('246')
       expect(d.layerName).toBe('AXIS')
     }
+  })
+
+  it('exposes inspector properties for every Tianzheng entity type', () => {
+    const tzProps = (entity: AcDbTchEntity) =>
+      entity.properties.groups.find(group => group.groupName === 'tianzheng')
+        ?.properties ?? []
+    const tzGet = (entity: AcDbTchEntity, name: string) =>
+      tzProps(entity)
+        .find(prop => prop.name === name)
+        ?.accessor.get()
+
+    const wall = new AcDbTchWall()
+    wall.tchKind = 'TCH_WALL'
+    wall.start.set(0, 0, 0)
+    wall.end.set(3000, 0, 0)
+    wall.leftOffset = 120
+    wall.rightOffset = 80
+    wall.rawProperties = { Material: 'Concrete', tchKind: 'ignored' }
+
+    const opening = new AcDbTchOpening()
+    opening.tchKind = 'TCH_OPENING'
+    opening.width = 900
+    opening.halfThickness = 120
+    opening.label = 'M0921'
+    opening.swingType = 4
+    opening.secondWidth = 1500
+    opening.cornerAngle = Math.PI / 2
+
+    const space = new AcDbTchSpace()
+    space.name = '主卧'
+    space.areaM2 = 12
+
+    const sheet = new AcDbTchSheet()
+    sheet.rowHeights = [600, 500]
+    sheet.colWidths = [1200, 1800]
+    sheet.title = '门窗表'
+
+    const outline = new AcDbTchOutline()
+    outline.loops = [
+      {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 600, y: 0 },
+          { x: 600, y: 600 },
+          { x: 0, y: 600 }
+        ],
+        closed: true
+      }
+    ]
+    outline.labels = [
+      { text: 'KZ1', position: { x: 300, y: 300, z: 0 }, height: 200 }
+    ]
+
+    const stair = new AcDbTchStair()
+    stair.stairType = 'parallel'
+    stair.stepCount = 9
+
+    const roof = new AcDbTchMountRoof()
+    roof.loops = [
+      {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 6000, y: 0 },
+          { x: 6000, y: 4000 }
+        ],
+        closed: true
+      }
+    ]
+    roof.ridgeSegments = [
+      {
+        start: new AcGePoint3d(1000, 2000, 0),
+        end: new AcGePoint3d(5000, 2000, 0)
+      }
+    ]
+
+    const slab = new AcDbTchSlab()
+    slab.slabKind = 'step'
+    slab.stepCount = 3
+    slab.offsetWidth = 300
+    slab.loops = [
+      {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 2000, y: 0 }
+        ],
+        closed: false
+      }
+    ]
+
+    const path = new AcDbTchPath()
+    path.tchKind = 'TCH_AXIS'
+    path.polylines = [
+      {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 0, y: 9000 }
+        ]
+      }
+    ]
+    path.circles = [{ center: { x: 0, y: 0, z: 0 }, radius: 400 }]
+    path.labels = [{ text: '1', position: { x: 0, y: 0, z: 0 }, height: 500 }]
+
+    const dim = new AcDbTchDimension()
+    dim.baseLineStart.set(0, 1000, 0)
+    dim.baseLineEnd.set(6000, 1000, 0)
+    dim.measurePoints = [
+      new AcGePoint3d(0, 0, 0),
+      new AcGePoint3d(3300, 0, 0),
+      new AcGePoint3d(6000, 0, 0)
+    ]
+    dim.overrides = ['<>', '3300']
+
+    const radius = new AcDbTchRadiusDim()
+    radius.center.set(0, 0, 0)
+    radius.chordPoint.set(600, 0, 0)
+
+    const elevation = new AcDbTchElevation()
+    elevation.text = '±0.000'
+    elevation.triangleHeight = 300
+    elevation.shelfLength = 1500
+
+    const index = new AcDbTchDrawingIndex()
+    index.upperText = '2'
+    index.lowerText = 'A-03'
+
+    const coord = new AcDbTchCoord()
+    coord.xLabel = 'X=1'
+    coord.yLabel = 'Y=2'
+
+    const text = new AcDbTchText()
+    text.text = '一层平面图'
+    text.obliqueAngle = 0.1
+    text.subText = '1:100'
+    text.subTextHeight = 250
+    text.alignmentPoint = new AcGePoint3d(10, 20, 0)
+
+    const mtext = new AcDbTchMText()
+    mtext.contents = '说明'
+    mtext.borderType = 1
+
+    const duct = new AcDbTchMepSegment()
+    duct.segmentKind = 'hvacDuct'
+    duct.doubleLine = true
+    duct.width = 800
+    duct.height = 400
+    duct.label = '800x400'
+    duct.vertices = [
+      { x: 0, y: 0, z: 0 },
+      { x: 5000, y: 0, z: 0 }
+    ]
+
+    const equipment = new AcDbTchEquipment()
+    equipment.equipmentKind = 'TCH_PUMP'
+    equipment.label = 'P-1'
+
+    const samples = [
+      wall,
+      opening,
+      space,
+      sheet,
+      outline,
+      stair,
+      roof,
+      slab,
+      path,
+      dim,
+      radius,
+      elevation,
+      index,
+      coord,
+      text,
+      mtext,
+      duct,
+      equipment
+    ]
+
+    for (const entity of samples) {
+      expect(
+        entity.properties.groups.some(group => group.groupName === 'proxy')
+      ).toBe(false)
+      const props = tzProps(entity)
+      expect(props.some(prop => prop.name === 'tchKind')).toBe(true)
+      expect(props.some(prop => prop.name === 'objectScale')).toBe(true)
+      expect(props.length).toBeGreaterThan(2)
+      expect(props.find(prop => prop.name === 'tchKind')?.type).toBe('enum')
+    }
+
+    expect(tzGet(wall, 'tchKind')).toBe('TCH_WALL')
+    expect(tzGet(wall, 'thickness')).toBe(200)
+    expect(tzGet(wall, 'startX')).toBe(0)
+    expect(tzGet(wall, 'Material')).toBe('Concrete')
+    wall.transformBy(AcGeMatrix3d.makeTranslation(new AcGePoint3d(500, 200, 0)))
+    expect(tzGet(wall, 'startX')).toBe(500)
+    expect(tzGet(wall, 'startY')).toBe(200)
+    expect(tzGet(wall, 'endX')).toBe(3500)
+    expect(tzProps(wall).filter(prop => prop.name === 'tchKind')).toHaveLength(
+      1
+    )
+
+    expect(tzGet(opening, 'halfThickness')).toBe(120)
+    expect(tzGet(opening, 'label')).toBe('M0921')
+    expect(tzGet(opening, 'cornerAngle')).toBeCloseTo(Math.PI / 2)
+    expect(tzGet(opening, 'secondWidth')).toBe(1500)
+
+    expect(tzGet(space, 'roomName')).toBe('主卧')
+    expect(tzGet(space, 'areaM2')).toBe(12)
+
+    expect(tzGet(sheet, 'rowCount')).toBe(2)
+    expect(tzGet(sheet, 'columnCount')).toBe(2)
+    expect(tzGet(sheet, 'title')).toBe('门窗表')
+
+    expect(tzGet(outline, 'closed')).toBe(true)
+    expect(tzGet(outline, 'vertexCount')).toBe(4)
+    expect(tzGet(outline, 'startX')).toBe(0)
+    expect(tzGet(outline, 'label')).toBe('KZ1')
+
+    expect(tzGet(stair, 'stairType')).toBe('parallel')
+    expect(tzGet(stair, 'stepCount')).toBe(9)
+
+    expect(tzGet(roof, 'vertexCount')).toBe(3)
+    expect(tzGet(roof, 'ridgeCount')).toBe(1)
+    expect(tzGet(roof, 'endX')).toBe(6000)
+
+    expect(tzGet(slab, 'slabKind')).toBe('step')
+    expect(tzGet(slab, 'stepCount')).toBe(3)
+    expect(tzGet(slab, 'endX')).toBe(2000)
+
+    expect(tzGet(path, 'tchKind')).toBe('TCH_AXIS')
+    expect(tzGet(path, 'circleCount')).toBe(1)
+    expect(tzGet(path, 'endY')).toBe(9000)
+    expect(tzGet(path, 'label')).toBe('1')
+
+    expect(tzGet(dim, 'spanCount')).toBe(2)
+    expect(tzGet(dim, 'measurement')).toBeCloseTo(6000)
+    expect(tzGet(dim, 'dimensionText')).toBe('3300')
+
+    expect(tzGet(radius, 'radius')).toBeCloseTo(600)
+    expect(tzGet(elevation, 'elevationText')).toBe('±0.000')
+    expect(tzGet(elevation, 'triangleHeight')).toBe(300)
+    expect(tzGet(index, 'upperText')).toBe('2')
+    expect(tzGet(coord, 'xLabel')).toBe('X=1')
+
+    expect(tzGet(text, 'text')).toBe('一层平面图')
+    expect(tzGet(text, 'oblique')).toBeCloseTo(0.1)
+    expect(tzGet(text, 'subTextHeight')).toBe(250)
+    expect(tzGet(text, 'alignmentPointX')).toBe(10)
+
+    expect(tzGet(mtext, 'contents')).toBe('说明')
+    expect(tzGet(mtext, 'borderType')).toBe(1)
+    expect(tzGet(mtext, 'attachmentPoint')).toBeDefined()
+
+    expect(tzGet(duct, 'segmentKind')).toBe('hvacDuct')
+    expect(tzGet(duct, 'doubleLine')).toBe(true)
+    expect(tzGet(duct, 'startX')).toBe(0)
+    expect(tzGet(duct, 'endX')).toBe(5000)
+    expect(tzGet(duct, 'labelHeight')).toBe(300)
+
+    expect(tzGet(equipment, 'equipmentKind')).toBe('TCH_PUMP')
+    expect(tzGet(equipment, 'label')).toBe('P-1')
   })
 
   it('renders filled outline loops cleanly', () => {

@@ -31,6 +31,34 @@ export class AcDbTchPath extends AcDbTchEntity {
   labels: AcDbTchLabelLike[] = []
   blockRefs: AcDbTchBlockRefLike[] = []
 
+  protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchLoopProps(() => this.polylines)
+    ]
+    if (this.circles.length > 0) {
+      props.push(this.tchProp('circleCount', 'int', () => this.circles.length))
+    }
+    if (this.labels.some(item => item.text)) {
+      props.push(
+        this.tchProp(
+          'label',
+          'string',
+          () => this.labels.find(item => item.text)?.text ?? ''
+        )
+      )
+    }
+    if (this.blockRefs.some(item => item.blockName)) {
+      props.push(
+        this.tchProp(
+          'blockName',
+          'string',
+          () => this.blockRefs.find(item => item.blockName)?.blockName ?? ''
+        )
+      )
+    }
+    return props
+  }
+
   override buildPrimitives(): AcDbEntity[] {
     const out: AcDbEntity[] = []
     for (const loop of this.polylines) {
@@ -202,20 +230,52 @@ export class AcDbTchDimension extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'spanCount',
-        type: 'int',
-        editable: false,
-        accessor: { get: () => Math.max(0, this.measurePoints.length - 1) }
-      },
-      {
-        name: 'textHeight',
-        type: 'float',
-        editable: false,
-        accessor: { get: () => this.textHeight }
-      }
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchPointProps(
+        ['startX', 'startY', 'startZ'],
+        () => this.baseLineStart
+      ),
+      ...this.tchPointProps(['endX', 'endY', 'endZ'], () => this.baseLineEnd),
+      this.tchProp('spanCount', 'int', () =>
+        Math.max(0, this.measurePoints.length - 1)
+      ),
+      this.tchProp('measurement', 'float', () => this.totalMeasurement()),
+      this.tchProp('textHeight', 'float', () => this.textHeight),
+      this.tchProp('tickSize', 'float', () => this.tickSize)
     ]
+    if (this.overrides.some(item => item && item.trim() !== '<>')) {
+      props.push(
+        this.tchProp('dimensionText', 'string', () =>
+          this.overrides.filter(item => item && item.trim() !== '<>').join(', ')
+        )
+      )
+    }
+    if (this.styleName) {
+      props.push(
+        this.tchProp('styleName', 'string', () => this.styleName ?? '')
+      )
+    }
+    return props
+  }
+
+  /** Overall length of measure points projected onto the WCS baseline. */
+  private totalMeasurement(): number {
+    if (this.measurePoints.length < 2) return 0
+    const start = this.tchToWcs(this.baseLineStart)
+    const end = this.tchToWcs(this.baseLineEnd)
+    const dx = end.x - start.x
+    const dy = end.y - start.y
+    const baseLen = Math.hypot(dx, dy)
+    if (baseLen <= 1e-4) return 0
+    const ux = dx / baseLen
+    const uy = dy / baseLen
+    const projected = this.measurePoints
+      .map(mp => {
+        const pt = this.tchToWcs(mp)
+        return (pt.x - start.x) * ux + (pt.y - start.y) * uy
+      })
+      .sort((a, b) => a - b)
+    return Math.abs(projected[projected.length - 1]! - projected[0]!)
   }
 }
 
@@ -232,6 +292,32 @@ export class AcDbTchRadiusDim extends AcDbTchEntity {
   text = 'R500'
   textHeight = 350
   styleName?: string
+
+  protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
+    const measured = () => {
+      const center = this.tchToWcs(this.center)
+      const chord = this.tchToWcs(this.chordPoint)
+      return Math.hypot(chord.x - center.x, chord.y - center.y)
+    }
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchPointProps(
+        ['centerX', 'centerY', 'centerZ'],
+        () => this.center
+      ),
+      this.tchProp('isDiameter', 'boolean', () => this.isDiameter),
+      this.tchProp(this.isDiameter ? 'diameter' : 'radius', 'float', () =>
+        this.isDiameter ? measured() * 2 : measured()
+      ),
+      this.tchProp('text', 'string', () => this.text),
+      this.tchProp('textHeight', 'float', () => this.textHeight)
+    ]
+    if (this.styleName) {
+      props.push(
+        this.tchProp('styleName', 'string', () => this.styleName ?? '')
+      )
+    }
+    return props
+  }
 
   override buildPrimitives(): AcDbEntity[] {
     const out: AcDbEntity[] = []
@@ -317,14 +403,25 @@ export class AcDbTchElevation extends AcDbTchEntity {
   }
 
   protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
-    return [
-      {
-        name: 'elevationText',
-        type: 'string',
-        editable: false,
-        accessor: { get: () => this.text }
-      }
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchPointProps(
+        ['originX', 'originY', 'originZ'],
+        () => this.origin
+      ),
+      this.tchProp('elevationText', 'string', () => this.text),
+      this.tchProp('textHeight', 'float', () => this.textHeight),
+      this.tchProp('triangleHeight', 'float', () => this.triangleHeight),
+      this.tchProp('shelfLength', 'float', () => this.shelfLength),
+      this.tchProp('rotation', 'float', () => this.rotation),
+      this.tchProp('flipX', 'boolean', () => this.flipX),
+      this.tchProp('flipY', 'boolean', () => this.flipY)
     ]
+    if (this.styleName) {
+      props.push(
+        this.tchProp('styleName', 'string', () => this.styleName ?? '')
+      )
+    }
+    return props
   }
 }
 
@@ -344,6 +441,26 @@ export class AcDbTchDrawingIndex extends AcDbTchEntity {
   pointerStart?: AcGePoint3d
   leaderPoints: AcGePoint3d[] = []
   styleName?: string
+
+  protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchPointProps(
+        ['centerX', 'centerY', 'centerZ'],
+        () => this.center
+      ),
+      this.tchProp('radius', 'float', () => this.radius),
+      this.tchProp('rotation', 'float', () => this.rotation),
+      this.tchProp('upperText', 'string', () => this.upperText),
+      this.tchProp('lowerText', 'string', () => this.lowerText),
+      this.tchProp('textHeight', 'float', () => this.textHeight)
+    ]
+    if (this.styleName) {
+      props.push(
+        this.tchProp('styleName', 'string', () => this.styleName ?? '')
+      )
+    }
+    return props
+  }
 
   override buildPrimitives(): AcDbEntity[] {
     if (!(this.radius > 0)) return []
@@ -428,6 +545,28 @@ export class AcDbTchCoord extends AcDbTchEntity {
   textHeight = 300
   rotation = 0
   styleName?: string
+
+  protected override getTianzhengProperties(): AcDbEntityRuntimeProperty[] {
+    const props: AcDbEntityRuntimeProperty[] = [
+      ...this.tchPointProps(
+        ['positionX', 'positionY', 'positionZ'],
+        () => this.measuredPoint
+      ),
+      this.tchProp('xLabel', 'string', () => this.xLabel),
+      this.tchProp('yLabel', 'string', () => this.yLabel),
+      this.tchProp('textHeight', 'float', () => this.textHeight),
+      this.tchProp('rotation', 'float', () => this.rotation)
+    ]
+    if (this.zLabel) {
+      props.push(this.tchProp('zLabel', 'string', () => this.zLabel ?? ''))
+    }
+    if (this.styleName) {
+      props.push(
+        this.tchProp('styleName', 'string', () => this.styleName ?? '')
+      )
+    }
+    return props
+  }
 
   override buildPrimitives(): AcDbEntity[] {
     if (!(this.textHeight > 0)) return []
