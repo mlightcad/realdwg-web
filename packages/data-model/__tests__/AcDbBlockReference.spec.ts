@@ -764,6 +764,7 @@ describe('AcDbBlockReference', () => {
       .mockReturnValue(drawable as never)
 
     const renderer = {
+      subEntityTraits: {},
       group: jest.fn((children: unknown[]) => ({ children })),
       lines,
       beginStandalonePrimitives,

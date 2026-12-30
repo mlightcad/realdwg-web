@@ -1074,7 +1074,7 @@ export class AcDbBlockReference extends AcDbEntity {
     blockToDrawable?: AcGeMatrix3d
   ) {
     if (!drawable) return drawable
-    const clip = acdbBuildSpatialClipUserData(this)
+    const clip = acdbBuildSpatialClipUserData(this, renderer.context)
     if (!clip) return drawable
     if (blockToDrawable) {
       clip.points = clip.points.map(point => {
@@ -1099,6 +1099,10 @@ export class AcDbBlockReference extends AcDbEntity {
       if (first.x !== last.x || first.y !== last.y || first.z !== last.z) {
         frame.push({ ...first })
       }
+      // The content of the block has left its own properties on the traits.
+      // The frame gets those of the INSERT, which has no thickness.
+      this.applyEntityTraits(renderer.subEntityTraits)
+      renderer.subEntityTraits.thickness = 0
       // Nested INSERTs are often drawn while an outer block-template line
       // coalesce is active. Coalesced line refs are not Object3D children —
       // ask the renderer for a standalone drawable when it supports that.
