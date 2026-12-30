@@ -6,6 +6,7 @@ import {
   AcDbAcisSabTag,
   type AcDbAcisSabToken,
   type AcDbAcisSabVector,
+  acdbIsAcisSabDataEndMarker,
   acdbParseAcisSab
 } from './AcDbAcisSab.js'
 import { acdbSerializeAcisSab } from './AcDbAcisSabWriter.js'
@@ -17,11 +18,6 @@ const VECTOR_TAGS = new Set<number>([
 
 const RIGID_TOLERANCE = 1e-9
 const SNAP_TO_ZERO = 1e-15
-const DATA_END_MARKERS = new Set([
-  'End-of-ACIS-data',
-  'End-of-ASM-data',
-  'End-of-ACIS-History-data'
-])
 
 interface RigidMotion {
   readonly axes: readonly [
@@ -337,7 +333,7 @@ export function acdbAcisApplyRigidTransformToSab(
   const sab = acdbParseAcisSab(data)
   if (
     sab.records.length === 0 ||
-    !DATA_END_MARKERS.has(sab.records[sab.records.length - 1]!.type)
+    !acdbIsAcisSabDataEndMarker(sab.records[sab.records.length - 1]!.type)
   ) {
     throw new AcDbAcisSabTransformError('the SAB data-end marker is missing')
   }

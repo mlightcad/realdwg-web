@@ -4,14 +4,9 @@ import {
   AcDbAcisSabTag,
   type AcDbAcisSabToken,
   type AcDbAcisSabTokenValue,
-  type AcDbAcisSabVector
+  type AcDbAcisSabVector,
+  acdbIsAcisSabDataEndMarker
 } from './AcDbAcisSab.js'
-
-const DATA_END_MARKERS = new Set([
-  'End-of-ACIS-data',
-  'End-of-ASM-data',
-  'End-of-ACIS-History-data'
-])
 
 function encodeLatin1(value: string): Uint8Array {
   const bytes = new Uint8Array(value.length)
@@ -188,7 +183,7 @@ function writeRecord(
   record: AcDbAcisSabRecord
 ): void {
   for (const token of record.tokens) writeToken(writer, token)
-  if (!DATA_END_MARKERS.has(record.type)) {
+  if (!acdbIsAcisSabDataEndMarker(record.type)) {
     writer.writeByte(AcDbAcisSabTag.RecordEnd)
   }
 }
@@ -208,7 +203,7 @@ export function acdbSerializeAcisSab(data: AcDbAcisSabData): Uint8Array {
   }
   if (
     data.records.length === 0 ||
-    !DATA_END_MARKERS.has(data.records[data.records.length - 1]!.type)
+    !acdbIsAcisSabDataEndMarker(data.records[data.records.length - 1]!.type)
   ) {
     throw new RangeError('SAB: data-end marker must be the final record')
   }
