@@ -25,6 +25,9 @@ export const ACDB_SPATIAL_CLIP_USERDATA = 'spatialClip'
  * {@link points} are in the INSERT's block-definition / pre-transform local
  * space (same as entity geometry before `applyMatrix`). The renderer maps them
  * through the drawable's `matrixWorld` when building clipping planes.
+ *
+ * On the group drawn for a MINSERT they are in the space of its owner, because
+ * the insertion transform is on each copy and not on the group.
  */
 export interface AcDbSpatialClipUserData {
   /** Polygon in block-local space (rectangle expanded to 4 corners). */

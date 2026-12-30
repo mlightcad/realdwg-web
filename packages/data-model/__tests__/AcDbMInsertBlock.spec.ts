@@ -1,4 +1,9 @@
-import { AcGeMatrix3d, AcGePoint3d } from '@mlightcad/geometry-engine'
+import {
+  AcGeMatrix3d,
+  AcGePoint3d,
+  AcGePoint3dLike,
+  AcGeVector3d
+} from '@mlightcad/geometry-engine'
 
 import { acdbHostApplicationServices, AcDbDxfFiler } from '../src/base'
 import { AcDbBlockTableRecord, AcDbDatabase } from '../src/database'
@@ -12,7 +17,12 @@ import {
   AcDbLine,
   AcDbMInsertBlock
 } from '../src/entity'
-import { AcDbOsnapMode, AcDbRenderingCache } from '../src/misc'
+import {
+  acdbBuildSpatialClipUserData,
+  AcDbOsnapMode,
+  AcDbRenderingCache,
+  acdbSetBlockReferenceSpatialFilter
+} from '../src/misc'
 import { expectDetachedClone } from '../test-utils/cloneTestUtils'
 
 const createDb = () => {
@@ -272,5 +282,75 @@ describe('AcDbMInsertBlock', () => {
     expect(drawSpy.mock.calls[2][3]).toEqual([])
     expect(drawSpy.mock.calls[3][3]).toEqual([])
     drawSpy.mockRestore()
+  })
+
+  describe('with an XCLIP boundary', () => {
+    // A boundary in WCS, across the copies of the array.
+    const boundary = [
+      { x: 95, y: 190 },
+      { x: 130, y: 195 },
+      { x: 120, y: 220 }
+    ]
+
+    const drawClipped = (minsert: AcDbMInsertBlock) => {
+      const db = createDb()
+      const block = createUnitLineBlock(db, 'CLIP_BLOCK')
+      block.origin = new AcGePoint3d(3, 4, 0)
+      minsert.position = new AcGePoint3d(100, 200, 0)
+      minsert.rotation = Math.PI / 6
+      minsert.scaleFactors = new AcGePoint3d(-2, 5, 1)
+      db.tables.blockTable.modelSpace.appendEntity(minsert)
+      acdbSetBlockReferenceSpatialFilter(minsert, { vertices: boundary })
+
+      const drawSpy = jest
+        .spyOn(AcDbRenderingCache.instance, 'draw')
+        .mockImplementation(() => ({ addChild: jest.fn() }) as never)
+      const lines = jest.fn((_points: AcGePoint3dLike[]) => ({
+        applyMatrix: jest.fn()
+      }))
+      const renderer = {
+        group: jest.fn(() => ({ addChild: jest.fn() })),
+        lines
+      }
+      const drawn = minsert.subWorldDraw(renderer as never)
+      drawSpy.mockRestore()
+
+      const { points } = (
+        drawn!.userData as {
+          spatialClip: { points: AcGePoint3dLike[] }
+        }
+      ).spatialClip
+      return { points, frame: lines.mock.calls[0][0] }
+    }
+
+    const expectPoints = (
+      actual: AcGePoint3dLike[],
+      expected: { x: number; y: number }[]
+    ) => {
+      expect(actual).toHaveLength(expected.length)
+      expected.forEach((point, index) => {
+        expect(actual[index].x).toBeCloseTo(point.x, 8)
+        expect(actual[index].y).toBeCloseTo(point.y, 8)
+      })
+    }
+
+    it.each([1, -1])(
+      'places the boundary and its frame in the space of the group, normal 0,0,%i',
+      z => {
+        const minsert = new AcDbMInsertBlock('CLIP_BLOCK', 2, 3, 10, 8)
+        minsert.normal = new AcGeVector3d(0, 0, z)
+        const { points, frame } = drawClipped(minsert)
+        // The group of copies has no transform, so its space is WCS here.
+        expectPoints(points, boundary)
+        expectPoints(frame, [...boundary, boundary[0]])
+      }
+    )
+
+    it('keeps the boundary of a 1x1 array in block space', () => {
+      const minsert = new AcDbMInsertBlock('CLIP_BLOCK', 1, 1, 10, 8)
+      const { points } = drawClipped(minsert)
+      expectPoints(points, acdbBuildSpatialClipUserData(minsert)!.points)
+      expect(points[0].x).not.toBeCloseTo(boundary[0].x)
+    })
   })
 })

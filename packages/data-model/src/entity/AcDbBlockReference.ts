@@ -1051,7 +1051,8 @@ export class AcDbBlockReference extends AcDbEntity {
           renderer.group(instances),
           presentation.annotationScale
         ),
-        renderer
+        renderer,
+        this.getFullInsertionTransform()
       )
     } else {
       const block = renderer.group([])
@@ -1062,14 +1063,25 @@ export class AcDbBlockReference extends AcDbEntity {
   /**
    * Attaches XCLIP spatial-filter user data (and optional clip-frame geometry)
    * so the renderer can clip the INSERT to the filter boundary.
+   *
+   * @param blockToDrawable - Maps the boundary from block space to the local
+   * space of `drawable`. A MINSERT needs it: each copy in its group carries the
+   * insertion transform, the group itself has none.
    */
   private attachSpatialClip(
     drawable: AcGiEntity | undefined,
-    renderer: AcGiRenderer
+    renderer: AcGiRenderer,
+    blockToDrawable?: AcGeMatrix3d
   ) {
     if (!drawable) return drawable
     const clip = acdbBuildSpatialClipUserData(this)
     if (!clip) return drawable
+    if (blockToDrawable) {
+      clip.points = clip.points.map(point => {
+        const { x, y, z } = new AcGePoint3d(point).applyMatrix4(blockToDrawable)
+        return { x, y, z }
+      })
+    }
 
     const userData = (drawable.userData ??= {}) as {
       [ACDB_SPATIAL_CLIP_USERDATA]?: ReturnType<
@@ -1079,8 +1091,8 @@ export class AcDbBlockReference extends AcDbEntity {
     userData[ACDB_SPATIAL_CLIP_USERDATA] = clip
 
     if (clip.displayBoundary && clip.points.length >= 3) {
-      // Frame geometry is authored in block-local space (same as clip.points)
-      // so the INSERT applyMatrix / matrixWorld places it with the content.
+      // Frame geometry is authored in the drawable's local space (same as
+      // clip.points) so its matrixWorld places it with the content.
       const frame = [...clip.points]
       const first = frame[0]
       const last = frame[frame.length - 1]
