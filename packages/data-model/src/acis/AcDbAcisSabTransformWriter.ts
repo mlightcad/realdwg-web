@@ -2,10 +2,12 @@ import type { AcGeMatrix3d } from '@mlightcad/geometry-engine'
 
 import { acdbBuildAcisModel } from './AcDbAcisEntities.js'
 import {
+  type AcDbAcisSabData,
   type AcDbAcisSabRecord,
   AcDbAcisSabTag,
   type AcDbAcisSabToken,
   type AcDbAcisSabVector,
+  acdbIsAcisSabDataEndMarker,
   acdbParseAcisSab
 } from './AcDbAcisSab.js'
 import { acdbSerializeAcisSab } from './AcDbAcisSabWriter.js'
@@ -17,11 +19,9 @@ const VECTOR_TAGS = new Set<number>([
 
 const RIGID_TOLERANCE = 1e-9
 const SNAP_TO_ZERO = 1e-15
-const DATA_END_MARKERS = new Set([
-  'End-of-ACIS-data',
-  'End-of-ASM-data',
-  'End-of-ACIS-History-data'
-])
+const HISTORY_BEGIN_MARKER = 'Begin-of-ACIS-History-data'
+/** SAB header flag bit set when the stream carries a history section. */
+const HAS_HISTORY_FLAG = 1
 
 interface RigidMotion {
   readonly axes: readonly [
@@ -337,7 +337,7 @@ export function acdbAcisApplyRigidTransformToSab(
   const sab = acdbParseAcisSab(data)
   if (
     sab.records.length === 0 ||
-    !DATA_END_MARKERS.has(sab.records[sab.records.length - 1]!.type)
+    !acdbIsAcisSabDataEndMarker(sab.records[sab.records.length - 1]!.type)
   ) {
     throw new AcDbAcisSabTransformError('the SAB data-end marker is missing')
   }
@@ -383,6 +383,30 @@ export function acdbAcisApplyRigidTransformToSab(
     )
   }
 
-  records.push(endMarker)
-  return acdbSerializeAcisSab({ ...sab, records })
+  if (endMarker.type !== HISTORY_BEGIN_MARKER) {
+    records.push(endMarker)
+    return acdbSerializeAcisSab({ ...sab, records })
+  }
+
+  // Parsing stops at the history-start marker, so the history section cannot be
+  // written back. Close the stream with a real terminator, and stop the header
+  // from announcing history or a record count that included it (0 = unknown).
+  records.push(createEndMarker(sab))
+  return acdbSerializeAcisSab({
+    header: {
+      ...sab.header,
+      numRecords: 0,
+      flags: sab.header.flags & ~HAS_HISTORY_FLAG
+    },
+    records
+  })
+}
+
+/** Creates the terminator matching the stream flavor (ASM or plain ACIS). */
+function createEndMarker(sab: AcDbAcisSabData): AcDbAcisSabRecord {
+  const isAsm =
+    sab.header.signature === 'ASM BinaryFile4' ||
+    sab.records[0]?.type === 'asmheader'
+  const type = isAsm ? 'End-of-ASM-data' : 'End-of-ACIS-data'
+  return { type, tokens: [{ tag: AcDbAcisSabTag.EntityType, value: type }] }
 }

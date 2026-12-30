@@ -170,6 +170,62 @@ describe('acdbAcisApplyRigidTransformToSab', () => {
     expect(point[2]).toBeCloseTo(0)
   })
 
+  // Parsing stops at the history-start marker, so the history section is not
+  // available for writing. The output must still be a terminated stream.
+  it.each([
+    { name: 'ACIS', asmHeader: false, endMarker: 'End-of-ACIS-data' },
+    { name: 'ASM', asmHeader: true, endMarker: 'End-of-ASM-data' }
+  ])(
+    'drops the history section and writes the $name end marker',
+    ({ asmHeader, endMarker }) => {
+      const historyMarker = 'Begin-of-ACIS-History-data'
+      const asmHeaderRecord: AcDbAcisSabData['records'][number] = {
+        type: 'asmheader',
+        tokens: [
+          { tag: AcDbAcisSabTag.EntityType, value: 'asmheader' },
+          { tag: AcDbAcisSabTag.Pointer, value: -1 },
+          { tag: AcDbAcisSabTag.Int, value: -1 },
+          { tag: AcDbAcisSabTag.Str, value: '208.0.4.7009' }
+        ]
+      }
+      const source = acdbSerializeAcisSab({
+        header: { ...header, numRecords: 9, flags: 13 },
+        records: [
+          ...(asmHeader ? [asmHeaderRecord] : []),
+          bodyRecord(-1),
+          {
+            type: historyMarker,
+            tokens: [{ tag: AcDbAcisSabTag.EntityType, value: historyMarker }]
+          },
+          bodyRecord(-1),
+          endRecord()
+        ]
+      })
+      const moved = acdbParseAcisSab(
+        acdbAcisApplyRigidTransformToSab(
+          source,
+          new AcGeMatrix3d().makeTranslation(3, 4, 5)
+        )
+      )
+
+      expect(moved.records.map(record => record.type)).toEqual([
+        ...(asmHeader ? ['asmheader'] : []),
+        'body',
+        'transform',
+        endMarker
+      ])
+      expect(moved.header.flags).toBe(12)
+      expect(moved.header.numRecords).toBe(0)
+      const model = acdbBuildAcisModel(moved)
+      expect(
+        acdbAcisTransformPoint(
+          [0, 0, 0],
+          acdbAcisTransformFromBody(model.bodies[0]!)
+        )
+      ).toEqual([3, 4, 5])
+    }
+  )
+
   it('rejects non-rigid transformations', () => {
     expect(() =>
       acdbAcisApplyRigidTransformToSab(

@@ -4,7 +4,7 @@ import type {
   AcDbAcisSabRecord,
   AcDbAcisSabVector,
 } from './AcDbAcisSab.js'
-import { AcDbAcisSabTag } from './AcDbAcisSab.js'
+import { AcDbAcisSabTag, acdbIsAcisSabDataEndMarker } from './AcDbAcisSab.js'
 
 /**
  * One node in the resolved ACIS B-rep entity DAG.
@@ -38,12 +38,6 @@ export interface AcDbAcisModel {
   /** Collects 3D locations from all `point` entity records. */
   pointLocations(): readonly AcDbAcisSabVector[]
 }
-
-const END_MARKERS = new Set([
-  'End-of-ACIS-data',
-  'End-of-ASM-data',
-  'End-of-ACIS-History-data',
-])
 
 interface AcDbAcisMutableNode {
   index: number
@@ -82,7 +76,7 @@ export function acdbBuildAcisModel(sab: AcDbAcisSabData): AcDbAcisModel {
   const byType = new Map<string, AcDbAcisNode[]>()
   const typeCounts = new Map<string, number>()
   for (const node of frozen) {
-    if (END_MARKERS.has(node.type)) continue
+    if (acdbIsAcisSabDataEndMarker(node.type)) continue
     let bucket = byType.get(node.type)
     if (bucket === undefined) {
       bucket = []

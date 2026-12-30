@@ -1,11 +1,23 @@
 const SIGNATURES = ['ACIS BinaryFile', 'ASM BinaryFile4'] as const;
+/**
+ * Records that end the part of a SAB stream holding the active model.
+ *
+ * Mirrors ezdxf `const.DATA_END_MARKERS` and the ACIS SAT save-file format:
+ * when history save/restore is enabled, `Begin-of-ACIS-History-data` follows
+ * the active-model entities and the history entities that come after it are
+ * only needed for rollback. Like AutoCAD and ezdxf, reading stops at that
+ * marker, so history records never enter the active-model record list (and
+ * never shift pointer indices). `End-of-ACIS-History-data` is kept as a
+ * fallback terminator for streams that omit the begin marker.
+ */
 const DATA_END_MARKERS = new Set([
   'End-of-ACIS-data',
   'End-of-ASM-data',
+  'Begin-of-ACIS-History-data',
   'End-of-ACIS-History-data',
 ]);
 
-/** True when `type` is a SAB stream terminator record. */
+/** True when `type` ends the active-model part of a SAB stream. */
 export function acdbIsAcisSabDataEndMarker(type: string): boolean {
   return DATA_END_MARKERS.has(type);
 }
@@ -163,9 +175,9 @@ function readDoubleTag(r: AcDbAcisSabByteReader): number {
 }
 
 /**
- * Read one record (tokens up to RECORD_END, or the data-end marker at stream
- * end). Mirrors ezdxf `Decoder.read_record`: the entity-type name is assembled
- * from one or more ENTITY_TYPE_EX parts plus a final ENTITY_TYPE, joined by `-`.
+ * Read one record (tokens up to RECORD_END, or a top-level data-end marker).
+ * Mirrors ezdxf `Decoder.read_record`: the entity-type name is assembled from
+ * one or more ENTITY_TYPE_EX parts plus a final ENTITY_TYPE, joined by `-`.
  */
 function readRecord(r: AcDbAcisSabByteReader): AcDbAcisSabRecord {
   const tokens: AcDbAcisSabToken[] = [];
@@ -174,10 +186,7 @@ function readRecord(r: AcDbAcisSabByteReader): AcDbAcisSabRecord {
   let subtypeLevel = 0;
 
   for (;;) {
-    if (!r.hasData) {
-      if (DATA_END_MARKERS.has(type)) return { type, tokens };
-      throw new RangeError('SAB: premature end of data');
-    }
+    if (!r.hasData) throw new RangeError('SAB: premature end of data');
     const tag = r.readByte();
     switch (tag) {
       case AcDbAcisSabTag.Int: tokens.push({ tag, value: r.readInt() }); break;
@@ -195,8 +204,19 @@ function readRecord(r: AcDbAcisSabByteReader): AcDbAcisSabRecord {
         // The record's identity is the FIRST entity-type. Later ENTITY_TYPE
         // tokens belong to nested subtypes (e.g. an intcurve-curve's `nullbs`
         // geometry) — keep them as tokens, don't overwrite the record type.
-        if (type === '') type = name;
+        const isIdentity = type === '';
+        if (isIdentity) type = name;
         tokens.push({ tag, value: name });
+        // A top-level data-end marker (including the history-start marker)
+        // terminates the stream as soon as its identity is decoded. Some DWG
+        // writers append padding or unknown bytes after the marker; stopping
+        // here keeps them from being parsed as a malformed record and dropping
+        // every entity in the stream. Only the identity at subtype level zero
+        // can terminate: a string value or a nested entity-type with the same
+        // name must keep parsing.
+        if (isIdentity && subtypeLevel === 0 && DATA_END_MARKERS.has(name)) {
+          return { type, tokens };
+        }
         break;
       }
       case AcDbAcisSabTag.LocationVec: tokens.push({ tag, value: readVec(r) }); break;
@@ -218,7 +238,9 @@ function readVec(r: AcDbAcisSabByteReader): AcDbAcisSabVector {
 
 /**
  * Decode a byte-true SAB stream into a header + record list. Reading stops at
- * the `End-of-(ACIS|ASM)-data` record (inclusive) or when the data is exhausted.
+ * the first top-level data-end marker — `End-of-ACIS-data`, `End-of-ASM-data`
+ * or `Begin-of-ACIS-History-data` — (inclusive), ignoring any trailing bytes
+ * after it, or when the data is exhausted.
  *
  * @param data - Raw SAB byte stream starting at (or containing) a known signature.
  * @returns Parsed header and records.
