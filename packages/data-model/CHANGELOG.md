@@ -1,5 +1,17 @@
 # @mlightcad/data-model
 
+## 1.17.11
+
+### Patch Changes
+
+- 5f7c3f4: Read the path and the unloaded state of external references from DWG files, and preserve the unloaded state across DXF export and import (BLOCK group code 71, matching AutoCAD).
+- 47bbf44: Handle blocks that contain an INSERT of themselves, directly or through other blocks, instead of overflowing the stack.
+- feat: imports DWG external reference paths and their unloaded state, keeping them intact across DXF export and import, and resolves the original block of changed dynamic blocks so dynamic block references point to the right table record. Recursive block self-inserts no longer overflow the stack, and libredwg-web is upgraded to v0.10.4
+- Updated dependencies
+  - @mlightcad/common@1.17.11
+  - @mlightcad/geometry-engine@3.17.11
+  - @mlightcad/graphic-interface@3.17.11
+
 ## 1.17.10
 
 ### Patch Changes

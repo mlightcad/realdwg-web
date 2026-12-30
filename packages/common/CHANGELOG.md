@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.17.11
+
+### Patch Changes
+
+- feat: imports DWG external reference paths and their unloaded state, keeping them intact across DXF export and import, and resolves the original block of changed dynamic blocks so dynamic block references point to the right table record. Recursive block self-inserts no longer overflow the stack, and libredwg-web is upgraded to v0.10.4
+
 ## 1.17.10
 
 ### Patch Changes

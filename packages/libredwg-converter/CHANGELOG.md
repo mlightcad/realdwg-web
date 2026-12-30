@@ -1,5 +1,17 @@
 # @mlightcad/libredwg-converter
 
+## 3.17.11
+
+### Patch Changes
+
+- 31740ae: Find the original block of a changed dynamic block in DWG files, so `AcDbDynBlockReference.dynamicBlockTableRecord()` returns it.
+- 5f7c3f4: Read the path and the unloaded state of external references from DWG files, and preserve the unloaded state across DXF export and import (BLOCK group code 71, matching AutoCAD).
+- feat: imports DWG external reference paths and their unloaded state, keeping them intact across DXF export and import, and resolves the original block of changed dynamic blocks so dynamic block references point to the right table record. Recursive block self-inserts no longer overflow the stack, and libredwg-web is upgraded to v0.10.4
+- Updated dependencies [5f7c3f4]
+- Updated dependencies [47bbf44]
+- Updated dependencies
+  - @mlightcad/data-model@1.17.11
+
 ## 3.17.10
 
 ### Patch Changes
