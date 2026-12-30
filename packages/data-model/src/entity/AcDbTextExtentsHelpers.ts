@@ -165,7 +165,11 @@ export function acdbGetLocalBoundsFromAttachment(
         maxX: width,
         maxY: height / 2
       }
+    // ObjectARX kBaseMid: DXF TEXT 72=4 (Middle) / 73=0. Approximate
+    // extents stay on the cap-height centre box; the renderer places
+    // the glyphs from the AutoCAD justification box.
     case AcGiMTextAttachmentPoint.MiddleCenter:
+    case AcGiMTextAttachmentPoint.BaselineMid:
       return {
         minX: -width / 2,
         minY: -height / 2,

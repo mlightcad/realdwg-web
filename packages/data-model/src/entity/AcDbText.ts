@@ -1023,6 +1023,9 @@ export class AcDbText extends AcDbEntity {
    *
    * This method retrieves the text style from the text style table.
    * If the specified style is not found, it falls back to the 'STANDARD' style.
+   * The returned snapshot uses this entity's oblique (DXF group 51): AutoCAD
+   * draws TEXT/ATTRIB/ATTDEF with the entity angle, and renderers take
+   * {@link AcGiTextStyle.obliqueAngle} in degrees.
    *
    * @returns The text style object
    *
@@ -1036,7 +1039,11 @@ export class AcDbText extends AcDbEntity {
     if (!style) {
       throw new Error('No valid text style found in text style table.')
     }
-    return style.textStyle
+    return {
+      ...style.textStyle,
+      // MText renderer stores oblique in degrees on the text style.
+      obliqueAngle: AcGeMathUtil.radToDeg(this._oblique)
+    }
   }
 
   /**
@@ -1143,7 +1150,8 @@ export class AcDbText extends AcDbEntity {
       rotation,
       // MText draw text from top to bottom.
       drawingDirection: AcGiMTextFlowDirection.BOTTOM_TO_TOP,
-      attachmentPoint
+      attachmentPoint,
+      textJustification: true
     }
     if (this.hasFields) mtextData.hasFields = true
     const drawable = renderer.mtext(mtextData, this.getTextStyle(), delay)
@@ -1252,7 +1260,8 @@ export class AcDbText extends AcDbEntity {
    * The DXF spec uses two orthogonal axes (group 72 + group 73), with the
    * special-case `halign=MIDDLE (4)` collapsing both to a single centroid
    * placement. The renderer accepts the standard 3×3 + Baseline matrix
-   * (TopLeft … BaselineRight). This function translates between the two.
+   * (TopLeft … BaselineRight) plus the ObjectARX `kBaseMid` slot (21) for
+   * that centroid case. This function translates between the two.
    *
    * For default LEFT + BASELINE we return `BaselineLeft` and the caller
    * uses `position` (group 10) as the anchor. For every other case we
@@ -1265,10 +1274,13 @@ export class AcDbText extends AcDbEntity {
     const v = this._verticalModel
 
     // halign=MIDDLE (4) is a special "centroid" mode that overrides
-    // valign — the placement anchor is the bbox center regardless of
-    // what valign claims.
+    // valign — AutoCAD places the alignment point at the justification-box
+    // centre regardless of what valign claims. ObjectARX slot 21
+    // (`kBaseMid`) carries that mode; using MiddleCenter (5) would lose
+    // the distinction from halign=CENTER + valign=MIDDLE and centre
+    // vertically on half the text height instead of the box midpoint.
     if (h === AcDbTextHorizontalMode.MIDDLE) {
-      return AcGiMTextAttachmentPoint.MiddleCenter
+      return AcGiMTextAttachmentPoint.BaselineMid
     }
 
     // halign=ALIGNED (3) and halign=FIT (5) are two-point text — the

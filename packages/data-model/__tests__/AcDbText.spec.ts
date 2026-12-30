@@ -6,7 +6,7 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcGiMTextAttachmentPoint } from '@mlightcad/graphic-interface'
 
-import { AcDbDxfFiler,acdbHostApplicationServices } from '../src/base'
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import { AcDbDatabase } from '../src/database'
 import {
   AcDbAttribute,
@@ -505,6 +505,146 @@ describe('AcDbText', () => {
     })
   })
 
+  describe('BaselineMid attachment (DXF group 72 = 4)', () => {
+    function drawnData(text: AcDbText) {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = db
+      text.database = db
+      const renderer = { mtext: jest.fn(() => ({})) }
+      text.subWorldDraw(renderer as never, true)
+      return (renderer.mtext.mock.calls[0] as unknown[])[0] as {
+        attachmentPoint?: AcGiMTextAttachmentPoint
+        textJustification?: boolean
+        position?: { x: number; y: number; z: number }
+      }
+    }
+
+    it('maps explicit Middle mode with a valid second alignment point to kBaseMid', () => {
+      const text = new AcDbText()
+      text.textString = 'A'
+      text.height = 2
+      text.horizontalMode = AcDbTextHorizontalMode.MIDDLE
+      text.alignmentPoint = new AcGePoint3d(0, 0, 0)
+
+      expect(drawnData(text).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.BaselineMid
+      )
+      expect(drawnData(text).textJustification).toBe(true)
+    })
+
+    it('maps single-line ATTRIB with Middle mode too', () => {
+      const attrib = new AcDbAttribute()
+      attrib.textString = 'A'
+      attrib.height = 2
+      attrib.horizontalMode = AcDbTextHorizontalMode.MIDDLE
+      attrib.alignmentPoint = new AcGePoint3d(0, 0, 0)
+
+      expect(drawnData(attrib).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.BaselineMid
+      )
+      expect(drawnData(attrib).textJustification).toBe(true)
+    })
+
+    it('maps single-line ATTDEF with Middle mode too', () => {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = db
+      const attdef = new AcDbAttributeDefinition()
+      attdef.tag = 'TAG'
+      attdef.textString = 'A'
+      attdef.height = 2
+      attdef.horizontalMode = AcDbTextHorizontalMode.MIDDLE
+      attdef.alignmentPoint = new AcGePoint3d(0, 0, 0)
+      db.tables.blockTable.modelSpace.appendEntity(attdef)
+
+      const renderer = { mtext: jest.fn(() => ({})) }
+      attdef.subWorldDraw(renderer as never, true)
+      const data = (renderer.mtext.mock.calls[0] as unknown[])[0] as {
+        attachmentPoint?: AcGiMTextAttachmentPoint
+        textJustification?: boolean
+      }
+
+      expect(data.attachmentPoint).toBe(AcGiMTextAttachmentPoint.BaselineMid)
+      expect(data.textJustification).toBe(true)
+    })
+
+    it('maps DXF group 72 = 4 to BaselineMid', () => {
+      const text = new AcDbText()
+      text.dxfInFields(
+        AcDbDxfFiler.fromString(
+          '100\nAcDbEntity\n100\nAcDbText\n10\n5\n20\n6\n30\n0\n40\n2\n1\nA\n' +
+            '72\n4\n11\n0\n21\n0\n31\n0\n100\nAcDbText\n73\n0\n'
+        )
+      )
+
+      expect(text.horizontalMode).toBe(AcDbTextHorizontalMode.MIDDLE)
+      expect(text.hasAlignmentPoint).toBe(true)
+      expect(drawnData(text).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.BaselineMid
+      )
+      expect(drawnData(text).position).toMatchObject({ x: 0, y: 0, z: 0 })
+    })
+
+    it('centres Middle TEXT extents on the alignment point', () => {
+      const text = new AcDbText()
+      text.textString = 'AB'
+      text.height = 2
+      text.horizontalMode = AcDbTextHorizontalMode.MIDDLE
+      text.alignmentPoint = new AcGePoint3d(10, 20, 0)
+
+      expect(text.geometricExtents.min.x).toBeCloseTo(8)
+      expect(text.geometricExtents.max.x).toBeCloseTo(12)
+      expect(text.geometricExtents.min.y).toBeCloseTo(19)
+      expect(text.geometricExtents.max.y).toBeCloseTo(21)
+    })
+
+    it.each([
+      [AcDbTextHorizontalMode.CENTER, AcDbTextVerticalMode.MIDDLE],
+      [AcDbTextHorizontalMode.ALIGNED, AcDbTextVerticalMode.BASELINE],
+      [AcDbTextHorizontalMode.FIT, AcDbTextVerticalMode.BASELINE]
+    ])(
+      'leaves normal Center/Aligned/Fit unchanged (%i)',
+      (horizontal, vertical) => {
+        const text = new AcDbText()
+        text.textString = 'A'
+        text.height = 2
+        text.horizontalMode = horizontal
+        text.verticalMode = vertical
+        text.alignmentPoint = new AcGePoint3d(0, 0, 0)
+
+        expect(drawnData(text).attachmentPoint).not.toBe(
+          AcGiMTextAttachmentPoint.BaselineMid
+        )
+      }
+    )
+
+    it('keeps Center + Middle on the Ordinary MiddleCenter attachment', () => {
+      const text = new AcDbText()
+      text.textString = 'A'
+      text.height = 2
+      text.horizontalMode = AcDbTextHorizontalMode.CENTER
+      text.verticalMode = AcDbTextVerticalMode.MIDDLE
+      text.alignmentPoint = new AcGePoint3d(0, 0, 0)
+
+      expect(drawnData(text).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.MiddleCenter
+      )
+      expect(drawnData(text).textJustification).toBe(true)
+    })
+
+    it('leaves the missing-alignment-point fallback unchanged', () => {
+      const text = new AcDbText()
+      text.textString = 'A'
+      text.height = 2
+      text.horizontalMode = AcDbTextHorizontalMode.MIDDLE
+
+      expect(drawnData(text).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.BaselineLeft
+      )
+    })
+  })
+
   it('applies isUpsideDown as π rotation plus widthFactor flip', () => {
     const text = new AcDbText()
     text.position = new AcGePoint3d(0, 0, 0)
@@ -707,10 +847,32 @@ describe('AcDbText', () => {
       width: Infinity,
       widthFactor: 0.6,
       position: text.position,
-      rotation: 1.2
+      rotation: 1.2,
+      textJustification: true
     })
     expect(textStyle).toBeDefined()
     expect(delay).toBe(true)
+  })
+
+  it('draws TEXT with the entity oblique angle in degrees', () => {
+    const db = new AcDbDatabase()
+    db.createDefaultData()
+    acdbHostApplicationServices().workingDatabase = db
+    const text = new AcDbText()
+    text.database = db
+    text.textString = 'slant'
+    text.height = 2
+    text.oblique = Math.PI / 6
+
+    const renderer = {
+      mtext: jest.fn(() => ({}))
+    } as unknown as {
+      mtext: jest.Mock
+    }
+    text.subWorldDraw(renderer as never, true)
+
+    const [, textStyle] = renderer.mtext.mock.calls[0]
+    expect(textStyle.obliqueAngle).toBeCloseTo(30)
   })
 
   it('creates a default text style when subWorldDraw runs against an empty table', () => {
