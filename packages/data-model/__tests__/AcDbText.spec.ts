@@ -6,7 +6,7 @@ import {
 } from '@mlightcad/geometry-engine'
 import { AcGiMTextAttachmentPoint } from '@mlightcad/graphic-interface'
 
-import { AcDbDxfFiler,acdbHostApplicationServices } from '../src/base'
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import { AcDbDatabase } from '../src/database'
 import {
   AcDbAttribute,
@@ -502,6 +502,88 @@ describe('AcDbText', () => {
       extDict.setAt('ACAD_FIELD', new AcDbDictionary(db))
       expect(text.hasFields).toBe(true)
       expect(drawnData(text).hasFields).toBe(true)
+    })
+  })
+
+  describe('BaselineMid attachment (DXF group 72 = 4)', () => {
+    function drawnData(text: AcDbText) {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      acdbHostApplicationServices().workingDatabase = db
+      text.database = db
+      const renderer = { mtext: jest.fn(() => ({})) }
+      text.subWorldDraw(renderer as never, true)
+      return (renderer.mtext.mock.calls[0] as unknown[])[0] as {
+        attachmentPoint?: AcGiMTextAttachmentPoint
+      }
+    }
+
+    it('maps explicit Middle mode with a valid second alignment point to kBaseMid', () => {
+      const text = new AcDbText()
+      text.textString = 'A'
+      text.height = 2
+      text.horizontalMode = AcDbTextHorizontalMode.MIDDLE
+      text.alignmentPoint = new AcGePoint3d(0, 0, 0)
+
+      expect(drawnData(text).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.BaselineMid
+      )
+    })
+
+    it('maps single-line ATTRIB with Middle mode too', () => {
+      const attrib = new AcDbAttribute()
+      attrib.textString = 'A'
+      attrib.height = 2
+      attrib.horizontalMode = AcDbTextHorizontalMode.MIDDLE
+      attrib.alignmentPoint = new AcGePoint3d(0, 0, 0)
+
+      expect(drawnData(attrib).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.BaselineMid
+      )
+    })
+
+    it.each([
+      [AcDbTextHorizontalMode.CENTER, AcDbTextVerticalMode.MIDDLE],
+      [AcDbTextHorizontalMode.ALIGNED, AcDbTextVerticalMode.BASELINE],
+      [AcDbTextHorizontalMode.FIT, AcDbTextVerticalMode.BASELINE]
+    ])(
+      'leaves normal Center/Aligned/Fit unchanged (%i)',
+      (horizontal, vertical) => {
+        const text = new AcDbText()
+        text.textString = 'A'
+        text.height = 2
+        text.horizontalMode = horizontal
+        text.verticalMode = vertical
+        text.alignmentPoint = new AcGePoint3d(0, 0, 0)
+
+        expect(drawnData(text).attachmentPoint).not.toBe(
+          AcGiMTextAttachmentPoint.BaselineMid
+        )
+      }
+    )
+
+    it('keeps Center + Middle on the Ordinary MiddleCenter attachment', () => {
+      const text = new AcDbText()
+      text.textString = 'A'
+      text.height = 2
+      text.horizontalMode = AcDbTextHorizontalMode.CENTER
+      text.verticalMode = AcDbTextVerticalMode.MIDDLE
+      text.alignmentPoint = new AcGePoint3d(0, 0, 0)
+
+      expect(drawnData(text).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.MiddleCenter
+      )
+    })
+
+    it('leaves the missing-alignment-point fallback unchanged', () => {
+      const text = new AcDbText()
+      text.textString = 'A'
+      text.height = 2
+      text.horizontalMode = AcDbTextHorizontalMode.MIDDLE
+
+      expect(drawnData(text).attachmentPoint).toBe(
+        AcGiMTextAttachmentPoint.BaselineLeft
+      )
     })
   })
 

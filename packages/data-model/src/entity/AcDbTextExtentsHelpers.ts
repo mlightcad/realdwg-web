@@ -165,7 +165,11 @@ export function acdbGetLocalBoundsFromAttachment(
         maxX: width,
         maxY: height / 2
       }
+    // ObjectARX kBaseMid: DXF TEXT 72=4 (Middle) / 73=0. Extents stay on
+    // the cap-height centre box; only the renderer's anchor translation
+    // uses the ink X bounds for this case.
     case AcGiMTextAttachmentPoint.MiddleCenter:
+    case AcGiMTextAttachmentPoint.BaselineMid:
       return {
         minX: -width / 2,
         minY: -height / 2,

@@ -1252,7 +1252,8 @@ export class AcDbText extends AcDbEntity {
    * The DXF spec uses two orthogonal axes (group 72 + group 73), with the
    * special-case `halign=MIDDLE (4)` collapsing both to a single centroid
    * placement. The renderer accepts the standard 3×3 + Baseline matrix
-   * (TopLeft … BaselineRight). This function translates between the two.
+   * (TopLeft … BaselineRight) plus the ObjectARX `kBaseMid` slot (21) for
+   * that centroid case. This function translates between the two.
    *
    * For default LEFT + BASELINE we return `BaselineLeft` and the caller
    * uses `position` (group 10) as the anchor. For every other case we
@@ -1266,9 +1267,12 @@ export class AcDbText extends AcDbEntity {
 
     // halign=MIDDLE (4) is a special "centroid" mode that overrides
     // valign — the placement anchor is the bbox center regardless of
-    // what valign claims.
+    // what valign claims. ObjectARX reserves slot 21 (`kBaseMid`) for
+    // exactly this (72=4, 73=0) combination; using MiddleCenter (5)
+    // would lose the distinction from halign=CENTER + valign=MIDDLE
+    // and center on the cap-height box instead of the visible ink.
     if (h === AcDbTextHorizontalMode.MIDDLE) {
-      return AcGiMTextAttachmentPoint.MiddleCenter
+      return AcGiMTextAttachmentPoint.BaselineMid
     }
 
     // halign=ALIGNED (3) and halign=FIT (5) are two-point text — the
