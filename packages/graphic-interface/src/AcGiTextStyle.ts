@@ -24,13 +24,12 @@ export enum AcGiMTextFlowDirection {
  * - 17-20: `Fit` (72 = 5) x baseline/bottom/middle/top
  * - 21-24: `Middle` (72 = 4) x baseline/bottom/middle/top
  *
- * `BaselineMid` (21) is therefore DXF 72 = 4 (Middle) with 73 = 0. Unlike
- * `MiddleCenter` (5), which centres vertically on half the text height,
- * TEXT Middle centres on the midpoint of the AutoCAD justification box,
- * including descenders. The baseline sits slightly above the bbox bottom
- * by the descender height; for SHX fonts the descender is negligible, so
- * renderers may treat `Baseline*` and `Bottom*` identically as a first
- * approximation.
+ * `BaselineMid` (21) is therefore DXF 72 = 4 (Middle); AutoCAD ignores
+ * group 73 in that mode. Unlike `MiddleCenter` (5), which centres
+ * vertically on half the text height, TEXT Middle centres on the midpoint
+ * of the AutoCAD justification box, including descenders. TEXT Bottom
+ * sits on the font descent, so renderers must keep `Baseline*` and
+ * `Bottom*` distinct.
  */
 export enum AcGiMTextAttachmentPoint {
   TopLeft = 1,
@@ -66,8 +65,8 @@ export enum AcGiMTextAttachmentPoint {
   TopFit = 20,
   /**
    * Baseline-middle point (ObjectARX `kBaseMid`): DXF TEXT/ATTRIB with
-   * horizontal mode Middle (group 72 = 4) and vertical mode Baseline
-   * (group 73 = 0), with a valid second alignment point (group 11).
+   * horizontal mode Middle (group 72 = 4). AutoCAD ignores vertical mode
+   * in that case. A valid second alignment point (group 11) is required.
    * The alignment point is the centre of the AutoCAD justification box
    * (drawn glyphs, blank-character cells, and underline/overline/strike
    * lines), measured before oblique shear.
@@ -112,9 +111,11 @@ export interface AcGiMTextData {
   hasFields?: boolean
   /**
    * True for single-line TEXT/ATTRIB/ATTDEF. Renderers then justify with
-   * AutoCAD's TEXT rules: Center/Middle/MC share the justification-box
-   * midpoint, Right uses its right edge, MC/ML/MR sit at half the text
-   * height, and Middle (`BaselineMid`) sits at the box midpoint.
+   * AutoCAD's TEXT rules against the unslanted justification box: Center
+   * and Middle share the box midpoint horizontally, Right uses its right
+   * edge, MC/ML/MR sit at half the text height, Bottom sits on the font
+   * descent, and Middle (`BaselineMid`) sits at the box midpoint including
+   * descenders. Unknown attachment values must not fall through to TopLeft.
    * MTEXT keeps column-relative attachment and must leave this unset.
    */
   textJustification?: boolean
@@ -125,6 +126,7 @@ export interface AcGiTextStyle {
   standardFlag: number
   fixedTextHeight: number
   widthFactor: number
+  /** Obliquing angle in degrees. */
   obliqueAngle: number
   textGenerationFlag: number
   lastHeight: number

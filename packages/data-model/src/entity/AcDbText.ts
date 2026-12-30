@@ -1023,6 +1023,9 @@ export class AcDbText extends AcDbEntity {
    *
    * This method retrieves the text style from the text style table.
    * If the specified style is not found, it falls back to the 'STANDARD' style.
+   * The returned snapshot uses this entity's oblique (DXF group 51): AutoCAD
+   * draws TEXT/ATTRIB/ATTDEF with the entity angle, and renderers take
+   * {@link AcGiTextStyle.obliqueAngle} in degrees.
    *
    * @returns The text style object
    *
@@ -1036,7 +1039,11 @@ export class AcDbText extends AcDbEntity {
     if (!style) {
       throw new Error('No valid text style found in text style table.')
     }
-    return style.textStyle
+    return {
+      ...style.textStyle,
+      // MText renderer stores oblique in degrees on the text style.
+      obliqueAngle: AcGeMathUtil.radToDeg(this._oblique)
+    }
   }
 
   /**
@@ -1267,12 +1274,11 @@ export class AcDbText extends AcDbEntity {
     const v = this._verticalModel
 
     // halign=MIDDLE (4) is a special "centroid" mode that overrides
-    // valign — the placement anchor is the bbox center regardless of
-    // what valign claims. ObjectARX reserves slot 21 (`kBaseMid`) for
-    // exactly this (72=4, 73=0) combination; using MiddleCenter (5)
-    // would lose the distinction from halign=CENTER + valign=MIDDLE
-    // and center vertically on half the text height instead of the
-    // justification-box midpoint.
+    // valign — AutoCAD places the alignment point at the justification-box
+    // centre regardless of what valign claims. ObjectARX slot 21
+    // (`kBaseMid`) carries that mode; using MiddleCenter (5) would lose
+    // the distinction from halign=CENTER + valign=MIDDLE and centre
+    // vertically on half the text height instead of the box midpoint.
     if (h === AcDbTextHorizontalMode.MIDDLE) {
       return AcGiMTextAttachmentPoint.BaselineMid
     }

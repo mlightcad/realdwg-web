@@ -128,6 +128,16 @@ describe('AcDbTextExtentsHelpers', () => {
         )
       ).toEqual({ minX: -5, minY: -2, maxX: 5, maxY: 2 })
     })
+
+    it('returns the same centred bounds for TEXT Middle (kBaseMid)', () => {
+      expect(
+        acdbGetLocalBoundsFromAttachment(
+          10,
+          4,
+          AcGiMTextAttachmentPoint.BaselineMid
+        )
+      ).toEqual({ minX: -5, minY: -2, maxX: 5, maxY: 2 })
+    })
   })
 
   describe('acdbExpandBoxByOrientedTextRect', () => {
