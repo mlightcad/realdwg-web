@@ -515,6 +515,7 @@ describe('AcDbText', () => {
       text.subWorldDraw(renderer as never, true)
       return (renderer.mtext.mock.calls[0] as unknown[])[0] as {
         attachmentPoint?: AcGiMTextAttachmentPoint
+        textJustification?: boolean
       }
     }
 
@@ -528,6 +529,7 @@ describe('AcDbText', () => {
       expect(drawnData(text).attachmentPoint).toBe(
         AcGiMTextAttachmentPoint.BaselineMid
       )
+      expect(drawnData(text).textJustification).toBe(true)
     })
 
     it('maps single-line ATTRIB with Middle mode too', () => {
@@ -540,6 +542,7 @@ describe('AcDbText', () => {
       expect(drawnData(attrib).attachmentPoint).toBe(
         AcGiMTextAttachmentPoint.BaselineMid
       )
+      expect(drawnData(attrib).textJustification).toBe(true)
     })
 
     it.each([
@@ -789,7 +792,8 @@ describe('AcDbText', () => {
       width: Infinity,
       widthFactor: 0.6,
       position: text.position,
-      rotation: 1.2
+      rotation: 1.2,
+      textJustification: true
     })
     expect(textStyle).toBeDefined()
     expect(delay).toBe(true)

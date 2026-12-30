@@ -25,11 +25,12 @@ export enum AcGiMTextFlowDirection {
  * - 21-24: `Middle` (72 = 4) x baseline/bottom/middle/top
  *
  * `BaselineMid` (21) is therefore DXF 72 = 4 (Middle) with 73 = 0. Unlike
- * `MiddleCenter` (5), which centres on the cap-height box, TEXT Middle
- * centres on the midpoint of all text including descenders. The baseline
- * sits slightly above the bbox bottom by the descender height; for SHX
- * fonts the descender is negligible, so renderers may treat `Baseline*`
- * and `Bottom*` identically as a first approximation.
+ * `MiddleCenter` (5), which centres vertically on half the text height,
+ * TEXT Middle centres on the midpoint of the AutoCAD justification box,
+ * including descenders. The baseline sits slightly above the bbox bottom
+ * by the descender height; for SHX fonts the descender is negligible, so
+ * renderers may treat `Baseline*` and `Bottom*` identically as a first
+ * approximation.
  */
 export enum AcGiMTextAttachmentPoint {
   TopLeft = 1,
@@ -67,8 +68,9 @@ export enum AcGiMTextAttachmentPoint {
    * Baseline-middle point (ObjectARX `kBaseMid`): DXF TEXT/ATTRIB with
    * horizontal mode Middle (group 72 = 4) and vertical mode Baseline
    * (group 73 = 0), with a valid second alignment point (group 11).
-   * The alignment point is the centre of the visible glyph ink, not of
-   * the logical advance box.
+   * The alignment point is the centre of the AutoCAD justification box
+   * (drawn glyphs, blank-character cells, and underline/overline/strike
+   * lines), measured before oblique shear.
    */
   BaselineMid = 21,
   /** Bottom-middle point (ObjectARX `kBottomMid`). */
@@ -108,6 +110,14 @@ export interface AcGiMTextData {
    * plotted, so print/export renderers should ignore it.
    */
   hasFields?: boolean
+  /**
+   * True for single-line TEXT/ATTRIB/ATTDEF. Renderers then justify with
+   * AutoCAD's TEXT rules: Center/Middle/MC share the justification-box
+   * midpoint, Right uses its right edge, MC/ML/MR sit at half the text
+   * height, and Middle (`BaselineMid`) sits at the box midpoint.
+   * MTEXT keeps column-relative attachment and must leave this unset.
+   */
+  textJustification?: boolean
 }
 
 export interface AcGiTextStyle {

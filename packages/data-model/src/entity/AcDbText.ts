@@ -1143,7 +1143,8 @@ export class AcDbText extends AcDbEntity {
       rotation,
       // MText draw text from top to bottom.
       drawingDirection: AcGiMTextFlowDirection.BOTTOM_TO_TOP,
-      attachmentPoint
+      attachmentPoint,
+      textJustification: true
     }
     if (this.hasFields) mtextData.hasFields = true
     const drawable = renderer.mtext(mtextData, this.getTextStyle(), delay)
@@ -1270,7 +1271,8 @@ export class AcDbText extends AcDbEntity {
     // what valign claims. ObjectARX reserves slot 21 (`kBaseMid`) for
     // exactly this (72=4, 73=0) combination; using MiddleCenter (5)
     // would lose the distinction from halign=CENTER + valign=MIDDLE
-    // and center on the cap-height box instead of the visible ink.
+    // and center vertically on half the text height instead of the
+    // justification-box midpoint.
     if (h === AcDbTextHorizontalMode.MIDDLE) {
       return AcGiMTextAttachmentPoint.BaselineMid
     }
