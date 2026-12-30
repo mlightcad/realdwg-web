@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.17.12
+
+### Patch Changes
+
+- fix: draws TEXT, ATTRIB, and ATTDEF with AutoCAD justification from the unslanted box, keeps DXF Middle on the kBaseMid attachment, and honors the entity oblique angle. MINSERT copies now clip to XCLIP in group space, and SAB parsing stops at ACIS data-end markers so REGION payloads with trailing bytes or history records are kept
+
 ## 1.17.11
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @mlightcad/realdwg-web-example
 
+## 0.17.12
+
+### Patch Changes
+
+- fix: draws TEXT, ATTRIB, and ATTDEF with AutoCAD justification from the unslanted box, keeps DXF Middle on the kBaseMid attachment, and honors the entity oblique angle. MINSERT copies now clip to XCLIP in group space, and SAB parsing stops at ACIS data-end markers so REGION payloads with trailing bytes or history records are kept
+- Updated dependencies [9ede2e6]
+- Updated dependencies
+- Updated dependencies [06b3f1f]
+- Updated dependencies [57771cc]
+  - @mlightcad/data-model@1.17.12
+  - @mlightcad/libredwg-converter@3.17.12
+
 ## 0.17.11
 
 ### Patch Changes

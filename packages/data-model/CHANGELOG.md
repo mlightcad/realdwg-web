@@ -1,5 +1,19 @@
 # @mlightcad/data-model
 
+## 1.17.12
+
+### Patch Changes
+
+- 9ede2e6: Clip a MINSERT with an XCLIP boundary in the right place.
+- fix: draws TEXT, ATTRIB, and ATTDEF with AutoCAD justification from the unslanted box, keeps DXF Middle on the kBaseMid attachment, and honors the entity oblique angle. MINSERT copies now clip to XCLIP in group space, and SAB parsing stops at ACIS data-end markers so REGION payloads with trailing bytes or history records are kept
+- 06b3f1f: Stop SAB parsing at a top-level data-end marker and ignore trailing bytes, so a REGION with padding after the end marker is no longer dropped. Also stop at `Begin-of-ACIS-History-data` (as AutoCAD and ezdxf do) so history/rollback records never enter the active-model record list, and use a single shared marker definition across the SAB readers and writers.
+- 57771cc: Keep DXF TEXT Middle on the ObjectARX kBaseMid attachment and draw TEXT/ATTRIB/ATTDEF with AutoCAD justification, including the entity oblique angle.
+- Updated dependencies
+- Updated dependencies [57771cc]
+  - @mlightcad/common@1.17.12
+  - @mlightcad/geometry-engine@3.17.12
+  - @mlightcad/graphic-interface@3.17.12
+
 ## 1.17.11
 
 ### Patch Changes
