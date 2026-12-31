@@ -145,6 +145,7 @@ test('XCLIPFRAME of a DWG is kept, the 0 that a DXF without it gets is not', asy
   const dxf = splineDxf(8)
   for (const [header, expected] of [
     ['', undefined],
+    ['9\n$XCLIPFRAME\n280\n0\n', 0],
     ['9\n$XCLIPFRAME\n280\n1\n', 1],
     ['9\n$XCLIPFRAME\n280\n2\n', 2]
   ] as const) {

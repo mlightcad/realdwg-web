@@ -29,6 +29,7 @@ import type {
   DwgAnnotScaleObjectContextDataObject,
   DwgBlkRefObjectContextDataObject,
   DwgCommonObject,
+  DwgDictionaryVarObject,
   DwgDimensionObjectContextDataObject,
   DwgFcfObjectContextDataObject,
   DwgGroupObject,
@@ -42,10 +43,9 @@ import type {
   DwgXRecordObject
 } from '@mlightcad/libredwg-web'
 
-/** LibreDWG DICTIONARYVAR object (when exposed by libredwg-web). */
-export interface LibreDwgDictionaryVarObject extends DwgCommonObject {
-  schema?: number
-  value?: string
+/** LibreDWG DICTIONARYVAR object exported by libredwg-web 0.10.5. */
+export type LibreDwgDictionaryVarObject = DwgDictionaryVarObject & {
+  /** Older LibreDWG field name, kept for compatibility. */
   strvalue?: string
 }
 

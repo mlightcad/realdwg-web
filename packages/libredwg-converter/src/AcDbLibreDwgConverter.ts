@@ -1357,10 +1357,12 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   private processDictionaryVars(model: DwgDatabase, db: AcDbDatabase) {
-    const dictVars = this.optionalObjectArray<LibreDwgDictionaryVarObject>(
-      model,
-      'DICTIONARYVAR'
-    )
+    const dictVars =
+      model.objects.DICTIONARYVAR ??
+      this.optionalObjectArray<LibreDwgDictionaryVarObject>(
+        model,
+        'DICTIONARYVAR'
+      )
     if (!dictVars?.length) return
 
     const dictVarDict = db.objects.dictionaryVar
@@ -1639,10 +1641,28 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     const attached = root.getAt(key)
     if (attached instanceof AcDbDictionary) return attached
 
-    for (const dict of model.objects.DICTIONARY ?? []) {
+    const dictionaries = model.objects.DICTIONARY ?? []
+    const namedObjectDict = dictionaries.find(dict => {
+      const owner = String(dict.ownerHandle ?? '')
+        .trim()
+        .toUpperCase()
+      return !owner || owner === '0'
+    })
+    const search = namedObjectDict
+      ? [
+          namedObjectDict,
+          ...dictionaries.filter(dict => dict !== namedObjectDict)
+        ]
+      : dictionaries
+
+    for (const dict of search) {
       for (const [name, handle] of Object.entries(dict.entries ?? {})) {
         if (name.toUpperCase() !== key.toUpperCase()) continue
-        const variables = db.getObjectById(String(handle).trim().toUpperCase())
+        const id = String(handle ?? '')
+          .trim()
+          .toUpperCase()
+        if (!id || id === '0') continue
+        const variables = db.getObjectById(id)
         // It is empty when libredwg-web does not return the variables.
         if (!(variables instanceof AcDbDictionary) || !variables.numEntries) {
           continue
