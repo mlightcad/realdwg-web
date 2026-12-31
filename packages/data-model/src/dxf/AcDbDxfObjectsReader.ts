@@ -68,6 +68,8 @@ export class AcDbDxfObjectsReader {
   private readonly _unknownObjects: AcDbUnknownObject[] = []
   /** Natively read associative-framework records. */
   private readonly _assocObjects: AcDbObject[] = []
+  /** Root dictionaries of the database, by the handle they have in the DXF. */
+  private readonly _adoptedDictionaries = new Map<string, AcDbDictionary>()
 
   constructor(private readonly _db: AcDbDatabase) {}
 
@@ -84,6 +86,7 @@ export class AcDbDxfObjectsReader {
     this._unknownObjectCount = 0
     this._unknownObjects.length = 0
     this._assocObjects.length = 0
+    this._adoptedDictionaries.clear()
     while (!filer.atEof) {
       const item = filer.peekItem()
       if (!item) break
@@ -376,7 +379,7 @@ export class AcDbDxfObjectsReader {
         object.dxfIn(filer)
         if (object.objectId) {
           object.database = this._db
-          this._db.registerObjectHandle(object)
+          this._db.commitObjectHandle(object)
           this._db.addDxfUnknownObject(object)
           this._unknownObjects.push(object)
         }
@@ -394,7 +397,7 @@ export class AcDbDxfObjectsReader {
     object.dxfIn(filer)
     if (!object.objectId) return
     object.database = this._db
-    this._db.registerObjectHandle(object)
+    this._db.commitObjectHandle(object)
     this._assocObjects.push(object)
   }
 
@@ -548,6 +551,7 @@ export class AcDbDxfObjectsReader {
    * does not contain) moves to a fresh handle so no handle is written twice.
    */
   private adoptDxfHandle(dict: AcDbDictionary, handle: string) {
+    this._adoptedDictionaries.set(normalizeHandle(handle), dict)
     if (normalizeHandle(dict.objectId) === normalizeHandle(handle)) return
     const incumbent = this._db.getObjectById(handle)
     if (incumbent && incumbent !== dict) {
@@ -604,25 +608,15 @@ export class AcDbDxfObjectsReader {
   private materializeBufferedDictionaries(): void {
     if (this._dictionaries.size === 0) return
 
-    // Typed NOD children may have had objectId reassigned in
-    // finishNamedObjectDictionaries without refreshing the handle registry.
-    const typedByObjectId = new Map<string, AcDbDictionary>()
-    for (const dict of this._db.getRootDictionaries()) {
-      const id = normalizeHandle(dict.objectId)
-      if (id) {
-        typedByObjectId.set(id, dict)
-        this._db.registerObjectHandle(dict)
-      }
-    }
-
     const materialized = new Map<string, AcDbDictionary>()
     for (const [handle, persist] of this._dictionaries) {
       // Skip dictionaries already represented by typed NOD children
       // (layout/group/scale/…). Those keep their existing AcDbDictionary.
-      const existing =
-        this._db.getObjectById(handle) ?? typedByObjectId.get(handle)
-      if (existing instanceof AcDbDictionary) {
-        materialized.set(handle, existing)
+      // A lookup by handle is not enough: a root dictionary that is not in the
+      // DXF can have the same handle by chance.
+      const adopted = this._adoptedDictionaries.get(handle)
+      if (adopted) {
+        materialized.set(handle, adopted)
         continue
       }
 
@@ -635,7 +629,8 @@ export class AcDbDxfObjectsReader {
       if (persist.extensionDictionaryId) {
         dict.extensionDictionary = persist.extensionDictionaryId
       }
-      this._db.registerObjectHandle(dict)
+      // Moves a default object with the same handle to a new one.
+      this._db.commitObjectHandle(dict)
       materialized.set(handle, dict)
     }
 

@@ -80,6 +80,19 @@ export function acdbImportDynBlockMetadata(
   // duplicate keys for the same object when LibreDWG decodes those names with a
   // different code page than the object's own name (e.g. layoutName).
   const rootDictionaries = new Set(db.getRootDictionaries())
+  // A new database numbers its root dictionaries itself, so any dictionary of
+  // the drawing can have the same handle by chance. Only the named object
+  // dictionary and its children stand for root dictionaries; another one, such
+  // as the extension dictionary of an INSERT, must not be skipped.
+  const namedDictionaryOwners = new Set(['', '0'])
+  for (const src of dictSources) {
+    const ownerHandle = normalizeHandle(src.ownerHandle)
+    if (!ownerHandle || ownerHandle === '0') {
+      namedDictionaryOwners.add(normalizeHandle(src.handle))
+    }
+    // A root dictionary that has to move must not get a handle used below.
+    db.updateMaxHandle(normalizeHandle(src.handle))
+  }
   // Create empty dictionaries first so setAt can reference children that are
   // also dictionaries.
   const dictByHandle = new Map<string, AcDbDictionary>()
@@ -88,15 +101,17 @@ export function acdbImportDynBlockMetadata(
     if (!handle) continue
 
     let dict = db.getObjectById(handle)
-    if (dict instanceof AcDbDictionary && rootDictionaries.has(dict)) {
+    const isRoot = dict instanceof AcDbDictionary && rootDictionaries.has(dict)
+    if (isRoot && namedDictionaryOwners.has(normalizeHandle(src.ownerHandle))) {
       continue
     }
-    if (!(dict instanceof AcDbDictionary)) {
+    if (isRoot || !(dict instanceof AcDbDictionary)) {
       dict = new AcDbDictionary(db)
       dict.objectId = handle
       if (src.ownerHandle) {
         dict.ownerId = normalizeHandle(src.ownerHandle)
       }
+      // Moves a root dictionary with the same handle to a new one.
       db.commitObjectHandle(dict)
     }
     dictByHandle.set(handle, dict as AcDbDictionary)
