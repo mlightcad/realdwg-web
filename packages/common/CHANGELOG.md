@@ -1,5 +1,11 @@
 # @mlightcad/common
 
+## 1.17.13
+
+### Patch Changes
+
+- fix: draws XCLIP frames aligned with their INSERT and honors XCLIPFRAME visibility, preserves XCLIPFRAME when converting DWG, and keeps nested dictionaries separate from root dictionaries that share the same handle so xref and extension data resolve correctly
+
 ## 1.17.12
 
 ### Patch Changes

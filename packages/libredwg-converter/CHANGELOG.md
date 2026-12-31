@@ -1,5 +1,16 @@
 # @mlightcad/libredwg-converter
 
+## 3.17.13
+
+### Patch Changes
+
+- 442ff21: Read XCLIPFRAME of DWG files from the header (R2004 and later). Find AcDbVariableDictionary also when it has no CANNOSCALE, so that its variables are read and exported to DXF. Upgrade libredwg-web to 0.10.5 so DWG DICTIONARYVAR values such as CANNOSCALE and XCLIPFRAME are imported.
+- fix: draws XCLIP frames aligned with their INSERT and honors XCLIPFRAME visibility, preserves XCLIPFRAME when converting DWG, and keeps nested dictionaries separate from root dictionaries that share the same handle so xref and extension data resolve correctly
+- Updated dependencies [e438a9a]
+- Updated dependencies
+- Updated dependencies [c4156bf]
+  - @mlightcad/data-model@1.17.13
+
 ## 3.17.12
 
 ### Patch Changes

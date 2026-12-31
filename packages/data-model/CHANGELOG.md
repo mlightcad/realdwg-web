@@ -1,5 +1,18 @@
 # @mlightcad/data-model
 
+## 1.17.13
+
+### Patch Changes
+
+- e438a9a: Keep a dictionary of the drawing apart from a root dictionary of the new database that has the same handle by chance. A clipped INSERT could lose its clip, `ACAD_PLOTSTYLENAME` lost its default entry in DXF export, and some drawings could not be exported.
+- fix: draws XCLIP frames aligned with their INSERT and honors XCLIPFRAME visibility, preserves XCLIPFRAME when converting DWG, and keeps nested dictionaries separate from root dictionaries that share the same handle so xref and extension data resolve correctly
+- c4156bf: Draw the XCLIP frame with the properties of its INSERT and follow XCLIPFRAME. The new `AcGiContext.isPlotGeneration` lets a plot leave out frames that are only displayed.
+- Updated dependencies
+- Updated dependencies [c4156bf]
+  - @mlightcad/common@1.17.13
+  - @mlightcad/geometry-engine@3.17.13
+  - @mlightcad/graphic-interface@3.17.13
+
 ## 1.17.12
 
 ### Patch Changes

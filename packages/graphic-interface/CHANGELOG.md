@@ -1,5 +1,15 @@
 # @mlightcad/graphic-interface
 
+## 3.17.13
+
+### Patch Changes
+
+- fix: draws XCLIP frames aligned with their INSERT and honors XCLIPFRAME visibility, preserves XCLIPFRAME when converting DWG, and keeps nested dictionaries separate from root dictionaries that share the same handle so xref and extension data resolve correctly
+- c4156bf: Draw the XCLIP frame with the properties of its INSERT and follow XCLIPFRAME. The new `AcGiContext.isPlotGeneration` lets a plot leave out frames that are only displayed.
+- Updated dependencies
+  - @mlightcad/common@1.17.13
+  - @mlightcad/geometry-engine@3.17.13
+
 ## 3.17.12
 
 ### Patch Changes

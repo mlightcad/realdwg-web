@@ -1,5 +1,17 @@
 # @mlightcad/realdwg-web-example
 
+## 0.17.13
+
+### Patch Changes
+
+- fix: draws XCLIP frames aligned with their INSERT and honors XCLIPFRAME visibility, preserves XCLIPFRAME when converting DWG, and keeps nested dictionaries separate from root dictionaries that share the same handle so xref and extension data resolve correctly
+- Updated dependencies [e438a9a]
+- Updated dependencies [442ff21]
+- Updated dependencies
+- Updated dependencies [c4156bf]
+  - @mlightcad/data-model@1.17.13
+  - @mlightcad/libredwg-converter@3.17.13
+
 ## 0.17.12
 
 ### Patch Changes
