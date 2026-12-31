@@ -3,6 +3,7 @@
  * Jest cannot load libredwg-web's ESM WASM glue via its CJS UMD entry.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import { Dwg_File_Type } from '@mlightcad/libredwg-web'
@@ -130,4 +131,26 @@ test('DXF open spline does not pick up a closed bit from splineflags', async () 
   const spline = findSpline(parsed.database)
   assert.ok(spline)
   assert.equal((spline.flag ?? 0) & 1, 0)
+})
+
+test('XCLIPFRAME of a DWG is kept, the 0 that a DXF without it gets is not', async () => {
+  const bytes = readFileSync(
+    new URL('fixtures/assoc-arrays.dwg', import.meta.url)
+  )
+  const dwg = await parseLibreDwgFile(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  )
+  assert.equal(dwg.database.header.XCLIPFRAME, 2)
+
+  const dxf = splineDxf(8)
+  for (const [header, expected] of [
+    ['', undefined],
+    ['9\n$XCLIPFRAME\n280\n1\n', 1],
+    ['9\n$XCLIPFRAME\n280\n2\n', 2]
+  ] as const) {
+    const parsed = await parseLibreDwgFile(
+      asciiDxfToBuffer(dxf.replace('AC1027\n', `AC1027\n${header}`))
+    )
+    assert.equal(parsed.database.header.XCLIPFRAME, expected)
+  }
 })

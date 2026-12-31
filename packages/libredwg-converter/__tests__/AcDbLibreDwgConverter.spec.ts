@@ -5,6 +5,8 @@ import {
   AcDbBlkRefObjectContextData,
   AcDbBlockTableRecord,
   AcDbDatabase,
+  AcDbDictionary,
+  AcDbDictionaryVar,
   AcDbDimensionObjectContextData,
   AcDbLine,
   AcDbMTextObjectContextData,
@@ -147,6 +149,148 @@ describe('AcDbLibreDwgConverter', () => {
     const missing = new AcDbDatabase()
     converter.processHeaderPublic({ header: {} }, missing)
     expect(missing.tilemode).toBe(1)
+  })
+
+  describe('XCLIPFRAME of the DWG header', () => {
+    const read = (acadver: string, value?: unknown) => {
+      const converter = new TestLibreDwgConverter({ useWorker: false })
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      converter.processHeaderPublic(
+        { header: { ACADVER: acadver, XCLIPFRAME: value } },
+        db
+      )
+      return db
+    }
+    const kept = (acadver: string, value?: unknown) =>
+      read(acadver, value).dxfHeaderExtras.find(v => v.name === '$XCLIPFRAME')
+        ?.pairs
+
+    it('is group 280 since R2010', () => {
+      for (const acadver of ['AC1024', 'AC1027', 'AC1032']) {
+        for (const value of [0, 1, 2]) {
+          expect(kept(acadver, value)).toEqual([{ code: 280, value }])
+        }
+      }
+    })
+
+    it('is the flag 290 in R2004 and R2007, which cannot hold 2', () => {
+      for (const acadver of ['AC1018', 'AC1021']) {
+        expect(kept(acadver, 0)).toEqual([{ code: 290, value: false }])
+        expect(kept(acadver, 1)).toEqual([{ code: 290, value: true }])
+        expect(kept(acadver, 2)).toBeUndefined()
+      }
+    })
+
+    it('is ignored before R2004, where LibreDWG always returns 0', () => {
+      for (const acadver of ['AC1009', 'AC1014', 'AC1015']) {
+        expect(kept(acadver, 0)).toBeUndefined()
+      }
+    })
+
+    it('is ignored when it is missing or not a valid value', () => {
+      for (const value of [undefined, null, 3, 255, '0']) {
+        expect(kept('AC1032', value)).toBeUndefined()
+      }
+    })
+
+    it('is written to DXF', () => {
+      expect(read('AC1021', 0).dxfOut()).toContain('\n$XCLIPFRAME\n290\n0\n')
+      expect(read('AC1021', 1).dxfOut()).toContain('\n$XCLIPFRAME\n290\n1\n')
+      expect(read('AC1032', 0).dxfOut()).toContain('\n$XCLIPFRAME\n280\n0\n')
+      expect(read('AC1021', 2).dxfOut()).not.toContain('$XCLIPFRAME')
+    })
+  })
+
+  describe('AcDbVariableDictionary', () => {
+    const read = (
+      values: Record<string, string>,
+      { name = 'AcDbVariableDictionary', returned = true } = {}
+    ) => {
+      const db = new AcDbDatabase()
+      db.createDefaultData()
+      const names = Object.keys(values)
+      const handle = (index: number) => `A${index}`
+      new TestLibreDwgConverter({ useWorker: false }).processObjectsPublic(
+        {
+          objects: {
+            DICTIONARY: [
+              {
+                handle: 'C',
+                ownerHandle: '0',
+                entries: { ACAD_OTHER: '9E', [name]: '9F' }
+              },
+              { handle: '9E', ownerHandle: 'C', entries: { X: '9F' } },
+              {
+                handle: '9F',
+                ownerHandle: 'C',
+                entries: Object.fromEntries(names.map((n, i) => [n, handle(i)]))
+              }
+            ],
+            DICTIONARYVAR: returned
+              ? names.map((n, i) => ({
+                  handle: handle(i),
+                  ownerHandle: '9F',
+                  schema: 0,
+                  value: values[n]
+                }))
+              : undefined,
+            GROUP: [],
+            XRECORD: [],
+            LAYOUT: [],
+            IMAGEDEF: [],
+            LAYER_FILTER: [],
+            LAYER_INDEX: [],
+            MLEADERSTYLE: [],
+            SPATIAL_FILTER: []
+          },
+          tables: { BLOCK_RECORD: { entries: [] } }
+        },
+        db
+      )
+      return db
+    }
+    const attached = (db: AcDbDatabase) =>
+      db.objects.dictionary.getAt('AcDbVariableDictionary')
+    const value = (db: AcDbDatabase, name: string) => {
+      const variable = (attached(db) as AcDbDictionary | undefined)?.getAt(name)
+      return variable instanceof AcDbDictionaryVar ? variable.value : undefined
+    }
+
+    it('is found and written to DXF without CANNOSCALE', () => {
+      const db = read({ DIMASSOC: '1', XCLIPFRAME: '0' })
+      expect(value(db, 'XCLIPFRAME')).toBe('0')
+      expect(value(db, 'DIMASSOC')).toBe('1')
+      const dxf = String(db.dxfOut())
+      expect(dxf).toContain('\nAcDbVariableDictionary\n')
+      expect(dxf).toContain('\nXCLIPFRAME\n')
+      expect(dxf.split('\nDICTIONARYVAR\n')).toHaveLength(3)
+    })
+
+    it('is found by the name in capitals of R13 and R14', () => {
+      const db = read(
+        { XCLIPFRAME: '0', CANNOSCALE: '1:50' },
+        { name: 'ACDBVARIABLEDICTIONARY' }
+      )
+      expect(value(db, 'XCLIPFRAME')).toBe('0')
+      expect(db.cannoscale).toBe('1:50')
+    })
+
+    it('gives CANNOSCALE and ANNOALLVISIBLE', () => {
+      const db = read({ CANNOSCALE: '1:50', ANNOALLVISIBLE: '0' })
+      expect(db.cannoscale).toBe('1:50')
+      expect(db.annoallvisible).toBe(false)
+
+      const without = read({ XCLIPFRAME: '1' })
+      expect(without.cannoscale).toBe('1:1')
+      expect(without.annoallvisible).toBe(true)
+    })
+
+    it('is left out when the parser does not return the variables', () => {
+      expect(attached(read({ XCLIPFRAME: '0' }, { returned: false }))).toBe(
+        undefined
+      )
+    })
   })
 
   it('maps LWDISPLAY from the DWG header', () => {

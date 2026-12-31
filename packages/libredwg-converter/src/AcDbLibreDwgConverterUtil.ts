@@ -81,6 +81,14 @@ export async function parseLibreDwgFile(
   attachAcadVersion(libredwg, dwgDataPtr, result.database)
   attachDwgCodePage(libredwg, dwgDataPtr, result.database)
   attachDimStyleAnnotationScales(libredwg, dwgDataPtr, result.database)
+  if (
+    resolvedType === Dwg_File_Type.DXF &&
+    result.database.header?.XCLIPFRAME === 0
+  ) {
+    // LibreDWG returns 0 for a DXF without this variable too, so 0 does not
+    // tell that the frames are hidden.
+    delete result.database.header.XCLIPFRAME
+  }
   acdbNormalizeLibreDwgLineWeights(
     result.database,
     resolvedType === Dwg_File_Type.DWG
