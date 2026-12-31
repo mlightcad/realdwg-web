@@ -798,6 +798,7 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     if (mirrtext != null) {
       db.mirrtext = mirrtext
     }
+    this.processXclipFrame(header.XCLIPFRAME, db)
     const headerExt = header as {
       NORTHDIRECTION?: number
       FILLETRAD?: number
@@ -865,6 +866,30 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
     db.version = target
   }
 
+  /**
+   * Keeps XCLIPFRAME of a DWG as the header variable that a DXF of the same
+   * version has, like the DXF header reader does.
+   *
+   * A DWG header has XCLIPFRAME since R2004; for older drawings LibreDWG
+   * returns 0. In a DXF it is group 280 since R2010. In R2004 and R2007 it is
+   * group 290, a flag without room for 2. That value is not passed on, because
+   * false would hide the frames; `AcDbVariableDictionary` has the value, and 2
+   * is the initial value anyway.
+   */
+  private processXclipFrame(value: number | undefined, db: AcDbDatabase) {
+    if (value !== 0 && value !== 1 && value !== 2) return
+
+    const version = db.version.value
+    if (version < new AcDbDwgVersion('AC1018').value) return
+    const isFlag = version < new AcDbDwgVersion('AC1024').value
+    if (isFlag && value === 2) return
+
+    const code: number = isFlag ? 290 : 280
+    db.addDxfHeaderExtra('$XCLIPFRAME', [
+      { code, value: isFlag ? value === 1 : value }
+    ])
+  }
+
   private processCommonTableEntryAttrs(
     entry: DwgCommonTableEntry,
     dbEntry: AcDbSymbolTableRecord
@@ -912,8 +937,11 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
       })),
       db
     )
-    this.finishCannoscale(model, db)
-    this.finishAnnoallvisible(model, db)
+    const variables = this.attachVariableDictionary(model, db)
+    if (variables) {
+      this.finishCannoscale(variables, db)
+      this.finishAnnoallvisible(variables, db)
+    }
   }
 
   /**
@@ -1329,10 +1357,12 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   private processDictionaryVars(model: DwgDatabase, db: AcDbDatabase) {
-    const dictVars = this.optionalObjectArray<LibreDwgDictionaryVarObject>(
-      model,
-      'DICTIONARYVAR'
-    )
+    const dictVars =
+      model.objects.DICTIONARYVAR ??
+      this.optionalObjectArray<LibreDwgDictionaryVarObject>(
+        model,
+        'DICTIONARYVAR'
+      )
     if (!dictVars?.length) return
 
     const dictVarDict = db.objects.dictionaryVar
@@ -1597,75 +1627,75 @@ export class AcDbLibreDwgConverter extends AcDbDatabaseConverter<DwgDatabase> {
   }
 
   /**
-   * Reads CANNOSCALE from AcDbVariableDictionary → DICTIONARYVAR after
-   * dictionaries have been materialized.
+   * Adds AcDbVariableDictionary to the root dictionary, where the variables of
+   * the drawing are looked up by name and from where they are written to DXF.
+   *
+   * R13 and R14 drawings have the name of this dictionary in capitals.
    */
-  private finishCannoscale(model: DwgDatabase, db: AcDbDatabase) {
-    const tryRead = (variableDict: AcDbDictionary) => {
-      const cannoscaleVar = variableDict.getAt('CANNOSCALE')
-      if (cannoscaleVar instanceof AcDbDictionaryVar && cannoscaleVar.value) {
-        db.cannoscale = cannoscaleVar.value
-        return true
-      }
-      return false
-    }
+  private attachVariableDictionary(
+    model: DwgDatabase,
+    db: AcDbDatabase
+  ): AcDbDictionary | undefined {
+    const key = 'AcDbVariableDictionary'
+    const root = db.objects.dictionary
+    const attached = root.getAt(key)
+    if (attached instanceof AcDbDictionary) return attached
 
-    const fromRoot = db.objects.dictionary.getAt('AcDbVariableDictionary')
-    if (fromRoot instanceof AcDbDictionary && tryRead(fromRoot)) return
+    const dictionaries = model.objects.DICTIONARY ?? []
+    const namedObjectDict = dictionaries.find(dict => {
+      const owner = String(dict.ownerHandle ?? '')
+        .trim()
+        .toUpperCase()
+      return !owner || owner === '0'
+    })
+    const search = namedObjectDict
+      ? [
+          namedObjectDict,
+          ...dictionaries.filter(dict => dict !== namedObjectDict)
+        ]
+      : dictionaries
 
-    const normalize = (handle?: string | number) =>
-      handle == null || handle === '' || handle === 0
-        ? ''
-        : String(handle).trim().toUpperCase()
-
-    for (const dict of model.objects.DICTIONARY ?? []) {
-      const entries = dict.entries ?? {}
-      const childHandle = entries['AcDbVariableDictionary']
-      if (!childHandle) continue
-      const variableDict = db.getObjectById(normalize(childHandle))
-      if (!(variableDict instanceof AcDbDictionary)) continue
-      if (!tryRead(variableDict)) continue
-      try {
-        if (!db.objects.dictionary.getAt('AcDbVariableDictionary')) {
-          db.objects.dictionary.setAt('AcDbVariableDictionary', variableDict)
+    for (const dict of search) {
+      for (const [name, handle] of Object.entries(dict.entries ?? {})) {
+        if (name.toUpperCase() !== key.toUpperCase()) continue
+        const id = String(handle ?? '')
+          .trim()
+          .toUpperCase()
+        if (!id || id === '0') continue
+        const variables = db.getObjectById(id)
+        // It is empty when libredwg-web does not return the variables.
+        if (!(variables instanceof AcDbDictionary) || !variables.numEntries) {
+          continue
         }
-      } catch {
-        // Ownership conflicts — CANNOSCALE is already applied.
+        try {
+          root.setAt(key, variables)
+        } catch {
+          // Ownership conflicts — the variables can still be read.
+        }
+        return variables
       }
-      return
+    }
+    return undefined
+  }
+
+  /**
+   * Reads CANNOSCALE from AcDbVariableDictionary → DICTIONARYVAR.
+   */
+  private finishCannoscale(variables: AcDbDictionary, db: AcDbDatabase) {
+    const cannoscaleVar = variables.getAt('CANNOSCALE')
+    if (cannoscaleVar instanceof AcDbDictionaryVar && cannoscaleVar.value) {
+      db.cannoscale = cannoscaleVar.value
     }
   }
 
   /**
    * Reads ANNOALLVISIBLE from AcDbVariableDictionary → DICTIONARYVAR.
    */
-  private finishAnnoallvisible(model: DwgDatabase, db: AcDbDatabase) {
-    const tryRead = (variableDict: AcDbDictionary) => {
-      const annoVar = variableDict.getAt('ANNOALLVISIBLE')
-      if (!(annoVar instanceof AcDbDictionaryVar) || annoVar.value == null) {
-        return false
-      }
-      const raw = String(annoVar.value).trim()
-      db.annoallvisible = raw !== '0' && raw.toLowerCase() !== 'false'
-      return true
-    }
-
-    const fromRoot = db.objects.dictionary.getAt('AcDbVariableDictionary')
-    if (fromRoot instanceof AcDbDictionary && tryRead(fromRoot)) return
-
-    const normalize = (handle?: string | number) =>
-      handle == null || handle === '' || handle === 0
-        ? ''
-        : String(handle).trim().toUpperCase()
-
-    for (const dict of model.objects.DICTIONARY ?? []) {
-      const entries = dict.entries ?? {}
-      const childHandle = entries['AcDbVariableDictionary']
-      if (!childHandle) continue
-      const variableDict = db.getObjectById(normalize(childHandle))
-      if (!(variableDict instanceof AcDbDictionary)) continue
-      if (tryRead(variableDict)) return
-    }
+  private finishAnnoallvisible(variables: AcDbDictionary, db: AcDbDatabase) {
+    const annoVar = variables.getAt('ANNOALLVISIBLE')
+    if (!(annoVar instanceof AcDbDictionaryVar) || annoVar.value == null) return
+    const raw = String(annoVar.value).trim()
+    db.annoallvisible = raw !== '0' && raw.toLowerCase() !== 'false'
   }
 
   /** Reads optional object arrays that newer libredwg-web builds may expose. */

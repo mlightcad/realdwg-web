@@ -166,8 +166,8 @@ importers:
   packages/libredwg-converter:
     dependencies:
       '@mlightcad/libredwg-web':
-        specifier: 0.10.4
-        version: 0.10.4
+        specifier: 0.10.5
+        version: 0.10.5
     devDependencies:
       '@mlightcad/data-model':
         specifier: workspace:^
@@ -1912,8 +1912,8 @@ packages:
   '@manypkg/get-packages@1.1.3':
     resolution: {integrity: sha512-fo+QhuU3qE/2TQMQmbVMqaQ6EWbMhi4ABWP+O4AM1NqPBuy0OrApV5LO6BrrgnhtAHS2NH6RrVk9OL181tTi8A==}
 
-  '@mlightcad/libredwg-web@0.10.4':
-    resolution: {integrity: sha512-CooPI0xt3FyBhzVmeXkz9wYOTMipg0O9qE96Oklawf/LfCr6AV1KnKPdFnTFOWEr1aluRD2SsoGaLjdjfMCcCw==}
+  '@mlightcad/libredwg-web@0.10.5':
+    resolution: {integrity: sha512-SGuqhP5Ujo3Kj8miWwWWxIA4PwmoE30wcrEqtQTJgT2nLjD048G6+WeRPvm/AEFCEkxO9m6BdxdF3LEBIJP/Ow==}
     engines: {node: '>=20'}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
@@ -7304,7 +7304,7 @@ snapshots:
       globby: 11.1.0
       read-yaml-file: 1.1.0
 
-  '@mlightcad/libredwg-web@0.10.4': {}
+  '@mlightcad/libredwg-web@0.10.5': {}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
     optional: true
