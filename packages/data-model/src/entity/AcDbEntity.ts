@@ -1216,7 +1216,23 @@ export abstract class AcDbEntity extends AcDbObject {
       return undefined
     }
 
-    const traits = renderer.subEntityTraits
+    this.applyEntityTraits(renderer.subEntityTraits)
+    renderer.context.database = this.database
+    const drawable = this.subWorldDraw(renderer, delay)
+    this.attachEntityInfo(drawable)
+    return drawable
+  }
+
+  /**
+   * Sets `traits` to the properties of this entity.
+   *
+   * {@link worldDraw} does this before {@link subWorldDraw}. An entity that
+   * draws other entities first has to repeat it for graphics of its own,
+   * because each of them leaves its properties on the shared traits.
+   *
+   * @param traits - Renderer traits to update.
+   */
+  protected applyEntityTraits(traits: AcGiSubEntityTraits) {
     // Keep `color` resolved (the layer swatch is what actually gets drawn), but
     // record whether it was authored ByLayer. The two are indistinguishable
     // afterwards — ByLayer on an ACI-7 layer also resolves to an absolute ACI 7
@@ -1235,10 +1251,6 @@ export abstract class AcDbEntity extends AcDbObject {
     if ('thickness' in this) {
       traits.thickness = this.thickness as number
     }
-    renderer.context.database = this.database
-    const drawable = this.subWorldDraw(renderer, delay)
-    this.attachEntityInfo(drawable)
-    return drawable
   }
 
   /**
