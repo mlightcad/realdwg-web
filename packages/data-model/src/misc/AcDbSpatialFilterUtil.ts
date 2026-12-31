@@ -3,10 +3,13 @@ import {
   AcGePoint2d,
   type AcGePoint2dLike
 } from '@mlightcad/geometry-engine'
+import type { AcGiContext } from '@mlightcad/graphic-interface'
 
 import type { AcDbObject } from '../base/AcDbObject.js'
+import type { AcDbDatabase } from '../database/AcDbDatabase.js'
 import type { AcDbBlockReference } from '../entity/AcDbBlockReference.js'
 import { AcDbDictionary } from '../object/AcDbDictionary.js'
+import { AcDbDictionaryVar } from '../object/AcDbDictionaryVar.js'
 import {
   ACAD_FILTER_DICT,
   ACAD_SPATIAL_FILTER_KEY,
@@ -32,7 +35,7 @@ export const ACDB_SPATIAL_CLIP_USERDATA = 'spatialClip'
 export interface AcDbSpatialClipUserData {
   /** Polygon in block-local space (rectangle expanded to 4 corners). */
   points: Array<{ x: number; y: number; z: number }>
-  /** When true, the clip frame should be drawn. */
+  /** When true, the clip frame is drawn. Follows XCLIPFRAME. */
   displayBoundary: boolean
   /**
    * When true, keep geometry *outside* the boundary (XCLIP Invert clip).
@@ -89,12 +92,55 @@ export function acdbGetBlockReferenceSpatialFilter(
 }
 
 /**
+ * XCLIPFRAME of a drawing: `0` - clip frames are hidden, `1` - displayed and
+ * plotted, `2` - displayed but not plotted. Without a valid value it is `2`,
+ * the initial value in AutoCAD.
+ *
+ * R2010 and later store it in the header, group 280. The older header variable,
+ * group 290, is a flag and cannot hold `2`: AutoCAD writes `0` instead and keeps
+ * the real value in `AcDbVariableDictionary`. R2000 has only the dictionary.
+ */
+export function acdbGetXclipFrame(db: AcDbDatabase): 0 | 1 | 2 {
+  const header = db.dxfHeaderExtras.find(v => v.name === '$XCLIPFRAME')
+    ?.pairs[0]
+  const variables = db.objects.dictionary.getAt('AcDbVariableDictionary')
+  const variable =
+    variables instanceof AcDbDictionary
+      ? variables.getAt('XCLIPFRAME')
+      : undefined
+  const stored =
+    variable instanceof AcDbDictionaryVar ? variable.value : undefined
+
+  const raw =
+    Number(header?.code) === 280 ? header?.value : (stored ?? header?.value)
+  const value = typeof raw === 'boolean' ? Number(raw) : parseInt(String(raw))
+  return value === 0 || value === 1 ? value : 2
+}
+
+/**
+ * Whether clip frames are drawn for `db` in `context`.
+ *
+ * Screen draws follow XCLIPFRAME `1` and `2`. A plot follows only `1`.
+ */
+export function acdbAreXclipFramesDisplayed(
+  db: AcDbDatabase,
+  context?: Pick<AcGiContext, 'isPlotGeneration'>
+): boolean {
+  const frame = acdbGetXclipFrame(db)
+  return context?.isPlotGeneration ? frame === 1 : frame !== 0
+}
+
+/**
  * Builds {@link AcDbSpatialClipUserData} for a block reference, or
  * `undefined` when no spatial filter is present, clipping is OFF (group 71),
  * or the boundary has fewer than two points.
+ *
+ * @param context - Context of the renderer that draws the block reference. It
+ *   tells a plot from the screen, see {@link acdbGetXclipFrame}.
  */
 export function acdbBuildSpatialClipUserData(
-  blockRef: AcDbBlockReference
+  blockRef: AcDbBlockReference,
+  context?: AcGiContext
 ): AcDbSpatialClipUserData | undefined {
   const filter = acdbGetBlockReferenceSpatialFilter(blockRef)
   // Group 71 doubles as XCLIP ON/OFF: when disabled the boundary is retained
@@ -113,7 +159,7 @@ export function acdbBuildSpatialClipUserData(
 
   return {
     points: points.map(p => ({ x: p.x, y: p.y, z: p.z })),
-    displayBoundary: true,
+    displayBoundary: acdbAreXclipFramesDisplayed(blockRef.database, context),
     inverted: filter.clipInverted || undefined
   }
 }

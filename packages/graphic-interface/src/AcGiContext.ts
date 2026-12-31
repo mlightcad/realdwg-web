@@ -22,6 +22,12 @@ export interface AcGiContextOptions {
    * style differs from VPORT `*Active`.
    */
   is2dWireframe?: boolean
+  /**
+   * Whether the graphics are generated for a plot (paper, PDF) and not for the
+   * screen. Entities leave out what is displayed but not plotted, such as the
+   * XCLIP frame while XCLIPFRAME is 2.
+   */
+  isPlotGeneration?: boolean
 }
 
 /**
@@ -53,6 +59,12 @@ export class AcGiContext {
    * style differs from VPORT `*Active`.
    */
   is2dWireframe?: boolean
+  /**
+   * Whether the graphics are generated for a plot (paper, PDF) and not for the
+   * screen. Entities leave out what is displayed but not plotted, such as the
+   * XCLIP frame while XCLIPFRAME is 2.
+   */
+  isPlotGeneration?: boolean
 
   constructor(options: AcGiContextOptions = {}) {
     this.database = options.database
@@ -63,6 +75,7 @@ export class AcGiContext {
     this.backgroundIsDark = options.backgroundIsDark ?? true
     this.fallbackRgb = options.fallbackRgb ?? 0xffffff
     this.is2dWireframe = options.is2dWireframe
+    this.isPlotGeneration = options.isPlotGeneration
   }
 
   /**

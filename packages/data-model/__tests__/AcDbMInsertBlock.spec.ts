@@ -309,6 +309,7 @@ describe('AcDbMInsertBlock', () => {
         applyMatrix: jest.fn()
       }))
       const renderer = {
+        subEntityTraits: {},
         group: jest.fn(() => ({ addChild: jest.fn() })),
         lines
       }
