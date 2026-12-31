@@ -118,6 +118,19 @@ export function acdbGetXclipFrame(db: AcDbDatabase): 0 | 1 | 2 {
 }
 
 /**
+ * Whether clip frames are drawn for `db` in `context`.
+ *
+ * Screen draws follow XCLIPFRAME `1` and `2`. A plot follows only `1`.
+ */
+export function acdbAreXclipFramesDisplayed(
+  db: AcDbDatabase,
+  context?: Pick<AcGiContext, 'isPlotGeneration'>
+): boolean {
+  const frame = acdbGetXclipFrame(db)
+  return context?.isPlotGeneration ? frame === 1 : frame !== 0
+}
+
+/**
  * Builds {@link AcDbSpatialClipUserData} for a block reference, or
  * `undefined` when no spatial filter is present, clipping is OFF (group 71),
  * or the boundary has fewer than two points.
@@ -144,10 +157,9 @@ export function acdbBuildSpatialClipUserData(
   const points = filter.getBoundaryPointsInBlockSpace()
   if (points.length < 3) return undefined
 
-  const frame = acdbGetXclipFrame(blockRef.database)
   return {
     points: points.map(p => ({ x: p.x, y: p.y, z: p.z })),
-    displayBoundary: context?.isPlotGeneration ? frame === 1 : frame !== 0,
+    displayBoundary: acdbAreXclipFramesDisplayed(blockRef.database, context),
     inverted: filter.clipInverted || undefined
   }
 }

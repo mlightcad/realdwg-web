@@ -1100,9 +1100,14 @@ export class AcDbBlockReference extends AcDbEntity {
         frame.push({ ...first })
       }
       // The content of the block has left its own properties on the traits.
-      // The frame gets those of the INSERT, which has no thickness.
+      // The frame gets those of the INSERT, which has no thickness or fill.
       this.applyEntityTraits(renderer.subEntityTraits)
       renderer.subEntityTraits.thickness = 0
+      renderer.subEntityTraits.fillType = {
+        solidFill: false,
+        patternAngle: 0,
+        definitionLines: []
+      }
       // Nested INSERTs are often drawn while an outer block-template line
       // coalesce is active. Coalesced line refs are not Object3D children —
       // ask the renderer for a standalone drawable when it supports that.

@@ -18,6 +18,7 @@ import {
   acdbSetReferenceLayerScope,
   acdbTrackReferenceLayer
 } from './AcDbReferenceLayer.js'
+import { acdbAreXclipFramesDisplayed } from './AcDbSpatialFilterUtil.js'
 import {
   acdbDrawnBlocks,
   acdbIsRecursiveBlock,
@@ -341,6 +342,8 @@ export class AcDbRenderingCache {
    * - `#<id>` is appended for the database that owns the block, so blocks
    *   with the same name in different databases (a pasted clipboard database
    *   and the drawing it is pasted into) never share a template.
+   * - `%F0` is appended when clip frames are hidden, because a nested clipped
+   *   INSERT draws its frame into the cached template.
    *
    * `%`, `#`, `@` and `_` are legal in block names, so the block name and the
    * variant are percent-escaped (for example `A_1` becomes `A%5F1`). No two
@@ -366,6 +369,9 @@ export class AcDbRenderingCache {
     const variant = renderer.cacheVariant
     if (variant) {
       name += `@${escapeScopeComponent(variant)}`
+    }
+    if (xclipFramesHidden(renderer, blockTableRecord)) {
+      name += '%F0'
     }
     return name
   }
@@ -1210,6 +1216,32 @@ function escapeScopeComponent(value: string): string {
 /** Scope ids of databases whose blocks were drawn through the cache. */
 const _databaseScopeIds = new WeakMap<object, number>()
 let _nextDatabaseScopeId = 1
+
+/**
+ * Whether cached templates for `blockTableRecord` must omit clip frames.
+ *
+ * Nested clipped INSERTs bake their frames into the parent block template, so
+ * screen, plot and XCLIPFRAME changes cannot share one template.
+ */
+function xclipFramesHidden(
+  renderer: AcGiRenderer,
+  blockTableRecord: AcDbBlockTableRecord
+): boolean {
+  let database: AcDbBlockTableRecord['database'] | undefined
+  try {
+    database = blockTableRecord.database
+  } catch {
+    return false
+  }
+  if (
+    database == null ||
+    typeof database !== 'object' ||
+    !Array.isArray(database.dxfHeaderExtras)
+  ) {
+    return false
+  }
+  return !acdbAreXclipFramesDisplayed(database, renderer.context)
+}
 
 /**
  * Returns a stable id for the database that owns `blockTableRecord`.

@@ -1,11 +1,12 @@
 import { AcCmColor, AcCmTransparency } from '@mlightcad/common'
+import { AcGePolyline2d } from '@mlightcad/geometry-engine'
 import {
   AcGiContext,
   AcGiLineWeight,
   AcGiSubEntityTraits
 } from '@mlightcad/graphic-interface'
 
-import { AcDbDxfFiler } from '../src/base'
+import { AcDbDxfFiler, acdbHostApplicationServices } from '../src/base'
 import {
   AcDbBlockTableRecord,
   AcDbDatabase,
@@ -15,6 +16,7 @@ import { acdbDxfInHeader } from '../src/dxf/AcDbDxfHeaderReader'
 import {
   AcDbBlockReference,
   AcDbEntity,
+  AcDbHatch,
   AcDbLine,
   AcDbMInsertBlock
 } from '../src/entity'
@@ -103,7 +105,8 @@ const draw = (entity: AcDbEntity, isPlotGeneration?: boolean) => {
         isFrame: points.length === 5
       })
       return createGroup()
-    }
+    },
+    area: () => createGroup()
   }
   entity.worldDraw(renderer as never)
   return {
@@ -119,6 +122,62 @@ const createClippedInsert = (db: AcDbDatabase) => {
   db.tables.blockTable.modelSpace.appendEntity(insert)
   clip(insert)
   return insert
+}
+
+const createNestedClippedInsert = (db: AcDbDatabase) => {
+  addBlock(db, 'B', createContent())
+  const inner = new AcDbBlockReference('B')
+  addBlock(db, 'OUTER_BLOCK', inner)
+  clip(inner)
+  const outer = new AcDbBlockReference('OUTER_BLOCK')
+  db.tables.blockTable.modelSpace.appendEntity(outer)
+  return outer
+}
+
+type CachedNode = {
+  children: CachedNode[]
+  points?: unknown[]
+  applyMatrix: () => void
+  addChild: (child: CachedNode) => void
+  userData: Record<string, unknown>
+  fastDeepClone: () => CachedNode
+}
+
+/** Draws with a cloneable scene graph so nested frames survive cache hits. */
+const drawCached = (entity: AcDbEntity, isPlotGeneration?: boolean) => {
+  const createNode = (points?: unknown[]): CachedNode => {
+    const node: CachedNode = {
+      children: [],
+      points,
+      applyMatrix: () => undefined,
+      addChild: child => {
+        node.children.push(child)
+      },
+      userData: {},
+      fastDeepClone: () => {
+        const clone = createNode(points)
+        clone.userData = { ...node.userData }
+        clone.children = node.children.map(child => child.fastDeepClone())
+        return clone
+      }
+    }
+    return node
+  }
+  const countFrames = (node: CachedNode): number =>
+    (node.points?.length === 5 ? 1 : 0) +
+    node.children.reduce((sum, child) => sum + countFrames(child), 0)
+  const renderer = {
+    subEntityTraits: {} as AcGiSubEntityTraits,
+    context: new AcGiContext({ isPlotGeneration }),
+    group: (children: CachedNode[] = []) => {
+      const group = createNode()
+      group.children = children
+      return group
+    },
+    lines: (points: unknown[]) => createNode(points)
+  }
+  const drawn = entity.worldDraw(renderer as never) as unknown as CachedNode
+  return { frames: countFrames(drawn) }
 }
 
 const setHeader = (db: AcDbDatabase, body: string) =>
@@ -157,6 +216,7 @@ describe('XCLIP frame', () => {
       expect(frame.lineWeight).toBe(AcGiLineWeight.LineWeight050)
       expect(frame.transparency.alpha).toBe(200)
       expect(frame.thickness).toBe(0)
+      expect(frame.fillType).toMatchObject({ solidFill: false })
 
       expect(content).toHaveLength(1)
       expect(content[0].lineType.name).toBe('CENTER')
@@ -286,5 +346,47 @@ describe('XCLIP frame', () => {
       setHeader(db, '9\n$XCLIPFRAME\n280\n0\n')
       expect(draw(insert).frames).toHaveLength(0)
     })
+
+    it('is read again for a nested INSERT without clearing the cache', () => {
+      const db = createDb()
+      const outer = createNestedClippedInsert(db)
+      expect(drawCached(outer).frames).toBe(1)
+      setHeader(db, '9\n$XCLIPFRAME\n280\n0\n')
+      expect(drawCached(outer).frames).toBe(0)
+    })
+
+    it('does not reuse a nested screen frame when plotting', () => {
+      const db = createDb()
+      const outer = createNestedClippedInsert(db)
+      setHeader(db, '9\n$XCLIPFRAME\n280\n2\n')
+      expect(drawCached(outer).frames).toBe(1)
+      expect(drawCached(outer, true).frames).toBe(0)
+      expect(drawCached(outer).frames).toBe(1)
+    })
+  })
+
+  it('does not leave hatch fill on the frame', () => {
+    const db = createDb()
+    acdbHostApplicationServices().workingDatabase = db
+    const hatch = new AcDbHatch()
+    hatch.patternName = 'SOLID'
+    hatch.add(
+      new AcGePolyline2d(
+        [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 }
+        ],
+        true
+      )
+    )
+    addBlock(db, 'B', createContent(), hatch)
+    const insert = new AcDbBlockReference('B')
+    db.tables.blockTable.modelSpace.appendEntity(insert)
+    clip(insert)
+
+    const [frame] = draw(insert).frames
+    expect(frame.fillType).toMatchObject({ solidFill: false })
   })
 })
