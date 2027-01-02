@@ -65,17 +65,20 @@ export interface AcDbAcisEllipseCurveParams {
  * B-spline control polygon extracted from the record's subtype block — a usable
  * polyline approximation of the curve (the first/last control point coincide with
  * the edge's start/end vertices). Empty when the subtype is a `nullbs` placeholder
- * or the control polygon could not be read. Supported non-rational open splines
- * also retain the degree and knots for curve evaluation.
+ * or the control polygon could not be read. Supported open `nubs`/`nurbs`
+ * splines also retain the degree and knots for curve evaluation. Rational
+ * `nurbs` curves additionally keep per-control-point weights.
  */
 export interface AcDbAcisIntCurveParams {
   readonly kind: 'intcurve';
   /** B-spline control polygon used as a polyline wireframe approximation. */
   readonly controlPoints: readonly AcDbAcisVec3[];
-  /** Validated non-rational B-spline parameters, when available. */
+  /** Validated B-spline parameters, when available. */
   readonly spline?: {
     readonly degree: number;
     readonly knots: readonly number[];
+    /** Rational weights aligned with {@link controlPoints}, when present. */
+    readonly weights?: readonly number[];
   };
 }
 
@@ -331,15 +334,38 @@ function curveParams(curve: AcDbAcisNode): AcDbAcisCurveParams {
   return { kind: 'unknown' };
 }
 
+const INT_CURVE_PROCEDURES = new Set(['exact_int_cur', 'par_int_cur']);
+
+/**
+ * True when `nubs`/`nurbs` is preceded by an ACIS intcurve procedure.
+ *
+ * SAT and some SAB writers store `exact_int_cur <id> <enum> nubs`. LibreDWG
+ * DWG payloads omit the integer, and intersection curves use `par_int_cur`.
+ */
+function hasIntcurveProcedurePrefix(
+  tokens: readonly AcDbAcisSabToken[],
+  index: number,
+): boolean {
+  let cursor = index - 1;
+  if (tokens[cursor]?.tag === AcDbAcisSabTag.Enum) cursor -= 1;
+  if (tokens[cursor]?.tag === AcDbAcisSabTag.Int) cursor -= 1;
+  const procedure = tokens[cursor];
+  return (
+    procedure?.tag === AcDbAcisSabTag.EntityType &&
+    typeof procedure.value === 'string' &&
+    INT_CURVE_PROCEDURES.has(procedure.value)
+  );
+}
+
 function intcurveSpline(
   tokens: readonly AcDbAcisSabToken[],
   controlPoints: readonly AcDbAcisVec3[],
 ): AcDbAcisIntCurveParams['spline'] {
-  const index = tokens.findIndex(t => t.tag === AcDbAcisSabTag.EntityType && t.value === 'nubs');
-  if (index < 3 || tokens[index - 3]?.tag !== AcDbAcisSabTag.EntityType ||
-      tokens[index - 3]?.value !== 'exact_int_cur' ||
-      tokens[index - 2]?.tag !== AcDbAcisSabTag.Int ||
-      tokens[index - 1]?.tag !== AcDbAcisSabTag.Enum) return undefined;
+  const index = tokens.findIndex(
+    t => t.tag === AcDbAcisSabTag.EntityType && (t.value === 'nubs' || t.value === 'nurbs'),
+  );
+  if (index < 1 || !hasIntcurveProcedurePrefix(tokens, index)) return undefined;
+  const rational = tokens[index]?.value === 'nurbs';
   const degreeToken = tokens[index + 1];
   const formToken = tokens[index + 2];
   const countToken = tokens[index + 3];
@@ -370,19 +396,43 @@ function intcurveSpline(
   if (controlPoints.length < degree + 1 || knots.length !== controlPoints.length + degree + 1 ||
       controlPoints.some(point => point.some(value => !Number.isFinite(value))) ||
       knots[degree]! >= knots[controlPoints.length]!) return undefined;
-  return { degree, knots };
+  if (!rational) return { degree, knots };
+  const weights = intcurveWeights(tokens, controlPoints.length);
+  if (weights === undefined) return undefined;
+  return { degree, knots, weights };
 }
 
 /**
- * Extract the `nubs`/`nurbs` B-spline control polygon from an intcurve-curve's
- * subtype tokens. Layout (ACIS .sat): after the `nubs` entity-type come
- * `degree`, a flag enum, `numDistinctKnots`, then `numDistinctKnots × (knot
- * Double, multiplicity Int)`, then a run of control-point coordinate Doubles
- * (grouped into x/y/z triples; any trailing fit-tolerance scalar is dropped).
+ * Reads rational `nurbs` weights stored as the fourth coordinate of each
+ * xyzw control point. Returns `undefined` when the weight run is incomplete
+ * or contains a non-positive value.
  */
-function intcurveControlPoints(tokens: readonly AcDbAcisSabToken[]): AcDbAcisVec3[] {
+function intcurveWeights(
+  tokens: readonly AcDbAcisSabToken[],
+  count: number,
+): number[] | undefined {
+  const coords = intcurveControlCoords(tokens);
+  if (coords === undefined || coords.length < count * 4) return undefined;
+  const weights: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const weight = coords[i * 4 + 3];
+    if (weight === undefined || !Number.isFinite(weight) || weight <= 0) {
+      return undefined;
+    }
+    weights.push(weight);
+  }
+  return weights;
+}
+
+/**
+ * Collects the raw control-point Doubles that follow an intcurve `nubs`/`nurbs`
+ * knot vector. Rational curves store xyzw; non-rational curves store xyz.
+ */
+function intcurveControlCoords(
+  tokens: readonly AcDbAcisSabToken[],
+): number[] | undefined {
   const nubs = tokens.findIndex(t => t.tag === AcDbAcisSabTag.EntityType && (t.value === 'nubs' || t.value === 'nurbs'));
-  if (nubs < 0) return [];
+  if (nubs < 0) return undefined;
   // numKnots is the last Int before the first Double after `nubs` (skips degree/flag).
   let i = nubs + 1;
   let numKnots = -1;
@@ -391,11 +441,11 @@ function intcurveControlPoints(tokens: readonly AcDbAcisSabToken[]): AcDbAcisVec
     if (t === undefined) break;
     if (t.tag === AcDbAcisSabTag.Double) break;
     if (t.tag === AcDbAcisSabTag.Int) numKnots = t.value as number;
-    if (t.tag === AcDbAcisSabTag.EntityType || t.tag === AcDbAcisSabTag.SubtypeEnd) return [];
+    if (t.tag === AcDbAcisSabTag.EntityType || t.tag === AcDbAcisSabTag.SubtypeEnd) return undefined;
   }
-  if (numKnots < 0) return [];
+  if (numKnots < 0) return undefined;
   for (let k = 0; k < numKnots; k++) {
-    if (tokens[i]?.tag !== AcDbAcisSabTag.Double) return []; // knot value
+    if (tokens[i]?.tag !== AcDbAcisSabTag.Double) return undefined; // knot value
     i += 1;
     if (tokens[i]?.tag === AcDbAcisSabTag.Int) i += 1;       // multiplicity (optional)
   }
@@ -406,8 +456,24 @@ function intcurveControlPoints(tokens: readonly AcDbAcisSabToken[]): AcDbAcisVec
     coords.push(token.value as number);
     i += 1;
   }
+  return coords;
+}
+
+/**
+ * Extract the `nubs`/`nurbs` B-spline control polygon from an intcurve-curve's
+ * subtype tokens. Layout (ACIS .sat): after the `nubs`/`nurbs` entity-type come
+ * `degree`, a flag enum, `numDistinctKnots`, then `numDistinctKnots × (knot
+ * Double, multiplicity Int)`, then a run of control-point coordinate Doubles.
+ * Non-rational curves group xyz triples; rational `nurbs` curves group xyzw
+ * and drop the weight. Any trailing fit-tolerance scalar is dropped.
+ */
+function intcurveControlPoints(tokens: readonly AcDbAcisSabToken[]): AcDbAcisVec3[] {
+  const coords = intcurveControlCoords(tokens);
+  if (coords === undefined) return [];
+  const nubs = tokens.findIndex(t => t.tag === AcDbAcisSabTag.EntityType && (t.value === 'nubs' || t.value === 'nurbs'));
+  const stride = tokens[nubs]?.value === 'nurbs' ? 4 : 3;
   const points: AcDbAcisVec3[] = [];
-  for (let k = 0; k + 3 <= coords.length; k += 3) {
+  for (let k = 0; k + stride <= coords.length; k += stride) {
     const x = coords[k];
     const y = coords[k + 1];
     const z = coords[k + 2];
@@ -728,10 +794,11 @@ export function acdbSampleAcisEllipseArc(
 }
 
 /**
- * Sample a supported non-rational intcurve spline over an edge parameter interval.
+ * Sample a supported intcurve spline over an edge parameter interval.
  *
  * ACIS reversed edges store `[t0, t1]` on `E(t) = C(-t)`, so intervals such as
  * `[-b, -a]` are remapped onto the underlying NURBS domain before evaluation.
+ * Rational curves pass their stored weights through to the evaluator.
  *
  * @param params - Parsed intcurve parameters with validated spline data.
  * @param t0 - Edge start parameter.
@@ -780,6 +847,7 @@ export function acdbSampleAcisIntcurveSpline(
     degree,
     [...knots],
     controlPoints.map(point => ({ x: point[0], y: point[1], z: point[2] })),
+    spline.weights ? [...spline.weights] : undefined,
   )
   const steps = Math.max(1, samples)
   const out: AcDbAcisVec3[] = []

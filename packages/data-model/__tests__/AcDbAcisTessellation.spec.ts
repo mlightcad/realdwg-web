@@ -487,6 +487,48 @@ function quadraticSpline(): AcDbAcisSabToken[] {
   ]
 }
 
+/** DWG SAB streams omit the integer after `exact_int_cur` / `par_int_cur`. */
+function dwgQuadraticSpline(
+  procedure: 'exact_int_cur' | 'par_int_cur' = 'exact_int_cur'
+): AcDbAcisSabToken[] {
+  return [
+    { tag: AcDbAcisSabTag.EntityType, value: procedure },
+    { tag: AcDbAcisSabTag.Enum, value: 0 },
+    { tag: AcDbAcisSabTag.EntityType, value: 'nubs' },
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    { tag: AcDbAcisSabTag.Enum, value: 0 },
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    double(0),
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    double(1),
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    ...[0, 0, 0, 2, -2, 0, 4, 0, 0].map(double),
+    { tag: AcDbAcisSabTag.SubtypeEnd, value: 1 }
+  ]
+}
+
+/**
+ * Rational quarter-circle stored as xyzw. Grouping those doubles as xyz triples
+ * shifts every interior control point and draws stray chords.
+ */
+function quarterCircleNurbs(): AcDbAcisSabToken[] {
+  const w = Math.SQRT1_2
+  return [
+    { tag: AcDbAcisSabTag.EntityType, value: 'exact_int_cur' },
+    { tag: AcDbAcisSabTag.Enum, value: 0 },
+    { tag: AcDbAcisSabTag.EntityType, value: 'nurbs' },
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    { tag: AcDbAcisSabTag.Enum, value: 0 },
+    { tag: AcDbAcisSabTag.Int, value: 2 },
+    double(0),
+    { tag: AcDbAcisSabTag.Int, value: 3 },
+    double(1),
+    { tag: AcDbAcisSabTag.Int, value: 3 },
+    ...[1, 0, 0, 1, 1, 1, 0, w, 0, 1, 0, 1].map(double),
+    { tag: AcDbAcisSabTag.SubtypeEnd, value: 1 }
+  ]
+}
+
 describe('ACIS face tessellation', () => {
   it('evaluates a trimmed spline edge instead of joining its control points', () => {
     const mesh = acdbTessellateAcisGeometry(
@@ -604,6 +646,79 @@ describe('ACIS face tessellation', () => {
     )
     expect(mesh.diagnostics).toEqual([])
     expect(mesh.triangles).toHaveLength(1)
+  })
+
+  it('evaluates a DWG nubs intcurve that omits the procedure integer', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [1, -0.75, 0],
+          [3, -0.75, 0],
+          [3, 4, 0],
+          [1, 4, 0]
+        ],
+        dwgQuadraticSpline(),
+        [0.25, 0.75]
+      ),
+      { segments: 8 }
+    )
+
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+  })
+
+  it('evaluates a par_int_cur nubs intcurve', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [1, -0.75, 0],
+          [3, -0.75, 0],
+          [3, 4, 0],
+          [1, 4, 0]
+        ],
+        dwgQuadraticSpline('par_int_cur'),
+        [0.25, 0.75]
+      ),
+      { segments: 8 }
+    )
+
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+  })
+
+  it('evaluates a rational nurbs intcurve from xyzw control points', () => {
+    const mesh = acdbTessellateAcisGeometry(
+      concavePlaneModel(
+        'intcurve-curve',
+        [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 0]
+        ],
+        quarterCircleNurbs(),
+        [0, 1]
+      ),
+      { segments: 8 }
+    )
+
+    expect(mesh.diagnostics).toEqual([])
+    expect(mesh.triangles).toHaveLength(1)
+    const points = mesh.triangles[0]!.positions
+    const mid = Math.SQRT1_2
+    expect(
+      points.some(
+        point =>
+          Math.abs(point[0] - mid) < 1e-6 && Math.abs(point[1] - mid) < 1e-6
+      )
+    ).toBe(true)
+    expect(
+      points.some(
+        point =>
+          Math.abs(point[0] - 0.75) < 1e-6 && Math.abs(point[1] - 0.75) < 1e-6
+      )
+    ).toBe(false)
   })
 
   it('does not fill a spline boundary that leaves its face plane', () => {
